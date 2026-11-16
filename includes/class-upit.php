@@ -1,36 +1,15 @@
 <?php
-/**
- * Services whose price is agreed on request. HTML cjenik only.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Repeater rows that print at the bottom of the HTML cjenik.
- */
 class CX_Sidrena_Upit {
 
 	const OPTION_KEY = 'cx_sidrena_upit';
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * Request-cached rows.
-	 *
-	 * @var array<int, array<string, string>>|null
-	 */
 	private $cached_all = null;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -39,11 +18,6 @@ class CX_Sidrena_Upit {
 		return self::$instance;
 	}
 
-	/**
-	 * All stored rows.
-	 *
-	 * @return array<int, array<string, string>>
-	 */
 	public function all() {
 		if ( null !== $this->cached_all ) {
 			return $this->cached_all;
@@ -71,14 +45,6 @@ class CX_Sidrena_Upit {
 		return $this->cached_all;
 	}
 
-	/**
-	 * Rows for one HTML cjenik file.
-	 *
-	 * An empty code is the webshop. A single shop shows every row.
-	 *
-	 * @param string $oznaka Outlet code.
-	 * @return array<int, array<string, string>>
-	 */
 	public function for_oznaka( $oznaka ) {
 		$oznaka = $this->row_poslovnica( array( 'poslovnica' => $oznaka ) );
 		if ( '' === $oznaka && ! CX_Sidrena_Settings::instance()->is_multi_poslovnica() ) {
@@ -95,13 +61,6 @@ class CX_Sidrena_Upit {
 		return $out;
 	}
 
-	/**
-	 * Persist rows and queue a public HTML rebuild.
-	 *
-	 * @param mixed $rows  Raw rows.
-	 * @param bool  $queue Queue the public feed rebuild.
-	 * @return array<int, array<string, string>>
-	 */
 	public function save( $rows, $queue = true ) {
 		$clean    = array();
 		$used_ids = array();
@@ -146,12 +105,6 @@ class CX_Sidrena_Upit {
 		return $clean;
 	}
 
-	/**
-	 * Decode JSON posted from the repeater and save.
-	 *
-	 * @param string $json Raw JSON.
-	 * @return array<int, array<string, string>>
-	 */
 	public function save_from_json( $json ) {
 		$decoded = json_decode( (string) $json, true );
 		if ( ! is_array( $decoded ) ) {
@@ -161,12 +114,6 @@ class CX_Sidrena_Upit {
 		return $this->save( $decoded, true );
 	}
 
-	/**
-	 * Drop rows that belong to one outlet.
-	 *
-	 * @param string $oznaka Outlet code.
-	 * @return array<int, array<string, string>>
-	 */
 	public function delete_for_poslovnica( $oznaka ) {
 		$oznaka = $this->row_poslovnica( array( 'poslovnica' => $oznaka ) );
 		if ( '' === $oznaka ) {
@@ -183,12 +130,6 @@ class CX_Sidrena_Upit {
 		return $this->save( $keep, true );
 	}
 
-	/**
-	 * Outlet code on a row. Empty is the webshop.
-	 *
-	 * @param array<string, string> $row Row.
-	 * @return string
-	 */
 	public function row_poslovnica( $row ) {
 		$value = CX_Sidrena_Settings::instance()->normalize_oznaka( isset( $row['poslovnica'] ) ? $row['poslovnica'] : '' );
 		if ( 'webshop' === strtolower( $value ) ) {
@@ -198,12 +139,6 @@ class CX_Sidrena_Upit {
 		return $value;
 	}
 
-	/**
-	 * Keep a row only when it has a name and criteria.
-	 *
-	 * @param array<string, mixed> $row Raw row.
-	 * @return array<string, string>|null
-	 */
 	private function sanitize_row( $row ) {
 		$id = isset( $row['id'] ) ? preg_replace( '/\D/', '', (string) $row['id'] ) : '';
 		$id = is_string( $id ) ? $id : '';
@@ -226,12 +161,6 @@ class CX_Sidrena_Upit {
 		);
 	}
 
-	/**
-	 * Next unused numeric id.
-	 *
-	 * @param array<int, array<string, string>> $rows Rows.
-	 * @return int
-	 */
 	private function next_id( $rows ) {
 		$max = 0;
 		foreach ( $rows as $row ) {

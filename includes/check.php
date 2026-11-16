@@ -1,35 +1,18 @@
 <?php
-/**
- * Tools → Bazna cijena: provjera, and "wp cx-sidrena check".
- *
- * Ported from the bazna add-on 1.1.1 (bazna-dodatak.php, point 3): bazna_dodatak_* became cx_sidrena_*. Lists what is
- * not in order: published simple products and variations with a price but no bazna, and items that existed on the
- * reference day while their own bazna date says it was taken later (a product saved or ordered for the first time
- * after that day gets today's price and date).
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * What is not in order. Published simple products and variations only (a variable or grouped parent has no price).
- *
- * @return array{error?:string, ref?:string, missing?:array, wrong_date?:array, total?:int, feed?:string, cron?:string, version?:string, updates?:string, updates_mode?:string}
- */
 function cx_sidrena_check() {
 	global $wpdb;
 	if ( ! class_exists( 'CX_Sidrena_Product_Meta' ) ) {
 		return array( 'error' => __( 'WooCommerce is not active.', 'cx-sidrena' ) );
 	}
-	$ref_txt = (string) CX_Sidrena_Settings::instance()->get( 'default_date' );
-	$ref     = DateTime::createFromFormat( '!d.m.Y', rtrim( trim( $ref_txt ), '.' ), wp_timezone() );
-	$ref_end = $ref ? ( clone $ref )->modify( '+1 day' )->format( 'Y-m-d H:i:s' ) : '1970-01-01 00:00:00';
+	$dates   = CX_Sidrena_Dates::get();
+	$ref_txt = $dates ? $dates['other'] : (string) CX_Sidrena_Settings::instance()->get( 'default_date' );
 
 	$skip_types = "SELECT tr.object_id FROM {$wpdb->term_relationships} tr
 		JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id AND tt.taxonomy = 'product_type'
 		JOIN {$wpdb->terms} t ON t.term_id = tt.term_id AND t.slug IN ('variable','grouped')";
-	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$rows = $wpdb->get_results(
 		$wpdb->prepare(
 			"SELECT p.ID, p.post_type, p.post_parent, p.post_date, p.post_title,
@@ -47,13 +30,11 @@ function cx_sidrena_check() {
 			CX_SIDRENA_META_DATE
 		)
 	);
-	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 	$missing = array();
 	$wrong   = array();
 	$total   = 0;
 	foreach ( $rows as $r ) {
-		// No price = cannot be bought, so it needs no bazna either (e.g. an empty "any size" variation row).
 		if ( '' === trim( (string) $r->redovna ) ) {
 			continue;
 		}
@@ -69,19 +50,18 @@ function cx_sidrena_check() {
 			$missing[] = $item;
 			continue;
 		}
-		// Existed on the reference day, but its own date says the bazna was taken LATER. An earlier own date (e.g. a
-		// category whose day is 02.05.2025.) is correct and stays off the list; a date we cannot read stays on it.
 		$own = trim( (string) $r->datum );
-		if ( '' !== $own && $r->post_date < $ref_end ) {
-			$own_date = cx_sidrena_check_parse_date( $own );
-			if ( null === $own_date || $own_date > $ref ) {
+		if ( '' !== $own ) {
+			$own_date  = cx_sidrena_check_parse_date( $own );
+			$rule_date = cx_sidrena_check_parse_date( CX_Sidrena_Dates::date_for( (int) $r->ID )['rule_date'] );
+			if ( null === $own_date || ( null !== $rule_date && $own_date > $rule_date ) ) {
 				$wrong[] = $item;
 			}
 		}
 	}
 
 	$dir   = trailingslashit( CX_Sidrena_Feed_Files::instance()->get_public_dir() );
-	$files = array_merge( glob( $dir . '*.xml' ) ?: array(), glob( $dir . '*.csv' ) ?: array() ); // no GLOB_BRACE: missing on musl hosts
+	$files = array_merge( glob( $dir . '*.xml' ) ?: array(), glob( $dir . '*.csv' ) ?: array() );
 	$files = array_filter( $files, function ( $f ) { return false === strpos( basename( $f ), 'arhiv' ); } );
 	$feed  = $files ? wp_date( 'd.m.Y. H:i', max( array_map( 'filemtime', $files ) ) ) : __( 'no file', 'cx-sidrena' );
 
@@ -92,23 +72,15 @@ function cx_sidrena_check() {
 	$upd     = CX_Sidrena_Updates::status();
 	$updates = $upd['text'];
 	if ( $upd['available'] ) {
-		/* translators: %s: version number */
 		$updates .= ' · ' . sprintf( __( 'version %s available', 'cx-sidrena' ), $upd['available'] );
 	}
 	if ( $upd['last_check'] ) {
-		/* translators: %s: date and time */
 		$updates .= ' · ' . sprintf( __( 'last checked %s', 'cx-sidrena' ), wp_date( 'd.m.Y. H:i', $upd['last_check'] ) );
 	}
 
 	return array( 'ref' => $ref_txt, 'missing' => $missing, 'wrong_date' => $wrong, 'total' => $total, 'feed' => $feed, 'cron' => $cron, 'version' => CX_SIDRENA_VERSION, 'updates' => $updates, 'updates_mode' => $upd['mode'] );
 }
 
-/**
- * A bazna date as the owner types it: d.m.Y with or without the final dot, leading zeros and spaces optional.
- *
- * @param string $text Date text.
- * @return DateTime|null Midnight of that day in the site timezone, or null when it is not a real date.
- */
 function cx_sidrena_check_parse_date( $text ) {
 	$text = rtrim( preg_replace( '/\s+/u', '', (string) $text ), '.' );
 	if ( ! preg_match( '/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/', $text, $m ) || ! checkdate( (int) $m[2], (int) $m[1], (int) $m[3] ) ) {
@@ -118,17 +90,6 @@ function cx_sidrena_check_parse_date( $text ) {
 	return $date ? $date : null;
 }
 
-add_action(
-	'admin_menu',
-	function () {
-		$title = __( 'Bazna cijena: check', 'cx-sidrena' );
-		add_management_page( $title, $title, 'manage_woocommerce', 'bazna-provjera', 'cx_sidrena_check_page' );
-	}
-);
-
-/**
- * The check page under Tools.
- */
 function cx_sidrena_check_page() {
 	$c = cx_sidrena_check();
 	echo '<div class="wrap"><h1>' . esc_html__( 'Bazna cijena: check', 'cx-sidrena' ) . '</h1>';
@@ -146,7 +107,6 @@ function cx_sidrena_check_page() {
 	foreach ( array(
 		array( __( 'Products and variations with a price', 'cx-sidrena' ), $c['total'] ),
 		array( __( 'Without bazna cijena', 'cx-sidrena' ), count( $c['missing'] ) ),
-		/* translators: %s: reference date */
 		array( sprintf( __( 'Existed on %s, but the bazna cijena has a later date', 'cx-sidrena' ), $c['ref'] ), count( $c['wrong_date'] ) ),
 		array( __( 'Public price list last generated', 'cx-sidrena' ), $c['feed'] ),
 		array( __( 'CX Sidrena version', 'cx-sidrena' ), $c['version'] ),
@@ -184,7 +144,6 @@ function cx_sidrena_check_page() {
 }
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
-	// wp cx-sidrena check  →  the same check over SSH; exit code 1 when something is not in order.
 	WP_CLI::add_command(
 		'cx-sidrena check',
 		function () {

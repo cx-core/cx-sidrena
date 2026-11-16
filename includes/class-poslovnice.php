@@ -1,36 +1,15 @@
 <?php
-/**
- * Multiple sales outlets (poslovnice) for per-object public feeds.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Stored outlet list: legal filename parts plus assigned product ids.
- */
 class CX_Sidrena_Poslovnice {
 
 	const OPTION_KEY = 'cx_sidrena_poslovnice';
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * Request-cached outlets.
-	 *
-	 * @var array<int, array<string, mixed>>|null
-	 */
 	private $cached_all = null;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -39,11 +18,6 @@ class CX_Sidrena_Poslovnice {
 		return self::$instance;
 	}
 
-	/**
-	 * All outlets.
-	 *
-	 * @return array<int, array<string, mixed>>
-	 */
 	public function all() {
 		if ( null !== $this->cached_all ) {
 			return $this->cached_all;
@@ -70,12 +44,6 @@ class CX_Sidrena_Poslovnice {
 		return $this->cached_all;
 	}
 
-	/**
-	 * One outlet by its object code.
-	 *
-	 * @param string $oznaka Normalized code.
-	 * @return array<string, mixed>|null
-	 */
 	public function get_by_oznaka( $oznaka ) {
 		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
 		if ( '' === $oznaka ) {
@@ -91,11 +59,6 @@ class CX_Sidrena_Poslovnice {
 		return null;
 	}
 
-	/**
-	 * Outlets that have at least one product.
-	 *
-	 * @return array<int, array<string, mixed>>
-	 */
 	public function with_products() {
 		$out = array();
 		foreach ( $this->all() as $row ) {
@@ -107,11 +70,6 @@ class CX_Sidrena_Poslovnice {
 		return $out;
 	}
 
-	/**
-	 * Catalog / Woo ids assigned on any outlet card.
-	 *
-	 * @return array<string, bool>
-	 */
 	public function assigned_ids_lookup() {
 		$ids = array();
 		foreach ( $this->all() as $row ) {
@@ -123,12 +81,6 @@ class CX_Sidrena_Poslovnice {
 		return $ids;
 	}
 
-	/**
-	 * Persist rows.
-	 *
-	 * @param mixed $rows Raw rows.
-	 * @return array<int, array<string, mixed>>
-	 */
 	public function save( $rows ) {
 		$clean    = array();
 		$used_ids = array();
@@ -170,12 +122,6 @@ class CX_Sidrena_Poslovnice {
 		return $clean;
 	}
 
-	/**
-	 * Decode JSON from the Poslovnice tab and save.
-	 *
-	 * @param string $json Raw JSON.
-	 * @return array<int, array<string, mixed>>
-	 */
 	public function save_from_json( $json ) {
 		$decoded = json_decode( (string) $json, true );
 		if ( ! is_array( $decoded ) ) {
@@ -185,12 +131,6 @@ class CX_Sidrena_Poslovnice {
 		return $this->save( $decoded );
 	}
 
-	/**
-	 * Set the next storage sequence for one outlet.
-	 *
-	 * @param string $id      Outlet id.
-	 * @param int    $pohrana Next sequence, 1+.
-	 */
 	public function set_pohrana( $id, $pohrana ) {
 		$id      = preg_replace( '/[^a-z0-9]/i', '', (string) $id );
 		$pohrana = CX_Sidrena_Settings::instance()->sanitize_pohrana( $pohrana );
@@ -205,11 +145,6 @@ class CX_Sidrena_Poslovnice {
 		$this->save( $rows );
 	}
 
-	/**
-	 * Labels for product ids already assigned to outlets.
-	 *
-	 * @return array<string, string>
-	 */
 	public function product_labels() {
 		$ids = array();
 		foreach ( $this->all() as $row ) {
@@ -226,12 +161,6 @@ class CX_Sidrena_Poslovnice {
 		return $labels;
 	}
 
-	/**
-	 * Human label for one catalog row or Woo product.
-	 *
-	 * @param string $product_id Id.
-	 * @return string
-	 */
 	public function product_label( $product_id ) {
 		$product_id = (string) $product_id;
 
@@ -257,12 +186,6 @@ class CX_Sidrena_Poslovnice {
 		return $label;
 	}
 
-	/**
-	 * Keep a row that has a name, address, or products.
-	 *
-	 * @param array<string, mixed> $row Raw row.
-	 * @return array<string, mixed>|null
-	 */
 	private function sanitize_row( $row ) {
 		$settings = CX_Sidrena_Settings::instance();
 		$naziv    = isset( $row['naziv'] ) ? sanitize_text_field( (string) $row['naziv'] ) : '';
@@ -297,13 +220,6 @@ class CX_Sidrena_Poslovnice {
 		);
 	}
 
-	/**
-	 * Remember one product on an outlet and its own availability. Does not touch WooCommerce stock.
-	 *
-	 * @param string $oznaka     Outlet code.
-	 * @param int    $product_id Product or variation id.
-	 * @param string $flag       Raw dostupnost. Empty leaves the stored flag unchanged.
-	 */
 	public function set_product_dostupnost( $oznaka, $product_id, $flag ) {
 		$oznaka     = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
 		$product_id = (string) absint( $product_id );
@@ -351,12 +267,6 @@ class CX_Sidrena_Poslovnice {
 		$this->save( $rows );
 	}
 
-	/**
-	 * Stored availability for one outlet, keyed by product id.
-	 *
-	 * @param string $oznaka Outlet code.
-	 * @return array<string, string>
-	 */
 	public function stock_map( $oznaka ) {
 		$outlet = $this->get_by_oznaka( $oznaka );
 		if ( ! is_array( $outlet ) || empty( $outlet['stock'] ) || ! is_array( $outlet['stock'] ) ) {
@@ -366,12 +276,6 @@ class CX_Sidrena_Poslovnice {
 		return $outlet['stock'];
 	}
 
-	/**
-	 * Product or catalog ids.
-	 *
-	 * @param mixed $raw Raw list.
-	 * @return array<int, string>
-	 */
 	private function sanitize_products( $raw ) {
 		if ( ! is_array( $raw ) ) {
 			return array();
@@ -391,12 +295,6 @@ class CX_Sidrena_Poslovnice {
 		return $out;
 	}
 
-	/**
-	 * Product id => dostupno|nedostupno. Unknown keys are dropped.
-	 *
-	 * @param mixed $raw Raw map.
-	 * @return array<string, string>
-	 */
 	private function sanitize_stock( $raw ) {
 		if ( ! is_array( $raw ) ) {
 			return array();
@@ -414,12 +312,6 @@ class CX_Sidrena_Poslovnice {
 		return $out;
 	}
 
-	/**
-	 * Make object codes unique. Numeric codes increment; others gain a suffix.
-	 *
-	 * @param array<int, array<string, mixed>> $rows Rows.
-	 * @return array<int, array<string, mixed>>
-	 */
 	private function unique_oznake( $rows ) {
 		$used = array();
 
@@ -441,12 +333,6 @@ class CX_Sidrena_Poslovnice {
 		return $rows;
 	}
 
-	/**
-	 * Next numeric suffix for p1, p2, …
-	 *
-	 * @param array<int, array<string, mixed>> $rows Rows.
-	 * @return int
-	 */
 	private function next_id( $rows ) {
 		$max = 0;
 		foreach ( $rows as $row ) {

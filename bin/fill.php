@@ -1,14 +1,4 @@
 <?php
-/**
- * Fill empty sidrena cijena from regular price (eval-file fallback).
- *
- * Prefer: wp cx-sidrena fill
- *
- * wp --allow-root --path=/var/www/example.com eval-file \
- *   wp-content/plugins/cx-sidrena/bin/fill.php
- *
- * Flags in eval-file args: --dry-run --safe --today batch-size=250
- */
 
 defined( 'ABSPATH' ) || exit;
 

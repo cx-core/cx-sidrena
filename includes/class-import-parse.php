@@ -1,27 +1,11 @@
 <?php
-/**
- * CSV and XML readers for bulk import.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Turn an uploaded file body into field names and rows.
- */
 class CX_Sidrena_Import_Parse {
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -30,12 +14,6 @@ class CX_Sidrena_Import_Parse {
 		return self::$instance;
 	}
 
-	/**
-	 * Parse CSV contents.
-	 *
-	 * @param string $contents File body.
-	 * @return array{fields: array<int, string>, rows: array<int, array<string, string>>}|WP_Error
-	 */
 	public function parse_csv( $contents ) {
 		$contents = preg_replace( '/^\xEF\xBB\xBF/', '', $contents );
 		$lines    = preg_split( '/\r\n|\r|\n/', (string) $contents );
@@ -83,12 +61,6 @@ class CX_Sidrena_Import_Parse {
 		);
 	}
 
-	/**
-	 * Parse XML contents into flat rows of first-level child nodes.
-	 *
-	 * @param string $contents File body.
-	 * @return array{fields: array<int, string>, rows: array<int, array<string, string>>}|WP_Error
-	 */
 	public function parse_xml( $contents ) {
 		if ( ! function_exists( 'simplexml_load_string' ) ) {
 			return new WP_Error( 'xml', __( 'PHP SimpleXML is not available on the server.', 'cx-sidrena' ) );
@@ -151,12 +123,6 @@ class CX_Sidrena_Import_Parse {
 		);
 	}
 
-	/**
-	 * Find repeating product-like nodes.
-	 *
-	 * @param SimpleXMLElement $xml Root.
-	 * @return array<int, SimpleXMLElement>
-	 */
 	public function find_xml_items( $xml ) {
 		$children = array();
 		foreach ( $xml->children() as $child ) {
@@ -196,12 +162,6 @@ class CX_Sidrena_Import_Parse {
 		return $children;
 	}
 
-	/**
-	 * Unique, non-empty CSV headers.
-	 *
-	 * @param array<int, string> $headers Raw headers.
-	 * @return array<int, string>
-	 */
 	public function unique_fields( $headers ) {
 		$used   = array();
 		$fields = array();
@@ -226,12 +186,6 @@ class CX_Sidrena_Import_Parse {
 		return $fields;
 	}
 
-	/**
-	 * Detect CSV delimiter from the header line.
-	 *
-	 * @param string $header First line.
-	 * @return string
-	 */
 	public function detect_delimiter( $header ) {
 		$candidates = array(
 			';'  => substr_count( $header, ';' ),
@@ -244,12 +198,6 @@ class CX_Sidrena_Import_Parse {
 		return $best && $candidates[ $best ] > 0 ? $best : ';';
 	}
 
-	/**
-	 * Guess the SKU column name.
-	 *
-	 * @param array<int, string> $fields Field names.
-	 * @return string
-	 */
 	public function guess_sku_field( $fields ) {
 		$needles = array( 'sku', 'sifra', 'šifra', 'sifra_artikla', 'article', 'artikl', 'product_sku', 'productsku' );
 
@@ -264,13 +212,6 @@ class CX_Sidrena_Import_Parse {
 		return '';
 	}
 
-	/**
-	 * Guess a named column from common aliases.
-	 *
-	 * @param array<int, string>    $fields  Field names.
-	 * @param array<int, string>    $needles Normalized aliases.
-	 * @return string
-	 */
 	public function guess_named_field( $fields, $needles ) {
 		foreach ( $fields as $field ) {
 			$norm = strtolower( remove_accents( (string) $field ) );
@@ -283,15 +224,6 @@ class CX_Sidrena_Import_Parse {
 		return '';
 	}
 
-	/**
-	 * Convert an imported file to UTF-8.
-	 *
-	 * Valid UTF-8 is kept. Anything else is tried as ISO-8859-2, then CP1250.
-	 * mbstring has no CP1250, so conversion goes through strict iconv.
-	 *
-	 * @param string $contents Raw bytes.
-	 * @return string
-	 */
 	public function normalize_encoding( $contents ) {
 		if ( function_exists( 'wp_is_valid_utf8' ) ) {
 			$is_utf8 = wp_is_valid_utf8( $contents );
@@ -309,13 +241,11 @@ class CX_Sidrena_Import_Parse {
 			return $contents;
 		}
 
-		// 0x80-0x9F is undefined in ISO-8859-2 and holds š/ž in CP1250.
 		$encodings = preg_match( '/[\x80-\x9F]/', $contents )
 			? array( 'CP1250' )
 			: array( 'ISO-8859-2', 'CP1250' );
 
 		foreach ( $encodings as $encoding ) {
-			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- An iconv notice would corrupt the AJAX JSON body.
 			$converted = @iconv( $encoding, 'UTF-8', $contents );
 			if ( is_string( $converted ) ) {
 				return $converted;

@@ -1,27 +1,11 @@
 <?php
-/**
- * WooCommerce product CSV import / export columns.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * CSV mapping.
- */
 class CX_Sidrena_Import_Export {
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -30,9 +14,6 @@ class CX_Sidrena_Import_Export {
 		return self::$instance;
 	}
 
-	/**
-	 * Register CSV filters.
-	 */
 	private function __construct() {
 		add_filter( 'woocommerce_product_export_column_names', array( $this, 'export_columns' ) );
 		add_filter( 'woocommerce_product_export_product_default_columns', array( $this, 'export_columns' ) );
@@ -48,12 +29,6 @@ class CX_Sidrena_Import_Export {
 		add_filter( 'woocommerce_product_import_pre_insert_product_object', array( $this, 'import_values' ), 10, 2 );
 	}
 
-	/**
-	 * Add export columns.
-	 *
-	 * @param array<string, string> $columns Columns.
-	 * @return array<string, string>
-	 */
 	public function export_columns( $columns ) {
 		$columns['sidrena_cijena']            = __( 'Sidrena cijena', 'cx-sidrena' );
 		$columns['sidrena_cijena_datum']      = __( 'Sidrena cijena date', 'cx-sidrena' );
@@ -65,89 +40,34 @@ class CX_Sidrena_Import_Export {
 		return $columns;
 	}
 
-	/**
-	 * Export price cell.
-	 *
-	 * @param mixed      $value   Default.
-	 * @param WC_Product $product Product.
-	 * @return string
-	 */
 	public function export_price( $value, $product ) {
 		return CX_Sidrena_Product_Meta::instance()->get_price( $product->get_id() );
 	}
 
-	/**
-	 * Export date cell.
-	 *
-	 * @param mixed      $value   Default.
-	 * @param WC_Product $product Product.
-	 * @return string
-	 */
 	public function export_date( $value, $product ) {
 		return CX_Sidrena_Product_Meta::instance()->get_date( $product->get_id() );
 	}
 
-	/**
-	 * Export CJM toggle.
-	 *
-	 * @param mixed      $value   Default.
-	 * @param WC_Product $product Product.
-	 * @return string
-	 */
 	public function export_cjm( $value, $product ) {
 		return CX_Sidrena_Product_Meta::instance()->is_cjm_enabled( $product->get_id() ) ? 'yes' : 'no';
 	}
 
-	/**
-	 * Export CJM suffix.
-	 *
-	 * @param mixed      $value   Default.
-	 * @param WC_Product $product Product.
-	 * @return string
-	 */
 	public function export_cjm_suffix( $value, $product ) {
 		return CX_Sidrena_Product_Meta::instance()->get_cjm_suffix( $product->get_id() );
 	}
 
-	/**
-	 * Export the special-sale name override.
-	 *
-	 * @param mixed      $value   Default.
-	 * @param WC_Product $product Product.
-	 * @return string
-	 */
 	public function export_oblik( $value, $product ) {
 		return CX_Sidrena_Product_Meta::instance()->get_oblik( $product->get_id() );
 	}
 
-	/**
-	 * Export the unit of measure.
-	 *
-	 * @param mixed      $value   Default.
-	 * @param WC_Product $product Product.
-	 * @return string
-	 */
 	public function export_jedinica( $value, $product ) {
 		return CX_Sidrena_Product_Meta::instance()->get_jedinica( $product->get_id() );
 	}
 
-	/**
-	 * Export the unit price.
-	 *
-	 * @param mixed      $value   Default.
-	 * @param WC_Product $product Product.
-	 * @return string
-	 */
 	public function export_jedinica_cijena( $value, $product ) {
 		return CX_Sidrena_Product_Meta::instance()->get_jedinica_cijena( $product->get_id() );
 	}
 
-	/**
-	 * Import mapping labels.
-	 *
-	 * @param array<string, string> $options Options.
-	 * @return array<string, string>
-	 */
 	public function import_options( $options ) {
 		$options['sidrena_cijena']            = __( 'Sidrena cijena', 'cx-sidrena' );
 		$options['sidrena_cijena_datum']      = __( 'Sidrena cijena date', 'cx-sidrena' );
@@ -159,12 +79,6 @@ class CX_Sidrena_Import_Export {
 		return $options;
 	}
 
-	/**
-	 * Auto-map CSV headers.
-	 *
-	 * @param array<string, string> $columns Columns.
-	 * @return array<string, string>
-	 */
 	public function import_default_columns( $columns ) {
 		$columns[ __( 'Sidrena cijena', 'cx-sidrena' ) ]            = 'sidrena_cijena';
 		$columns[ __( 'Sidrena cijena date', 'cx-sidrena' ) ]      = 'sidrena_cijena_datum';
@@ -180,8 +94,6 @@ class CX_Sidrena_Import_Export {
 		$columns['Naziv posebnog oblika prodaje'] = 'sidrena_naziv_posebnog_oblika';
 		$columns['Jedinica mjere']                = 'sidrena_jedinica_mjere';
 		$columns['Cijena za jedinicu mjere']      = 'sidrena_cijena_jedinice_mjere';
-		// The English names too: a file exported by an admin who uses WordPress in English (or on an English shop)
-		// must import on a Croatian one, and the other way round.
 		$columns['Sidrena cijena date']          = 'sidrena_cijena_datum';
 		$columns['Sidrena cijena CJM suffix']    = 'sidrena_cijena_cjm_suffix';
 		$columns['Name of special form of sale'] = 'sidrena_naziv_posebnog_oblika';
@@ -190,31 +102,26 @@ class CX_Sidrena_Import_Export {
 		return $columns;
 	}
 
-	/**
-	 * Apply imported values onto the product object meta.
-	 *
-	 * @param WC_Product           $product Product.
-	 * @param array<string, mixed> $data    Row data.
-	 * @return WC_Product
-	 */
 	public function import_values( $product, $data ) {
 		$meta = CX_Sidrena_Product_Meta::instance();
 
 		if ( isset( $data['sidrena_cijena'] ) ) {
 			$price = $meta->normalize_price( $data['sidrena_cijena'] );
-			if ( '' === $price ) {
-				$product->delete_meta_data( CX_SIDRENA_META_PRICE );
-			} else {
+			if ( '' !== $price ) {
 				$product->update_meta_data( CX_SIDRENA_META_PRICE, $price );
 			}
 		}
 
 		if ( isset( $data['sidrena_cijena_datum'] ) ) {
 			$date = sanitize_text_field( (string) $data['sidrena_cijena_datum'] );
-			if ( '' === $date ) {
-				$product->delete_meta_data( CX_SIDRENA_META_DATE );
-			} else {
+			if ( '' !== $date ) {
 				$product->update_meta_data( CX_SIDRENA_META_DATE, $date );
+			}
+		}
+
+		foreach ( isset( $data['meta_data'] ) ? (array) $data['meta_data'] : array() as $m ) {
+			if ( isset( $m['key'], $m['value'] ) && in_array( $m['key'], array( CX_SIDRENA_META_PRICE, CX_SIDRENA_META_DATE ), true ) && '' === trim( (string) $m['value'] ) ) {
+				self::keep_stored( $product, $m['key'] );
 			}
 		}
 
@@ -264,5 +171,14 @@ class CX_Sidrena_Import_Export {
 		}
 
 		return $product;
+	}
+
+	private static function keep_stored( $product, $key ) {
+		$id = (int) $product->get_id();
+		if ( $id > 0 && metadata_exists( 'post', $id, $key ) ) {
+			$product->update_meta_data( $key, get_post_meta( $id, $key, true ) );
+		} else {
+			$product->delete_meta_data( $key );
+		}
 	}
 }

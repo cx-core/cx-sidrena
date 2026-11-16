@@ -1,32 +1,13 @@
 <?php
-/**
- * Write and stream XML, CSV, and HTML pricelist files.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Write and stream XML, CSV, and HTML pricelist files.
- */
 class CX_Sidrena_Feed_Files {
 
-	/**
-	 * Products shown on one public cjenik page.
-	 */
 	const CJENIK_PAGE_SIZE = 200;
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -35,9 +16,6 @@ class CX_Sidrena_Feed_Files {
 		return self::$instance;
 	}
 
-	/**
-	 * CSV with one product example and one service example for Uvoz.
-	 */
 	public function send_import_template() {
 		$date = CX_Sidrena_Catalog::instance()->normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) );
 		if ( '' === $date ) {
@@ -87,22 +65,15 @@ class CX_Sidrena_Feed_Files {
 		);
 
 		$this->headers( 'text/csv; charset=utf-8', 'sidrena-cijena-predlozak.csv' );
-		echo chr( 0xEF ) . chr( 0xBB ) . chr( 0xBF ) . implode( '', $lines ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo chr( 0xEF ) . chr( 0xBB ) . chr( 0xBF ) . implode( '', $lines );
 		exit;
 	}
 
-	/**
-	 * Send CSV download.
-	 *
-	 * @param string                             $filename File name.
-	 * @param array<int, array<string, string>>  $rows     Rows.
-	 * @param bool                               $public   Client cjenik columns, same as the public feed.
-	 */
 	public function send_csv( $filename, $rows, $public = false ) {
 		$this->headers( 'text/csv; charset=utf-8', $filename );
 
 		if ( $public ) {
-			echo $this->build_csv_string( $rows ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSV download; fields formula-neutralized and quoted in csv_line().
+			echo $this->build_csv_string( $rows );
 			exit;
 		}
 
@@ -121,16 +92,10 @@ class CX_Sidrena_Feed_Files {
 			);
 		}
 
-		echo chr( 0xEF ) . chr( 0xBB ) . chr( 0xBF ) . implode( '', $lines ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSV download; fields formula-neutralized and quoted in csv_line().
+		echo chr( 0xEF ) . chr( 0xBB ) . chr( 0xBF ) . implode( '', $lines );
 		exit;
 	}
 
-	/**
-	 * One CSV row with a semicolon delimiter.
-	 *
-	 * @param array<int, string> $fields Fields.
-	 * @return string
-	 */
 	public function csv_line( $fields ) {
 		$escaped = array();
 
@@ -141,12 +106,6 @@ class CX_Sidrena_Feed_Files {
 		return implode( ';', $escaped ) . "\r\n";
 	}
 
-	/**
-	 * Neutralize spreadsheet formulas, then quote for CSV syntax.
-	 *
-	 * @param mixed $field Raw field.
-	 * @return string
-	 */
 	public function csv_field( $field ) {
 		$field = $this->csv_neutralize_formula( $field );
 
@@ -157,16 +116,6 @@ class CX_Sidrena_Feed_Files {
 		return $field;
 	}
 
-	/**
-	 * Prefix spreadsheet formula triggers so Excel/LibreOffice treat the cell as text.
-	 *
-	 * Number values are left unchanged: a pure numeric value cannot form a valid formula.
-	 *
-	 * @see https://owasp.org/www-community/attacks/CSV_Injection
-	 *
-	 * @param mixed $field Raw field.
-	 * @return string
-	 */
 	public function csv_neutralize_formula( $field ) {
 		if ( is_int( $field ) || is_float( $field ) ) {
 			return (string) $field;
@@ -177,7 +126,6 @@ class CX_Sidrena_Feed_Files {
 			return $field;
 		}
 
-		// 0x09: Tab (\t), 0x0D: Carriage Return (\r).
 		$triggers = array( '=', '+', '-', '@', chr( 0x09 ), chr( 0x0D ) );
 		$first    = function_exists( 'mb_substr' ) ? mb_substr( $field, 0, 1, 'UTF-8' ) : substr( $field, 0, 1 );
 
@@ -188,23 +136,10 @@ class CX_Sidrena_Feed_Files {
 		return $field;
 	}
 
-	/**
-	 * Price columns written with a Croatian decimal comma in CSV only.
-	 *
-	 * @return array<int, string>
-	 */
 	public function csv_price_keys() {
 		return array( 'cijena_redovna', 'cijena_akcijska', 'cijena_jedinice_mjere', 'maloprodajna_cijena', 'sidrena_cijena' );
 	}
 
-	/**
-	 * Pure dot-decimal amounts become commas so Excel does not read them as dates.
-	 *
-	 * Empty values, integers, and dates such as 10.09.2026. stay unchanged.
-	 *
-	 * @param mixed $value Raw amount.
-	 * @return string
-	 */
 	public function csv_amount( $value ) {
 		$value = (string) $value;
 		if ( preg_match( '/^-?\d+\.\d+$/', $value ) ) {
@@ -214,12 +149,6 @@ class CX_Sidrena_Feed_Files {
 		return $value;
 	}
 
-	/**
-	 * Public CSV (semicolon, UTF-8 BOM), same columns as the public XML feed.
-	 *
-	 * @param array<int, array<string, string>> $rows Rows.
-	 * @return string
-	 */
 	public function build_csv_string( $rows ) {
 		$keys  = $this->public_column_keys( $rows );
 		$lines = array();
@@ -242,26 +171,19 @@ class CX_Sidrena_Feed_Files {
 		return chr( 0xEF ) . chr( 0xBB ) . chr( 0xBF ) . implode( '', $lines );
 	}
 
-	/**
-	 * Public CSV/XML columns. Service-only feeds drop goods fields.
-	 *
-	 * @param array<int, array<string, string>> $rows Rows.
-	 * @return array<int, string>
-	 */
 	public function public_column_keys( $rows ) {
 		if ( $this->feed_is_services_only( $rows ) ) {
-			return array( 'id', 'vrsta', 'naziv', 'url', 'maloprodajna_cijena', 'naziv_posebnog_oblika', 'sidrena_cijena', 'sidrena_datum' );
+			return array( 'id', 'vrsta', 'naziv', 'url', 'maloprodajna_cijena', 'poseban_oblik', 'naziv_posebnog_oblika', 'sidrena_cijena', 'sidrena_datum' );
 		}
 
-		return array( 'id', 'vrsta', 'naziv', 'sku', 'marka', 'url', 'jedinica_mjere', 'cijena_jedinice_mjere', 'maloprodajna_cijena', 'naziv_posebnog_oblika', 'sidrena_cijena', 'sidrena_datum', 'barkod', 'dostupnost' );
+		$keys = array( 'id', 'vrsta', 'naziv', 'sku', 'marka', 'url', 'jedinica_mjere', 'cijena_jedinice_mjere', 'maloprodajna_cijena', 'poseban_oblik', 'naziv_posebnog_oblika', 'sidrena_cijena', 'sidrena_datum', 'barkod' );
+		if ( CX_Sidrena_Settings::instance()->feed_has_dostupnost() ) {
+			$keys[] = 'dostupnost';
+		}
+
+		return $keys;
 	}
 
-	/**
-	 * True when every row is an usluga.
-	 *
-	 * @param array<int, array<string, string>> $rows Rows.
-	 * @return bool
-	 */
 	public function feed_is_services_only( $rows ) {
 		if ( array() === $rows ) {
 			return false;
@@ -277,11 +199,6 @@ class CX_Sidrena_Feed_Files {
 		return true;
 	}
 
-	/**
-	 * xml or csv from settings.
-	 *
-	 * @return string
-	 */
 	public function export_format() {
 		if ( class_exists( 'CX_Sidrena_Settings' ) ) {
 			return CX_Sidrena_Settings::instance()->export_format();
@@ -290,24 +207,12 @@ class CX_Sidrena_Feed_Files {
 		return 'xml';
 	}
 
-	/**
-	 * xml or csv.
-	 *
-	 * @param mixed $ext Raw.
-	 * @return string
-	 */
 	public function sanitize_ext( $ext ) {
 		$ext = is_string( $ext ) ? strtolower( $ext ) : '';
 
 		return 'csv' === $ext ? 'csv' : 'xml';
 	}
 
-	/**
-	 * Live public filename for a format.
-	 *
-	 * @param string $format xml|csv.
-	 * @return string
-	 */
 	public function live_filename( $format = '', $oznaka = '' ) {
 		$format = '' === $format ? $this->export_format() : $this->sanitize_ext( $format );
 		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
@@ -318,11 +223,6 @@ class CX_Sidrena_Feed_Files {
 		return CX_Sidrena_Export::PUBLIC_STEM . '.' . $format;
 	}
 
-	/**
-	 * Uploads basedir from wp_upload_dir() only (no WP_CONTENT_DIR fallback).
-	 *
-	 * @return string
-	 */
 	public function get_uploads_basedir() {
 		$uploads = wp_upload_dir( null, false );
 		if ( ! empty( $uploads['error'] ) || empty( $uploads['basedir'] ) ) {
@@ -332,11 +232,6 @@ class CX_Sidrena_Feed_Files {
 		return (string) $uploads['basedir'];
 	}
 
-	/**
-	 * Absolute directory for the public XML file.
-	 *
-	 * @return string
-	 */
 	public function get_public_dir() {
 		$base = $this->get_uploads_basedir();
 		if ( '' === $base ) {
@@ -346,12 +241,6 @@ class CX_Sidrena_Feed_Files {
 		return trailingslashit( $base ) . 'cx-sidrena';
 	}
 
-	/**
-	 * Absolute path of the live public feed.
-	 *
-	 * @param string $format xml|csv, empty = current setting.
-	 * @return string
-	 */
 	public function get_public_path( $format = '', $oznaka = '' ) {
 		$dir = $this->get_public_dir();
 		if ( '' === $dir ) {
@@ -361,12 +250,6 @@ class CX_Sidrena_Feed_Files {
 		return trailingslashit( $dir ) . $this->live_filename( $format, $oznaka );
 	}
 
-	/**
-	 * Absolute path of the generated HTML table for the public page and shortcode.
-	 *
-	 * @param string $oznaka Outlet code, empty for the full catalog.
-	 * @return string
-	 */
 	public function get_cjenik_html_path( $oznaka = '' ) {
 		$dir = $this->get_public_dir();
 		if ( '' === $dir ) {
@@ -379,12 +262,6 @@ class CX_Sidrena_Feed_Files {
 		return trailingslashit( $dir ) . $name;
 	}
 
-	/**
-	 * Public URL (pretty permalink, or query fallback).
-	 *
-	 * @param string $format xml|csv, empty = current setting.
-	 * @return string
-	 */
 	public function get_public_url( $format = '', $oznaka = '' ) {
 		$format     = '' === $format ? $this->export_format() : $this->sanitize_ext( $format );
 		$oznaka     = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
@@ -405,11 +282,6 @@ class CX_Sidrena_Feed_Files {
 		return add_query_arg( $args, home_url( '/' ) );
 	}
 
-	/**
-	 * Public archive index URL.
-	 *
-	 * @return string
-	 */
 	public function get_archive_url() {
 		$permalinks = get_option( 'permalink_structure' );
 
@@ -420,12 +292,6 @@ class CX_Sidrena_Feed_Files {
 		return add_query_arg( 'sidrena_cijena_arhiva', '1', home_url( '/' ) );
 	}
 
-	/**
-	 * Public HTML pricelist URL. Empty oznaka is the webshop page.
-	 *
-	 * @param string $oznaka Outlet code, empty for the webshop page.
-	 * @return string
-	 */
 	public function get_cjenik_url( $oznaka = '' ) {
 		$oznaka     = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
 		$permalinks = get_option( 'permalink_structure' );
@@ -449,13 +315,6 @@ class CX_Sidrena_Feed_Files {
 		return add_query_arg( $args, home_url( '/' ) );
 	}
 
-	/**
-	 * Public URL for one archived feed file.
-	 *
-	 * @param string $name_or_date Legal filename or legacy d-m-Y.
-	 * @param string $ext          xml|csv (legacy date URLs).
-	 * @return string
-	 */
 	public function get_archive_file_url( $name_or_date, $ext = 'xml' ) {
 		$name = CX_Sidrena_Archive::instance()->sanitize_archive_name( $name_or_date );
 		if ( '' === $name ) {
@@ -483,29 +342,13 @@ class CX_Sidrena_Feed_Files {
 		);
 	}
 
-	/**
-	 * Send XML download.
-	 *
-	 * @param string                             $filename     File name.
-	 * @param array<int, array<string, string>>  $rows         Rows.
-	 * @param bool                               $missing_only Audit export.
-	 * @param bool                               $public       Client cjenik columns, same as the public feed.
-	 */
 	public function send_xml( $filename, $rows, $missing_only, $public = false ) {
 		$this->headers( 'application/xml; charset=utf-8', $filename );
-		echo $this->build_xml_string( $rows, $missing_only ? 'nedostaje' : 'cjenik', $public ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- XML download; values escaped with esc_xml() in xml_value().
+		echo $this->build_xml_string( $rows, $missing_only ? 'nedostaje' : 'cjenik', $public );
 		exit;
 	}
 
-	/**
-	 * Build an XML document string.
-	 *
-	 * @param array<int, array<string, string>> $rows           Rows.
-	 * @param string                            $root           Root element name.
-	 * @param bool                              $public_fields  Include id and url.
-	 * @return string
-	 */
-	public function build_xml_string( $rows, $root, $public_fields = false ) {
+	public function build_xml_string( $rows, $root, $public_fields = false, $timestamp = 0 ) {
 		$root = preg_replace( '/[^a-z0-9_\-]/i', '', $root );
 		if ( '' === $root ) {
 			$root = 'cjenik';
@@ -515,7 +358,7 @@ class CX_Sidrena_Feed_Files {
 		$tag  = $this->feed_is_services_only( $rows ) ? 'usluga' : 'proizvod';
 
 		$xml  = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
-		$xml .= '<' . $root . ' generated="' . $this->xml_value( gmdate( 'c' ) ) . '" count="' . $this->xml_value( (string) count( $rows ) ) . '" shop="' . $this->xml_value( home_url( '/' ) ) . '">' . "\n";
+		$xml .= '<' . $root . ' generated="' . $this->xml_value( CX_Sidrena_Archive::legal_date( 'c', $timestamp > 0 ? (int) $timestamp : null ) ) . '" count="' . $this->xml_value( (string) count( $rows ) ) . '" shop="' . $this->xml_value( home_url( '/' ) ) . '">' . "\n";
 
 		foreach ( $rows as $row ) {
 			$row_tag = ( isset( $row['vrsta'] ) && 'usluga' === $row['vrsta'] ) ? 'usluga' : $tag;
@@ -542,16 +385,10 @@ class CX_Sidrena_Feed_Files {
 		return $xml;
 	}
 
-	/**
-	 * Write one live feed file.
-	 *
-	 * @param array<int, array<string, string>> $rows   Rows.
-	 * @param string                            $oznaka Outlet code, empty for the single shop feed.
-	 * @return array<string, mixed>|WP_Error
-	 */
-	public function write_feed_file( $rows, $oznaka = '' ) {
+	public function write_feed_file( $rows, $oznaka = '', $outlet = null ) {
 		$format = $this->export_format();
-		$body   = 'csv' === $format ? $this->build_csv_string( $rows ) : $this->build_xml_string( $rows, 'cjenik', true );
+		$now    = time();
+		$body   = 'csv' === $format ? $this->build_csv_string( $rows ) : $this->build_xml_string( $rows, 'cjenik', true, $now );
 		$dir    = $this->get_public_dir();
 
 		if ( '' === $dir ) {
@@ -561,12 +398,19 @@ class CX_Sidrena_Feed_Files {
 		if ( ! wp_mkdir_p( $dir ) ) {
 			return new WP_Error( 'sidrena_xml_mkdir', __( 'The public price list folder could not be created.', 'cx-sidrena' ) );
 		}
+		$this->ensure_dir_index( $dir );
 
-		$path    = $this->get_public_path( $format, $oznaka );
-		$written = file_put_contents( $path, $body ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-
-		if ( false === $written ) {
-			return new WP_Error( 'sidrena_xml_write', __( 'The public price list could not be saved.', 'cx-sidrena' ) );
+		if ( '' === (string) $oznaka ) {
+			$outlet = null;
+		} elseif ( ! is_array( $outlet ) ) {
+			$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
+			if ( ! is_array( $outlet ) ) {
+				return new WP_Error( 'sidrena_poslovnica_missing', __( 'The outlet has no published price list.', 'cx-sidrena' ) );
+			}
+		}
+		$published = CX_Sidrena_Archive::instance()->publish( $body, $format, $outlet, $now );
+		if ( is_wp_error( $published ) ) {
+			return $published;
 		}
 
 		$html_result = $this->write_cjenik_html( $rows, $oznaka );
@@ -575,20 +419,108 @@ class CX_Sidrena_Feed_Files {
 		}
 
 		return array(
-			'generated' => time(),
+			'generated' => $published['generated'],
+			'published' => $published['published'],
 			'count'     => count( $rows ),
-			'bytes'     => $written,
+			'bytes'     => $published['bytes'],
 			'format'    => $format,
+			'filename'  => $published['filename'],
+			'pohrana'   => $published['pohrana'],
+			'new'       => $published['new'],
 		);
 	}
 
-	/**
-	 * Write the HTML table next to the live feed. Public requests only read this file.
-	 *
-	 * @param array<int, array<string, string>> $rows   Catalog rows.
-	 * @param string                            $oznaka Outlet code, empty for the full catalog.
-	 * @return true|WP_Error
-	 */
+	public function write_atomic( $path, $body ) {
+		$tmp = $this->temp_path( $path );
+		$put = @file_put_contents( $tmp, $body );
+		if ( false === $put || strlen( $body ) !== $put ) {
+			$this->drop_temp( $tmp );
+			return false;
+		}
+
+		return $this->replace_with( $tmp, $path ) ? $put : false;
+	}
+
+	public function copy_atomic( $source, $path ) {
+		$tmp = $this->temp_path( $path );
+		if ( ! @copy( $source, $tmp ) ) {
+			$this->drop_temp( $tmp );
+			return false;
+		}
+
+		return $this->replace_with( $tmp, $path );
+	}
+
+	private function temp_path( $path ) {
+		return dirname( $path ) . '/.' . basename( $path ) . '.tmp-' . wp_generate_password( 12, false );
+	}
+
+	private function replace_with( $tmp, $path ) {
+		$done = false;
+		try {
+			do_action( 'cx_sidrena_feed_tmp_written', $tmp, $path );
+			$done = @rename( $tmp, $path );
+			if ( ! $done ) {
+				$done = @copy( $tmp, $path );
+			}
+		} finally {
+			$this->drop_temp( $tmp );
+		}
+
+		return $done;
+	}
+
+	private function drop_temp( $tmp ) {
+		if ( file_exists( $tmp ) ) {
+			wp_delete_file( $tmp );
+		}
+	}
+
+	public function remove_other_format_live( $format ) {
+		$dir = $this->get_public_dir();
+		if ( '' === $dir || ! is_dir( $dir ) ) {
+			return 0;
+		}
+
+		$other   = 'csv' === $this->sanitize_ext( $format ) ? 'xml' : 'csv';
+		$stem    = trailingslashit( $dir ) . CX_Sidrena_Export::PUBLIC_STEM;
+		$found   = array_merge( glob( $stem . '.' . $other ) ?: array(), glob( $stem . '-*.' . $other ) ?: array() );
+		$removed = 0;
+		foreach ( $found as $path ) {
+			if ( is_file( $path ) ) {
+				wp_delete_file( $path );
+				$removed += file_exists( $path ) ? 0 : 1;
+			}
+		}
+
+		return $removed;
+	}
+
+	public function ensure_dir_index( $dir ) {
+		$index = trailingslashit( $dir ) . 'index.php';
+		if ( is_dir( $dir ) && ! file_exists( $index ) ) {
+			@file_put_contents( $index, "<?php\n// Silence.\n" );
+		}
+	}
+
+	public function remove_live_files() {
+		$dir = $this->get_public_dir();
+		if ( '' === $dir || ! is_dir( $dir ) ) {
+			return 0;
+		}
+
+		$stem    = trailingslashit( $dir ) . CX_Sidrena_Export::PUBLIC_STEM;
+		$removed = 0;
+		foreach ( glob( $stem . '*' ) ?: array() as $path ) {
+			if ( is_file( $path ) && preg_match( '/\.(xml|csv|html)$/', $path ) ) {
+				wp_delete_file( $path );
+				$removed += file_exists( $path ) ? 0 : 1;
+			}
+		}
+
+		return $removed;
+	}
+
 	public function write_cjenik_html( $rows, $oznaka = '' ) {
 		$dir = $this->get_public_dir();
 		if ( '' === $dir ) {
@@ -600,14 +532,13 @@ class CX_Sidrena_Feed_Files {
 		}
 
 		$path = $this->get_cjenik_html_path( $oznaka );
-		// Customers read this file: the shop's language, not that of the admin, cron or WP-CLI that built it.
 		$html = CX_Sidrena_Plugin::in_shop_locale(
 			function () use ( $rows, $oznaka ) {
 				return $this->build_cjenik_embed_html( $rows, CX_Sidrena_Export::CJENIK_DOM_TOKEN, $oznaka );
 			}
 		);
 		$body = '<!-- sidrena-count:' . count( $rows ) . " -->\n" . $html;
-		$written = file_put_contents( $path, $body ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		$written = $this->write_atomic( $path, $body );
 
 		if ( false === $written ) {
 			return new WP_Error( 'sidrena_cjenik_write', __( 'The HTML price list could not be saved.', 'cx-sidrena' ) );
@@ -616,14 +547,6 @@ class CX_Sidrena_Feed_Files {
 		return true;
 	}
 
-	/**
-	 * HTML table markup. The DOM id is a token in the stored file and a real id when printed.
-	 *
-	 * @param array<int, array<string, string>> $rows   Catalog rows.
-	 * @param string                            $dom_id Element id.
-	 * @param string                            $oznaka Outlet code, empty for the webshop.
-	 * @return string
-	 */
 	public function build_cjenik_embed_html( $rows, $dom_id, $oznaka = '' ) {
 		$catalog = CX_Sidrena_Catalog::instance();
 		$upit    = CX_Sidrena_Upit::instance()->for_oznaka( $oznaka );
@@ -648,7 +571,8 @@ class CX_Sidrena_Feed_Files {
 			return $html;
 		}
 
-		$columns = $this->cjenik_visible_columns( $rows );
+		$columns    = $this->cjenik_visible_columns( $rows );
+		$with_stock = isset( $columns['dostupnost'] );
 
 		$html .= '<div class="cjenik-table-wrap"><table class="cjenik-table">';
 		$html .= '<thead><tr>';
@@ -673,7 +597,7 @@ class CX_Sidrena_Feed_Files {
 			$stock_label = 'nedostupno' === $dostupnost
 				? __( 'Out of stock', 'cx-sidrena' )
 				: __( 'In stock', 'cx-sidrena' );
-			$search_src  = $naziv . ' ' . $sku . ' ' . $marka . ' ' . $barkod . ' ' . $jedinica . ' ' . $oblik . ' ' . $vrsta_label . ' ' . $stock_label;
+			$search_src  = $naziv . ' ' . $sku . ' ' . $marka . ' ' . $barkod . ' ' . $jedinica . ' ' . $oblik . ' ' . $vrsta_label . ( $with_stock ? ' ' . $stock_label : '' );
 			$search      = function_exists( 'mb_strtolower' ) ? mb_strtolower( $search_src, 'UTF-8' ) : strtolower( $search_src );
 
 			$naziv_html = '' !== $url
@@ -715,12 +639,6 @@ class CX_Sidrena_Feed_Files {
 		return $html;
 	}
 
-	/**
-	 * "Cijena na upit" table for one outlet. Empty when that outlet has no such rows.
-	 *
-	 * @param array<int, array<string, string>> $rows Upit rows.
-	 * @return string
-	 */
 	private function build_upit_section( $rows ) {
 		if ( array() === $rows ) {
 			return '';
@@ -757,12 +675,6 @@ class CX_Sidrena_Feed_Files {
 		return $html;
 	}
 
-	/**
-	 * Filter the priced table and the upit table, and page the priced rows.
-	 *
-	 * @param string $dom_id Element id.
-	 * @return string
-	 */
 	private function cjenik_filter_script( $dom_id ) {
 		$script = <<<'JS'
 (function(){
@@ -877,12 +789,6 @@ JS;
 		return '<script>' . $script . '</script>';
 	}
 
-	/**
-	 * HTML table columns that have at least one value. Name and prices stay.
-	 *
-	 * @param array<int, array<string, string>> $rows Rows.
-	 * @return array<string, array{label:string}>
-	 */
 	public function cjenik_visible_columns( $rows ) {
 		$all = array(
 			'naziv'                 => array( 'label' => __( 'Name', 'cx-sidrena' ), 'always' => true ),
@@ -912,6 +818,10 @@ JS;
 			}
 		}
 
+		if ( ! CX_Sidrena_Settings::instance()->feed_has_dostupnost() ) {
+			unset( $filled['dostupnost'] );
+		}
+
 		$out = array();
 		foreach ( $all as $key => $column ) {
 			if ( ! empty( $column['always'] ) || isset( $filled[ $key ] ) ) {
@@ -922,19 +832,13 @@ JS;
 		return $out;
 	}
 
-	/**
-	 * Generated HTML table, or null when the file is not there yet.
-	 *
-	 * @param string $oznaka Outlet code, empty for the full catalog.
-	 * @return array{html:string,count:int}|null
-	 */
 	public function read_cjenik_snapshot( $oznaka ) {
 		$path = $this->get_cjenik_html_path( $oznaka );
 		if ( '' === $path || ! is_readable( $path ) ) {
 			return null;
 		}
 
-		$html = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$html = file_get_contents( $path );
 		if ( ! is_string( $html ) || '' === $html ) {
 			return null;
 		}
@@ -950,14 +854,11 @@ JS;
 		);
 	}
 
-	/**
-	 * Table HTML from the generated file. Unknown or empty outlets stay empty and do not queue a rebuild.
-	 *
-	 * @param string $oznaka Outlet code.
-	 * @param string $dom_id Element id for this print.
-	 * @return string
-	 */
 	public function cjenik_snapshot_embed( $oznaka, $dom_id ) {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			return '';
+		}
+
 		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
 		if ( '' !== $oznaka ) {
 			$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
@@ -975,15 +876,6 @@ JS;
 		return str_replace( CX_Sidrena_Export::CJENIK_DOM_TOKEN, $dom_id, $snapshot['html'] );
 	}
 
-	/**
-	 * Searchable pricelist table for the public page and the [sidrena-cjenik] shortcode.
-	 *
-	 * Reads the file written with the public feed. A missing file queues one rebuild.
-	 *
-	 * @param string                                  $oznaka Outlet code, empty for the full list.
-	 * @param array<int, array<string, string>>|null $rows   Already built rows. Public calls leave this null.
-	 * @return string
-	 */
 	public function get_cjenik_embed_html( $oznaka = '', $rows = null ) {
 		static $instance = 0;
 
@@ -997,22 +889,10 @@ JS;
 		return $this->cjenik_snapshot_embed( $oznaka, $dom_id );
 	}
 
-	/**
-	 * Escape an XML text node.
-	 *
-	 * @param string $value Raw value.
-	 * @return string
-	 */
 	public function xml_value( $value ) {
 		return esc_xml( (string) $value );
 	}
 
-	/**
-	 * Download headers.
-	 *
-	 * @param string $content_type MIME type.
-	 * @param string $filename     File name.
-	 */
 	public function headers( $content_type, $filename ) {
 		if ( function_exists( 'nocache_headers' ) ) {
 			nocache_headers();
@@ -1024,13 +904,6 @@ JS;
 		header( 'Expires: 0' );
 	}
 
-	/**
-	 * Stream a public file with type-specific headers.
-	 *
-	 * @param string $path     Absolute path.
-	 * @param string $filename Download name.
-	 * @param string $ext      xml|csv.
-	 */
 	public function send_public_file( $path, $filename, $ext ) {
 		if ( function_exists( 'nocache_headers' ) ) {
 			nocache_headers();
@@ -1048,7 +921,7 @@ JS;
 		header( 'X-Robots-Tag: noindex, follow' );
 		header( 'Cache-Control: public, max-age=300' );
 
-		readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile
+		readfile( $path );
 		exit;
 	}
 }

@@ -1,23 +1,9 @@
 <?php
-/**
- * Shared price, date, type, and availability normalizers.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * One place for Croatian / WooCommerce amount and flag parsing.
- */
 class CX_Sidrena_Money {
 
-	/**
-	 * Catalog / standalone price: keep Croatian thousand/decimal forms.
-	 *
-	 * @param mixed $price Raw value.
-	 * @return string
-	 */
 	public static function normalize_price_catalog( $price ) {
 		if ( null === $price ) {
 			return '';
@@ -45,12 +31,6 @@ class CX_Sidrena_Money {
 		return (string) $price;
 	}
 
-	/**
-	 * WooCommerce product-meta price: wc_clean, comma decimal, then wc_format_decimal.
-	 *
-	 * @param mixed $price Raw value.
-	 * @return string
-	 */
 	public static function normalize_price_woo( $price ) {
 		if ( null === $price ) {
 			return '';
@@ -75,12 +55,6 @@ class CX_Sidrena_Money {
 		return $price;
 	}
 
-	/**
-	 * Trailing period on a Croatian date, or empty.
-	 *
-	 * @param mixed $date Raw.
-	 * @return string
-	 */
 	public static function normalize_date( $date ) {
 		$date = sanitize_text_field( wp_unslash( (string) $date ) );
 		$date = trim( $date );
@@ -91,12 +65,6 @@ class CX_Sidrena_Money {
 		return rtrim( $date, '.' ) . '.';
 	}
 
-	/**
-	 * Trailing period without extra sanitizing (product-meta display dates).
-	 *
-	 * @param string $date Raw date.
-	 * @return string
-	 */
 	public static function normalize_date_display( $date ) {
 		$date = trim( (string) $date );
 		if ( '' === $date ) {
@@ -106,12 +74,15 @@ class CX_Sidrena_Money {
 		return rtrim( $date, '.' ) . '.';
 	}
 
-	/**
-	 * proizvod or usluga. Anything else becomes proizvod.
-	 *
-	 * @param mixed $value Raw.
-	 * @return string
-	 */
+	public static function customer_date( $date ) {
+		$date = trim( (string) $date );
+		if ( preg_match( '/^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\.?$/', $date, $m ) ) {
+			return (int) $m[1] . '.' . (int) $m[2] . '.' . $m[3] . '.';
+		}
+
+		return $date;
+	}
+
 	public static function normalize_vrsta( $value ) {
 		$value = strtolower( sanitize_text_field( wp_unslash( (string) $value ) ) );
 		$value = str_replace( array( ' ', '_', '-' ), '', $value );
@@ -123,12 +94,6 @@ class CX_Sidrena_Money {
 		return 'proizvod';
 	}
 
-	/**
-	 * Legal availability flag.
-	 *
-	 * @param mixed $value Raw value.
-	 * @return string dostupno|nedostupno
-	 */
 	public static function normalize_dostupnost( $value ) {
 		$value = strtolower( sanitize_text_field( wp_unslash( (string) $value ) ) );
 		$value = str_replace( array( ' ', '_', '-' ), '', $value );
@@ -140,13 +105,6 @@ class CX_Sidrena_Money {
 		return 'dostupno';
 	}
 
-	/**
-	 * Availability stored for one outlet. Missing entries stay nedostupno so webshop stock is not copied.
-	 *
-	 * @param mixed                $product_id Product or variation id.
-	 * @param array<string,string> $map        Product id => dostupno|nedostupno.
-	 * @return string
-	 */
 	public static function dostupnost_from_outlet_map( $product_id, $map ) {
 		$id = preg_replace( '/\D/', '', (string) $product_id );
 		if ( ! is_string( $id ) || '' === $id || ! is_array( $map ) || ! isset( $map[ $id ] ) ) {

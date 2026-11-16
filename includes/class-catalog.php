@@ -1,43 +1,17 @@
 <?php
-/**
- * Standalone product catalog when WooCommerce is not active.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Repeater-backed product list used for XML/CSV and the public HTML cjenik.
- */
 class CX_Sidrena_Catalog {
 
 	const OPTION_KEY = 'cx_sidrena_catalog';
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * In-memory rows during a batch upsert.
-	 *
-	 * @var array<int, array<string, string>>|null
-	 */
 	private $working = null;
 
-	/**
-	 * Request-cached rows.
-	 *
-	 * @var array<int, array<string, string>>|null
-	 */
 	private $cached_all = null;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -46,12 +20,6 @@ class CX_Sidrena_Catalog {
 		return self::$instance;
 	}
 
-	/**
-	 * One stored row by numeric id.
-	 *
-	 * @param mixed $id Row id.
-	 * @return array<string, string>|null
-	 */
 	public function get( $id ) {
 		$id = preg_replace( '/\D/', '', (string) $id );
 		if ( ! is_string( $id ) || '' === $id ) {
@@ -67,11 +35,6 @@ class CX_Sidrena_Catalog {
 		return null;
 	}
 
-	/**
-	 * All stored rows.
-	 *
-	 * @return array<int, array<string, string>>
-	 */
 	public function all() {
 		if ( null !== $this->cached_all ) {
 			return $this->cached_all;
@@ -99,13 +62,6 @@ class CX_Sidrena_Catalog {
 		return $this->cached_all;
 	}
 
-	/**
-	 * Persist rows and optionally queue a public feed rebuild.
-	 *
-	 * @param mixed $rows  Raw rows.
-	 * @param bool  $queue Queue XML/CSV regenerate.
-	 * @return array<int, array<string, string>>
-	 */
 	public function save( $rows, $queue = true ) {
 		$clean   = array();
 		$used_ids = array();
@@ -150,12 +106,6 @@ class CX_Sidrena_Catalog {
 		return $clean;
 	}
 
-	/**
-	 * Decode JSON posted from the repeater and save.
-	 *
-	 * @param string $json Raw JSON.
-	 * @return array<int, array<string, string>>
-	 */
 	public function save_from_json( $json ) {
 		$decoded = json_decode( (string) $json, true );
 		if ( ! is_array( $decoded ) ) {
@@ -165,12 +115,6 @@ class CX_Sidrena_Catalog {
 		return $this->save( $decoded, true );
 	}
 
-	/**
-	 * Drop manual rows that belong to one outlet.
-	 *
-	 * @param string $oznaka Outlet code.
-	 * @return array<int, array<string, string>>
-	 */
 	public function delete_for_poslovnica( $oznaka ) {
 		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
 		if ( '' === $oznaka ) {
@@ -187,13 +131,6 @@ class CX_Sidrena_Catalog {
 		return $this->save( $keep, true );
 	}
 
-	/**
-	 * Rows for XML/CSV export.
-	 *
-	 * @param bool $missing_only Only rows without sidrena price.
-	 * @param bool $public       Include id and url.
-	 * @return array<int, array<string, string>>
-	 */
 	public function to_export_rows( $missing_only = false, $public = false ) {
 		$out = array();
 
@@ -233,19 +170,10 @@ class CX_Sidrena_Catalog {
 		return $out;
 	}
 
-	/**
-	 * Start a batch upsert (one option write at commit).
-	 */
 	public function begin_batch() {
 		$this->working = $this->all();
 	}
 
-	/**
-	 * Insert or update one imported row by SKU, then by catalog id, otherwise append.
-	 *
-	 * @param array<string, string> $data Sanitized-ish fields.
-	 * @return string updated|created|skipped
-	 */
 	public function upsert_working_row( $data ) {
 		if ( ! is_array( $this->working ) ) {
 			$this->begin_batch();
@@ -313,14 +241,6 @@ class CX_Sidrena_Catalog {
 		return 'created';
 	}
 
-	/**
-	 * Keep stored values when the import left a field empty.
-	 *
-	 * @param array<string, string> $row      Sanitized incoming row.
-	 * @param array<string, string> $existing Stored row.
-	 * @param array<string, string> $data     Raw mapped import fields.
-	 * @return array<string, string>
-	 */
 	private function fill_blanks( $row, $existing, $data ) {
 		$empty_keep = array( 'naziv', 'url', 'cijena_redovna', 'cijena_akcijska', 'sidrena_cijena' );
 		foreach ( $empty_keep as $key ) {
@@ -360,11 +280,6 @@ class CX_Sidrena_Catalog {
 		return $row;
 	}
 
-	/**
-	 * Write the batch and optionally queue the public feed.
-	 *
-	 * @param bool $queue Queue regenerate.
-	 */
 	public function commit_batch( $queue = true ) {
 		if ( ! is_array( $this->working ) ) {
 			return;
@@ -374,12 +289,6 @@ class CX_Sidrena_Catalog {
 		$this->working = null;
 	}
 
-	/**
-	 * Format a stored amount for the public HTML table.
-	 *
-	 * @param string $raw Stored decimal.
-	 * @return string
-	 */
 	public function format_amount( $raw ) {
 		$raw = trim( (string) $raw );
 		if ( '' === $raw ) {
@@ -394,23 +303,10 @@ class CX_Sidrena_Catalog {
 		return number_format( (float) $normalized, 2, ',', '.' ) . ' €';
 	}
 
-	/**
-	 * Normalize a price string to a Woo-like decimal (dot separator).
-	 *
-	 * @param mixed $price Raw value.
-	 * @return string
-	 */
 	public function normalize_price( $price ) {
 		return CX_Sidrena_Money::normalize_price_catalog( $price );
 	}
 
-	/**
-	 * Sanitize one catalog row.
-	 *
-	 * @param array<string, mixed> $row   Raw row.
-	 * @param bool                 $strict Drop incomplete rows.
-	 * @return array<string, string>|null
-	 */
 	private function sanitize_row( $row, $strict ) {
 		$id = isset( $row['id'] ) ? preg_replace( '/\D/', '', (string) $row['id'] ) : '';
 		$id = is_string( $id ) ? $id : '';
@@ -474,32 +370,14 @@ class CX_Sidrena_Catalog {
 		);
 	}
 
-	/**
-	 * proizvod or usluga. Anything else becomes proizvod.
-	 *
-	 * @param mixed $value Raw.
-	 * @return string
-	 */
 	public function normalize_vrsta( $value ) {
 		return CX_Sidrena_Money::normalize_vrsta( $value );
 	}
 
-	/**
-	 * Stored row type.
-	 *
-	 * @param array<string, string> $row Row.
-	 * @return string
-	 */
 	public function row_vrsta( $row ) {
 		return $this->normalize_vrsta( isset( $row['vrsta'] ) ? $row['vrsta'] : '' );
 	}
 
-	/**
-	 * Outlet code on a catalog row. Empty is the webshop.
-	 *
-	 * @param array<string, string> $row Row.
-	 * @return string
-	 */
 	public function row_poslovnica( $row ) {
 		$value = CX_Sidrena_Settings::instance()->normalize_oznaka( isset( $row['poslovnica'] ) ? $row['poslovnica'] : '' );
 		if ( 'webshop' === strtolower( $value ) ) {
@@ -509,12 +387,6 @@ class CX_Sidrena_Catalog {
 		return $value;
 	}
 
-	/**
-	 * Date shown for a catalog row: override, otherwise shop default.
-	 *
-	 * @param array<string, string> $row Row.
-	 * @return string
-	 */
 	public function display_date( $row ) {
 		$custom = $this->normalize_date( isset( $row['sidrena_datum'] ) ? $row['sidrena_datum'] : '' );
 		if ( '' !== $custom ) {
@@ -524,25 +396,10 @@ class CX_Sidrena_Catalog {
 		return $this->normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) );
 	}
 
-	/**
-	 * Trailing period on a Croatian date, or empty.
-	 *
-	 * @param mixed $date Raw.
-	 * @return string
-	 */
 	public function normalize_date( $date ) {
 		return CX_Sidrena_Money::normalize_date( $date );
 	}
 
-	/**
-	 * Whether a catalog row belongs on the webshop feed.
-	 *
-	 * Empty poslovnica, unless the row id is assigned to a physical outlet.
-	 *
-	 * @param array<string, string> $row           Row.
-	 * @param array<string, bool>   $assigned_ids  Catalog ids picked on outlet cards.
-	 * @return bool
-	 */
 	public function belongs_to_webshop( $row, $assigned_ids = array() ) {
 		if ( '' !== $this->row_poslovnica( $row ) ) {
 			return false;
@@ -556,14 +413,6 @@ class CX_Sidrena_Catalog {
 		return true;
 	}
 
-	/**
-	 * Whether a catalog row belongs on one outlet feed.
-	 *
-	 * @param array<string, string> $row          Row.
-	 * @param string                $oznaka       Outlet code.
-	 * @param array<string, bool>   $assigned_ids Ids picked on that outlet card.
-	 * @return bool
-	 */
 	public function belongs_to_outlet( $row, $oznaka, $assigned_ids = array() ) {
 		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
 		if ( '' === $oznaka ) {
@@ -579,15 +428,6 @@ class CX_Sidrena_Catalog {
 		return '' !== $id && isset( $assigned_ids[ $id ] ) && '' === $this->row_poslovnica( $row );
 	}
 
-	/**
-	 * Catalog rows for one public feed.
-	 *
-	 * @param bool               $missing_only Empty sidrena only.
-	 * @param bool               $public       Public columns.
-	 * @param string|null        $oznaka       null = all, '' = webshop, code = outlet.
-	 * @param array<int, string> $assigned_ids Outlet picker ids.
-	 * @return array<int, array<string, string>>
-	 */
 	public function to_export_rows_for( $missing_only, $public, $oznaka, $assigned_ids = array() ) {
 		$lookup = array();
 		foreach ( $assigned_ids as $id ) {
@@ -615,12 +455,6 @@ class CX_Sidrena_Catalog {
 		return $out;
 	}
 
-	/**
-	 * Legal price columns for one manual row. Sale price wins; empty override becomes "akcija".
-	 *
-	 * @param array<string, string> $row Stored row.
-	 * @return array<string, string>
-	 */
 	public function public_price_fields( $row ) {
 		$sale     = isset( $row['cijena_akcijska'] ) ? trim( (string) $row['cijena_akcijska'] ) : '';
 		$regular  = isset( $row['cijena_redovna'] ) ? (string) $row['cijena_redovna'] : '';
@@ -635,22 +469,10 @@ class CX_Sidrena_Catalog {
 		);
 	}
 
-	/**
-	 * Legal availability flag stored on a catalog row.
-	 *
-	 * @param mixed $value Raw value.
-	 * @return string dostupno|nedostupno
-	 */
 	public function normalize_dostupnost( $value ) {
 		return CX_Sidrena_Money::normalize_dostupnost( $value );
 	}
 
-	/**
-	 * Next unused numeric id.
-	 *
-	 * @param array<int, array<string, string>> $rows Rows.
-	 * @return int
-	 */
 	private function next_id( $rows ) {
 		$max = 0;
 		foreach ( $rows as $row ) {

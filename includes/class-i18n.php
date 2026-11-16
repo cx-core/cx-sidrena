@@ -1,80 +1,27 @@
 <?php
-/**
- * Prefix and tooltip translations (WPML, Polylang, TranslatePress, Loco).
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Language list, storefront strings, and the default-language catalog scope.
- */
 class CX_Sidrena_I18n {
 
 	const CONTEXT = 'sidrena-cijena';
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * Language list for this request, once the main query exists.
-	 *
-	 * Null until stored. An empty list is a valid cached value.
-	 *
-	 * @var array<int, array{code:string,name:string,is_default:bool}>|null
-	 */
 	private $languages_cache = null;
 
-	/**
-	 * Storefront prefix and tooltip, keyed by "key|language".
-	 *
-	 * @var array<string, string>
-	 */
 	private $front_cache = array();
 
-	/**
-	 * Nested default-language switches. Only the outermost call changes language.
-	 *
-	 * @var int
-	 */
 	private $language_depth = 0;
 
-	/**
-	 * Whether this request switched WPML to the default language.
-	 *
-	 * @var bool
-	 */
 	private $wpml_switched = false;
 
-	/**
-	 * WPML language to restore, including "all". Null when none was set.
-	 *
-	 * @var string|null
-	 */
 	private $wpml_previous = null;
 
-	/**
-	 * Whether this request replaced Polylang's current language.
-	 *
-	 * @var bool
-	 */
 	private $pll_switched = false;
 
-	/**
-	 * Polylang current language object to restore. False when none was set.
-	 *
-	 * @var object|false|null
-	 */
 	private $pll_previous = null;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -83,20 +30,11 @@ class CX_Sidrena_I18n {
 		return self::$instance;
 	}
 
-	/**
-	 * Register strings with WPML and Polylang.
-	 */
 	private function __construct() {
 		add_action( 'init', array( $this, 'register_strings' ), 20 );
 		add_action( 'wp', array( $this, 'warm_cache' ), 99 );
 	}
 
-	/**
-	 * Resolve prefix and tooltip once, while the main query is still the page.
-	 *
-	 * Product loops run later. They must not call wpml_active_languages: that
-	 * filter builds the language switcher for the current post.
-	 */
 	public function warm_cache() {
 		if ( is_admin() ) {
 			return;
@@ -106,9 +44,6 @@ class CX_Sidrena_I18n {
 		$this->get_front_string( 'tooltip' );
 	}
 
-	/**
-	 * Push default-language prefix and tooltip into string translation UIs.
-	 */
 	public function register_strings() {
 		$settings = CX_Sidrena_Settings::instance();
 		$prefix   = (string) $settings->get( 'prefix' );
@@ -123,11 +58,6 @@ class CX_Sidrena_I18n {
 		}
 	}
 
-	/**
-	 * Published languages from WPML, Polylang or TranslatePress.
-	 *
-	 * @return array<int, array{code:string,name:string,is_default:bool}>
-	 */
 	public function get_languages() {
 		if ( null !== $this->languages_cache ) {
 			return $this->languages_cache;
@@ -168,20 +98,10 @@ class CX_Sidrena_I18n {
 		return $languages;
 	}
 
-	/**
-	 * Whether more than one shop language is available.
-	 *
-	 * @return bool
-	 */
 	public function is_multilingual() {
 		return count( $this->get_languages() ) > 1;
 	}
 
-	/**
-	 * Default (source) language code.
-	 *
-	 * @return string
-	 */
 	public function get_default_language() {
 		$default = apply_filters( 'wpml_default_language', null );
 		if ( is_string( $default ) && '' !== $default ) {
@@ -204,11 +124,6 @@ class CX_Sidrena_I18n {
 		return $this->normalize_code( $locale );
 	}
 
-	/**
-	 * Current request language.
-	 *
-	 * @return string
-	 */
 	public function get_current_language() {
 		$lang = apply_filters( 'wpml_current_language', null );
 		if ( is_string( $lang ) && '' !== $lang && 'all' !== $lang ) {
@@ -229,26 +144,10 @@ class CX_Sidrena_I18n {
 		return $this->get_default_language();
 	}
 
-	/**
-	 * Whether WPML or Polylang stores each translation as its own post.
-	 *
-	 * TranslatePress does not, so the catalog query must stay unchanged.
-	 *
-	 * @return bool
-	 */
 	public function uses_post_translations() {
 		return has_filter( 'wpml_object_id' ) || function_exists( 'pll_get_post' );
 	}
 
-	/**
-	 * Run a catalog build in the default language, then restore the previous one.
-	 *
-	 * Reentrant: a nested call keeps the language the outer call already set.
-	 * Does nothing when the shop does not duplicate posts per language.
-	 *
-	 * @param callable $callback Catalog work.
-	 * @return mixed Callback result.
-	 */
 	public function run_in_default_language( $callback ) {
 		if ( ! $this->uses_post_translations() ) {
 			return $callback();
@@ -269,15 +168,6 @@ class CX_Sidrena_I18n {
 		}
 	}
 
-	/**
-	 * Default-language product or variation for a post id.
-	 *
-	 * Returns 0 when that source post does not exist. Ids that are not
-	 * products are returned unchanged.
-	 *
-	 * @param int $post_id Product, variation, or other id.
-	 * @return int
-	 */
 	public function source_product_id( $post_id ) {
 		$post_id = (int) $post_id;
 		if ( $post_id <= 0 || ! $this->uses_post_translations() ) {
@@ -307,12 +197,6 @@ class CX_Sidrena_I18n {
 		return $post_id;
 	}
 
-	/**
-	 * Whether this product post is the default-language original.
-	 *
-	 * @param int $post_id Product or variation id.
-	 * @return bool
-	 */
 	public function is_source_product( $post_id ) {
 		if ( ! $this->uses_post_translations() ) {
 			return true;
@@ -326,9 +210,6 @@ class CX_Sidrena_I18n {
 		return $this->source_product_id( $post_id ) === $post_id;
 	}
 
-	/**
-	 * Switch WPML and Polylang to the default language for one catalog build.
-	 */
 	private function push_default_language() {
 		$default = $this->get_default_language();
 		if ( '' === $default ) {
@@ -361,9 +242,6 @@ class CX_Sidrena_I18n {
 		$pll->curlang       = $language;
 	}
 
-	/**
-	 * Restore the language that was current before the catalog build.
-	 */
 	private function pop_default_language() {
 		if ( $this->wpml_switched ) {
 			do_action( 'wpml_switch_language', $this->wpml_previous );
@@ -386,12 +264,6 @@ class CX_Sidrena_I18n {
 		$this->pll_previous = null;
 	}
 
-	/**
-	 * Prefix or tooltip for the current storefront language.
-	 *
-	 * @param string $key prefix|tooltip.
-	 * @return string
-	 */
 	public function get_front_string( $key ) {
 		$lang      = $this->get_current_language();
 		$cache_key = $key . '|' . $lang;
@@ -409,13 +281,6 @@ class CX_Sidrena_I18n {
 		return $result;
 	}
 
-	/**
-	 * Prefix or tooltip for one language code.
-	 *
-	 * @param string $key  prefix|tooltip.
-	 * @param string $lang Language code used for the cache key.
-	 * @return string
-	 */
 	private function resolve_front_string( $key, $lang ) {
 		$settings     = CX_Sidrena_Settings::instance();
 		$base         = (string) $settings->get( $key );
@@ -457,13 +322,6 @@ class CX_Sidrena_I18n {
 		return apply_filters( 'sidrena_cijena_translate_string', $translated, $key, $lang );
 	}
 
-	/**
-	 * Loco / core gettext when the stored value is still the plugin default.
-	 *
-	 * @param string $key   prefix|tooltip.
-	 * @param string $value Stored value.
-	 * @return string
-	 */
 	private function apply_gettext_default( $key, $value ) {
 		if ( 'prefix' === $key && CX_Sidrena_Settings::DEFAULT_PREFIX === $value ) {
 			return __( 'Bazna cijena', 'cx-sidrena' );
@@ -476,9 +334,6 @@ class CX_Sidrena_I18n {
 		return $value;
 	}
 
-	/**
-	 * @return array<int, array{code:string,name:string,is_default:bool}>
-	 */
 	private function get_wpml_languages() {
 		if ( ! has_filter( 'wpml_active_languages' ) ) {
 			return array();
@@ -517,9 +372,6 @@ class CX_Sidrena_I18n {
 		return $out;
 	}
 
-	/**
-	 * @return array<int, array{code:string,name:string,is_default:bool}>
-	 */
 	private function get_polylang_languages() {
 		if ( ! function_exists( 'pll_languages_list' ) ) {
 			return array();
@@ -546,11 +398,6 @@ class CX_Sidrena_I18n {
 		return $out;
 	}
 
-	/**
-	 * TranslatePress source language. Reads an option, not the current post.
-	 *
-	 * @return string
-	 */
 	private function get_translatepress_default_language() {
 		$trp = get_option( 'trp_settings', array() );
 		if ( ! is_array( $trp ) || empty( $trp['default-language'] ) || ! is_string( $trp['default-language'] ) ) {
@@ -560,9 +407,6 @@ class CX_Sidrena_I18n {
 		return $this->normalize_code( $trp['default-language'] );
 	}
 
-	/**
-	 * @return array<int, array{code:string,name:string,is_default:bool}>
-	 */
 	private function get_translatepress_languages() {
 		$trp = get_option( 'trp_settings', array() );
 		if ( ! is_array( $trp ) ) {
@@ -600,12 +444,6 @@ class CX_Sidrena_I18n {
 		return $out;
 	}
 
-	/**
-	 * Short language code (hr_HR → hr) when useful as a fallback key.
-	 *
-	 * @param string $code Locale or slug.
-	 * @return string
-	 */
 	public function normalize_code( $code ) {
 		$code = strtolower( str_replace( '-', '_', trim( (string) $code ) ) );
 		if ( strlen( $code ) >= 2 ) {

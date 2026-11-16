@@ -1,15 +1,7 @@
 <?php
-/**
- * XML / CSV catalog and missing-price exports.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Downloadable pricelist export.
- */
 class CX_Sidrena_Export {
 
 	const BATCH_SIZE       = 100;
@@ -29,23 +21,10 @@ class CX_Sidrena_Export {
 	const REBUILD_COOLDOWN = 'cx_sidrena_rebuild_cooldown';
 	const CHANGE_DELAY     = 60;
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * While a feed is being written, product hooks must not schedule another run.
-	 *
-	 * @var bool
-	 */
 	private $suppress_change_queue = false;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -54,9 +33,6 @@ class CX_Sidrena_Export {
 		return self::$instance;
 	}
 
-	/**
-	 * Hook download, regenerate, rewrite, and public serve.
-	 */
 	private function __construct() {
 		add_action( 'init', array( $this, 'register_rewrite' ) );
 		add_action( 'admin_init', array( $this, 'maybe_flush_rewrites' ) );
@@ -75,48 +51,29 @@ class CX_Sidrena_Export {
 			add_action( 'untrashed_post', array( $this, 'queue_feed_after_product_post' ) );
 			add_action( 'before_delete_post', array( $this, 'queue_feed_after_product_post' ) );
 		}
+		add_action( 'update_option_' . CX_Sidrena_Settings::OPTION_KEY, array( $this, 'after_settings_change' ), 10, 2 );
+		add_action( 'cx_sidrena_b2b_only_changed', array( $this, 'apply_b2b_only' ) );
 		add_filter( 'query_vars', array( $this, 'register_query_var' ) );
 		add_action( 'parse_request', array( $this, 'maybe_serve_public_xml' ), 0 );
 		add_action( 'template_redirect', array( $this, 'maybe_serve_public_xml' ), 0 );
 		add_action( 'admin_init', array( $this, 'handle_download' ) );
 	}
 
-	/**
-	 * Pretty URLs: /sidrena-cijena.xml|.csv, /arhiva-sidrene-cijene, /sidrena-cjenik
-	 */
 	public function register_rewrite() {
 		CX_Sidrena_Feed_Routes::instance()->register_rewrite();
 	}
 
-	/**
-	 * Rewrite option value including Woo vs standalone mode.
-	 *
-	 * @return string
-	 */
 	public static function rewrite_fingerprint() {
 		return CX_Sidrena_Feed_Routes::rewrite_fingerprint();
 	}
 
-	/**
-	 * Flush permalinks once after adding archive routes.
-	 */
 	public function maybe_flush_rewrites() {
 		CX_Sidrena_Feed_Routes::instance()->maybe_flush_rewrites();
 	}
 
-	/**
-	 * Expose the public XML and archive query vars.
-	 *
-	 * @param array<int, string> $vars Query vars.
-	 * @return array<int, string>
-	 */
 	public function register_query_var( $vars ) {
 		return CX_Sidrena_Feed_Routes::instance()->register_query_var($vars);
 	}
-
-	/**
-	 * Stream a file when the settings export form is submitted.
-	 */
 
 	public function handle_download() {
 		if ( ! isset( $_POST['sidrena_cijena_action'] ) ) {
@@ -153,174 +110,70 @@ class CX_Sidrena_Export {
 		}
 	}
 
-	/**
-	 * Collect catalog rows: name, sku, prices.
-	 *
-	 * @param bool $missing_only Only products/variations without sidrena price.
-	 * @param bool $public       Published catalog for the public XML (adds id/url).
-	 * @return array<int, array<string, string>>
-	 */
 	public function collect_rows( $missing_only = false, $public = false, $only_ids = null, $catalog_scope = null ) {
 		return CX_Sidrena_Feed_Rows::instance()->collect_rows($missing_only, $public, $only_ids, $catalog_scope);
 	}
 
-	/**
-	 * xml or csv from settings.
-	 *
-	 * @return string
-	 */
 	public function export_format() {
 		return CX_Sidrena_Feed_Files::instance()->export_format();
 	}
 
-	/**
-	 * Live public filename for a format.
-	 *
-	 * @param string $format xml|csv.
-	 * @return string
-	 */
 	public function live_filename( $format = '', $oznaka = '' ) {
 		return CX_Sidrena_Feed_Files::instance()->live_filename($format, $oznaka);
 	}
 
-	/**
-	 * Archive name from the 18 September 2026 ministry example:
-	 * prodavaonica_Ilica 150 Zagreb_P-01_104_01.10.2026_07:45.xml
-	 *
-	 * Spaces, hyphens, and the typed case stay. Date is DD.MM.YYYY and time
-	 * is HH:MM in the site timezone. A Windows disk cannot store the colon,
-	 * so that server writes 07-45 instead.
-	 *
-	 * @param string              $format    xml|csv.
-	 * @param int                 $timestamp Unix time of publication, 0 = now.
-	 * @param int                 $pohrana   Storage sequence, 0 = next unused number (does not consume).
-	 * @param array<string,mixed>|null $outlet Outlet row, or null for the single shop.
-	 * @return string
-	 */
 	public function legal_filename( $format = '', $timestamp = 0, $pohrana = 0, $outlet = null ) {
 		return CX_Sidrena_Archive::instance()->legal_filename($format, $timestamp, $pohrana, $outlet);
 	}
 
-	/**
-	 * Last published legal filename, or a preview of the next one.
-	 *
-	 * @param string $format xml|csv.
-	 * @return string
-	 */
 	public function published_filename( $format = '' ) {
 		return CX_Sidrena_Archive::instance()->published_filename($format);
 	}
 
-	/**
-	 * Build an XML document string.
-	 *
-	 * @param array<int, array<string, string>> $rows           Rows.
-	 * @param string                            $root           Root element name.
-	 * @param bool                              $public_fields  Include id and url.
-	 * @return string
-	 */
 	public function build_xml_string( $rows, $root, $public_fields = false ) {
 		return CX_Sidrena_Feed_Files::instance()->build_xml_string($rows, $root, $public_fields);
 	}
 
-	/**
-	 * Absolute directory for the public XML file.
-	 *
-	 * @return string
-	 */
 	public function get_public_dir() {
 		return CX_Sidrena_Feed_Files::instance()->get_public_dir();
 	}
 
-	/**
-	 * Absolute path of the live public feed.
-	 *
-	 * @param string $format xml|csv, empty = current setting.
-	 * @return string
-	 */
 	public function get_public_path( $format = '', $oznaka = '' ) {
 		return CX_Sidrena_Feed_Files::instance()->get_public_path($format, $oznaka);
 	}
 
-	/**
-	 * Absolute path of the generated HTML table for the public page and shortcode.
-	 *
-	 * @param string $oznaka Outlet code, empty for the full catalog.
-	 * @return string
-	 */
 	public function get_cjenik_html_path( $oznaka = '' ) {
 		return CX_Sidrena_Feed_Files::instance()->get_cjenik_html_path($oznaka);
 	}
 
-	/**
-	 * Public URL (pretty permalink, or query fallback).
-	 *
-	 * @param string $format xml|csv, empty = current setting.
-	 * @return string
-	 */
 	public function get_public_url( $format = '', $oznaka = '' ) {
 		return CX_Sidrena_Feed_Files::instance()->get_public_url($format, $oznaka);
 	}
 
-	/**
-	 * Public archive index URL.
-	 *
-	 * @return string
-	 */
 	public function get_archive_url() {
 		return CX_Sidrena_Feed_Files::instance()->get_archive_url();
 	}
 
-	/**
-	 * Public HTML pricelist URL (standalone mode).
-	 *
-	 * @return string
-	 */
 	public function get_cjenik_url( $oznaka = '' ) {
 		return CX_Sidrena_Feed_Files::instance()->get_cjenik_url( $oznaka );
 	}
 
-	/**
-	 * Public URL for one archived feed file.
-	 *
-	 * @param string $name_or_date Legal filename or legacy d-m-Y.
-	 * @param string $ext          xml|csv (legacy date URLs).
-	 * @return string
-	 */
 	public function get_archive_file_url( $name_or_date, $ext = 'xml' ) {
 		return CX_Sidrena_Feed_Files::instance()->get_archive_file_url($name_or_date, $ext);
 	}
 
-	/**
-	 * Directory for dated archive XML files.
-	 *
-	 * @return string
-	 */
 	public function get_archive_dir() {
 		return CX_Sidrena_Archive::instance()->get_archive_dir();
 	}
 
-	/**
-	 * Copy today's live feed into the rolling 30-day archive.
-	 *
-	 * @return string|WP_Error Destination path or error.
-	 */
 	public function archive_public_xml() {
 		return CX_Sidrena_Archive::instance()->archive_public_xml();
 	}
 
-	/**
-	 * Archived feed files, newest first. Older days keep their original xml/csv type.
-	 *
-	 * @return array<int, array{date:string,ext:string,name:string,path:string,url:string,bytes:int}>
-	 */
 	public function get_archive_files() {
 		return CX_Sidrena_Archive::instance()->get_archive_files();
 	}
 
-	/**
-	 * Align the daily cron with the setting and WordPress timezone (00:05).
-	 */
 	public function sync_daily_schedule() {
 		if ( 'yes' !== CX_Sidrena_Settings::instance()->get( 'daily_xml' ) ) {
 			wp_clear_scheduled_hook( self::DAILY_HOOK );
@@ -336,35 +189,23 @@ class CX_Sidrena_Export {
 		wp_schedule_event( $this->next_daily_timestamp(), 'daily', self::DAILY_HOOK );
 	}
 
-	/**
-	 * Cron callback: rewrite the public catalog and keep a 30-day archive.
-	 */
-
 	public function run_daily_regenerate() {
-		$result = $this->regenerate_public_xml();
-		if ( ! is_wp_error( $result ) ) {
-			$this->archive_public_xml();
-		}
+		$this->regenerate_public_xml();
+		CX_Sidrena_Archive::instance()->maintain();
 	}
 
-	/**
-	 * Queue a one-off public XML build (activation / first run).
-	 */
-
 	public function queue_public_xml() {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			return;
+		}
+
 		if ( ! wp_next_scheduled( self::GENERATE_HOOK ) ) {
 			wp_schedule_single_event( time() + 5, self::GENERATE_HOOK );
 		}
 	}
 
-	/**
-	 * Rebuild the public file a minute after the last price, sale, or stock change.
-	 *
-	 * Each new change pushes the single cron event forward, so a burst of saves
-	 * writes the catalog once. The daily 00:05 job is a separate hook and stays.
-	 */
 	public function queue_feed_after_change() {
-		if ( $this->suppress_change_queue ) {
+		if ( $this->suppress_change_queue || CX_Sidrena_Settings::instance()->is_b2b_only() ) {
 			return;
 		}
 
@@ -372,11 +213,6 @@ class CX_Sidrena_Export {
 		wp_schedule_single_event( time() + self::CHANGE_DELAY, self::GENERATE_HOOK );
 	}
 
-	/**
-	 * Queue a rebuild when a product or variation is trashed, restored, or deleted.
-	 *
-	 * @param int $post_id Post ID.
-	 */
 	public function queue_feed_after_product_post( $post_id ) {
 		$type = get_post_type( $post_id );
 		if ( ! in_array( $type, array( 'product', 'product_variation' ), true ) ) {
@@ -386,29 +222,14 @@ class CX_Sidrena_Export {
 		$this->queue_feed_after_change();
 	}
 
-	/**
-	 * Cron callback for the one-off build.
-	 */
-
 	public function run_queued_generate() {
-		$result = $this->regenerate_public_xml();
-		if ( ! is_wp_error( $result ) ) {
-			$this->archive_public_xml();
-		}
+		$this->regenerate_public_xml();
 	}
 
-	/**
-	 * Public feed hits never build the catalog. A missing file is queued once.
-	 */
 	public function maybe_ensure_public_xml_on_init() {
 		CX_Sidrena_Feed_Routes::instance()->maybe_ensure_public_xml_on_init();
 	}
 
-	/**
-	 * One catalog rebuild at a time. The lock expires if the process dies.
-	 *
-	 * @return bool
-	 */
 	private function acquire_rebuild_lock() {
 		if ( get_transient( self::REBUILD_LOCK ) ) {
 			return false;
@@ -418,13 +239,11 @@ class CX_Sidrena_Export {
 		return true;
 	}
 
-	/**
-	 * Build the public XML if the file is missing. Wp-admin only; public requests queue cron.
-	 *
-	 * @return array<string, mixed>|WP_Error|true True when the file already exists.
-	 */
-
 	public function maybe_ensure_public_xml() {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			return true;
+		}
+
 		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
 			CX_Sidrena_Feed_Routes::instance()->schedule_public_rebuild_if_missing();
 			return true;
@@ -455,28 +274,15 @@ class CX_Sidrena_Export {
 		return $next ? (int) $next : 0;
 	}
 
-	/**
-	 * Whether a timestamp falls on 00:05 in the site timezone.
-	 *
-	 * @param int $timestamp Unix timestamp.
-	 * @return bool
-	 */
-
 	private function timestamp_is_daily_hour( $timestamp ) {
 		$dt = new DateTime( '@' . (int) $timestamp );
-		$dt->setTimezone( wp_timezone() );
+		$dt->setTimezone( CX_Sidrena_Archive::legal_timezone() );
 
 		return self::DAILY_HOUR === (int) $dt->format( 'G' ) && self::DAILY_MINUTE === (int) $dt->format( 'i' );
 	}
 
-	/**
-	 * Next 00:05 in the site timezone (after midnight, before the 08:00 deadline).
-	 *
-	 * @return int
-	 */
-
 	private function next_daily_timestamp() {
-		$tz   = wp_timezone();
+		$tz   = CX_Sidrena_Archive::legal_timezone();
 		$now  = new DateTime( 'now', $tz );
 		$next = new DateTime( sprintf( 'today %02d:%02d:00', self::DAILY_HOUR, self::DAILY_MINUTE ), $tz );
 
@@ -487,24 +293,16 @@ class CX_Sidrena_Export {
 		return $next->getTimestamp();
 	}
 
-	/**
-	 * Last public XML generation meta.
-	 *
-	 * @return array<string, mixed>
-	 */
-
 	public function get_public_meta() {
 		$stored = get_option( self::PUBLIC_OPTION, array() );
 		return is_array( $stored ) ? $stored : array();
 	}
 
-	/**
-	 * Write the public catalog XML to uploads.
-	 *
-	 * @return array<string, mixed>|WP_Error
-	 */
-
 	public function regenerate_public_xml() {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			return $this->b2b_no_price_list();
+		}
+
 		if ( ! $this->acquire_rebuild_lock() ) {
 			return new WP_Error( 'sidrena_xml_busy', __( 'The public price list is already being generated.', 'cx-sidrena' ) );
 		}
@@ -512,38 +310,46 @@ class CX_Sidrena_Export {
 		$this->suppress_change_queue = true;
 
 		try {
-			if ( CX_Sidrena_Settings::instance()->is_multi_poslovnica() ) {
-				return $this->regenerate_poslovnice_feeds();
-			}
-
-			if ( CX_Sidrena_Plugin::woocommerce_active() && ! function_exists( 'wc_get_products' ) ) {
-				return new WP_Error( 'sidrena_xml_wc', __( 'WooCommerce is not ready to generate the price list.', 'cx-sidrena' ) );
-			}
-
-			try {
-				$rows   = $this->collect_rows( false, true, null, null );
-				$result = CX_Sidrena_Feed_Files::instance()->write_feed_file( $rows, '' );
-				if ( is_wp_error( $result ) ) {
-					return $result;
+			$result = CX_Sidrena_Feed_Rows::as_visitor(
+				function () {
+					return $this->build_public_feeds();
 				}
-
-				update_option( self::PUBLIC_OPTION, $result );
-
-				return $result;
-			} catch ( Throwable $e ) {
-				return $this->feed_failure( $e );
+			);
+			if ( ! is_wp_error( $result ) ) {
+				CX_Sidrena_Feed_Files::instance()->remove_other_format_live( $this->export_format() );
 			}
+
+			return $result;
 		} finally {
 			$this->suppress_change_queue = false;
 			delete_transient( self::REBUILD_LOCK );
 		}
 	}
 
-	/**
-	 * Rebuild every outlet feed that has products.
-	 *
-	 * @return array<string, mixed>|WP_Error
-	 */
+	private function build_public_feeds() {
+		if ( CX_Sidrena_Settings::instance()->is_multi_poslovnica() ) {
+			return $this->regenerate_poslovnice_feeds();
+		}
+
+		if ( CX_Sidrena_Plugin::woocommerce_active() && ! function_exists( 'wc_get_products' ) ) {
+			return new WP_Error( 'sidrena_xml_wc', __( 'WooCommerce is not ready to generate the price list.', 'cx-sidrena' ) );
+		}
+
+		try {
+			$rows   = $this->collect_rows( false, true, null, null );
+			$result = CX_Sidrena_Feed_Files::instance()->write_feed_file( $rows, '' );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+
+			update_option( self::PUBLIC_OPTION, $result );
+
+			return $result;
+		} catch ( Throwable $e ) {
+			return $this->feed_failure( $e );
+		}
+	}
+
 	private function regenerate_poslovnice_feeds() {
 		if ( CX_Sidrena_Plugin::woocommerce_active() && ! function_exists( 'wc_get_products' ) ) {
 			return new WP_Error( 'sidrena_xml_wc', __( 'WooCommerce is not ready to generate the price list.', 'cx-sidrena' ) );
@@ -580,8 +386,9 @@ class CX_Sidrena_Export {
 				'generated' => $latest > 0 ? $latest : time(),
 				'count'     => $total,
 				'format'    => $this->export_format(),
-				'filename'  => isset( $prev['filename'] ) ? $prev['filename'] : '',
-				'pohrana'   => isset( $prev['pohrana'] ) ? $prev['pohrana'] : 0,
+				'published' => $web['published'],
+				'filename'  => $web['filename'],
+				'pohrana'   => $web['pohrana'],
 				'outlets'   => $stored,
 			);
 			$meta['webshop'] = $web;
@@ -593,14 +400,11 @@ class CX_Sidrena_Export {
 		}
 	}
 
-	/**
-	 * Rebuild one outlet when its public URL is opened and the file is missing.
-	 *
-	 * @param string $oznaka Object code.
-	 * @return array<string, mixed>|WP_Error|true
-	 */
-
 	private function regenerate_one_outlet( $oznaka ) {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			return $this->b2b_no_price_list();
+		}
+
 		$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
 		if ( ! is_array( $outlet ) ) {
 			return new WP_Error( 'sidrena_poslovnica_missing', __( 'The outlet has no published price list.', 'cx-sidrena' ) );
@@ -609,7 +413,11 @@ class CX_Sidrena_Export {
 		try {
 			$prev   = $this->get_public_meta();
 			$stored = ( isset( $prev['outlets'] ) && is_array( $prev['outlets'] ) ) ? $prev['outlets'] : array();
-			$result = $this->write_outlet_feed( $outlet, $stored );
+			$result = CX_Sidrena_Feed_Rows::as_visitor(
+				function () use ( $outlet, $stored ) {
+					return $this->write_outlet_feed( $outlet, $stored );
+				}
+			);
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
@@ -626,12 +434,45 @@ class CX_Sidrena_Export {
 		}
 	}
 
-	/**
-	 * Log a feed failure and return a fixed message safe to show in wp-admin.
-	 *
-	 * @param Throwable $exception Caught error.
-	 * @return WP_Error
-	 */
+	private function b2b_no_price_list() {
+		wp_clear_scheduled_hook( self::GENERATE_HOOK );
+		CX_Sidrena_Feed_Files::instance()->remove_live_files();
+
+		return new WP_Error( 'sidrena_b2b_only', self::b2b_message() );
+	}
+
+	public static function b2b_message() {
+		return __( 'Your shop sells only to businesses (B2B), so no public price list is made. The archive stays as it is.', 'cx-sidrena' );
+	}
+
+	public function after_settings_change( $old, $new ) {
+		$old = is_array( $old ) ? $old : array();
+		$new = is_array( $new ) ? $new : array();
+		$was = isset( $old['b2b_only'] ) && 'yes' === $old['b2b_only'];
+		$is  = isset( $new['b2b_only'] ) && 'yes' === $new['b2b_only'];
+
+		CX_Sidrena_Settings::instance()->flush();
+
+		if ( $was !== $is ) {
+			$this->apply_b2b_only();
+			return;
+		}
+
+		$col_was = isset( $old['feed_dostupnost'] ) && 'yes' === $old['feed_dostupnost'];
+		$col_is  = isset( $new['feed_dostupnost'] ) && 'yes' === $new['feed_dostupnost'];
+		if ( $col_was !== $col_is ) {
+			$this->queue_public_xml();
+		}
+	}
+
+	public function apply_b2b_only() {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			$this->b2b_no_price_list();
+			return;
+		}
+
+		$this->queue_public_xml();
+	}
 
 	private function feed_failure( $exception ) {
 		CX_Sidrena_Plugin::log_exception( $exception );
@@ -639,66 +480,25 @@ class CX_Sidrena_Export {
 		return new WP_Error( 'sidrena_xml_fatal', __( 'The public price list could not be generated.', 'cx-sidrena' ) );
 	}
 
-	/**
-	 * Write one outlet feed and keep its previous archive filename.
-	 *
-	 * @param array<string, mixed>             $outlet Outlet.
-	 * @param array<string, array<string, mixed>> $stored Previous per-outlet meta.
-	 * @param array<int, array<string, string>>|null $rows Prebuilt rows, or null to collect.
-	 * @return array<string, mixed>|WP_Error
-	 */
 	private function write_outlet_feed( $outlet, $stored, $rows = null ) {
 		if ( null === $rows ) {
 			$rows = $this->collect_rows( false, true, isset( $outlet['products'] ) ? $outlet['products'] : array(), $outlet['oznaka'] );
 		}
-		$result = CX_Sidrena_Feed_Files::instance()->write_feed_file( $rows, $outlet['oznaka'] );
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
-		$previous            = isset( $stored[ $outlet['oznaka'] ] ) && is_array( $stored[ $outlet['oznaka'] ] ) ? $stored[ $outlet['oznaka'] ] : array();
-		$result['filename']  = isset( $previous['filename'] ) ? (string) $previous['filename'] : '';
-		$result['pohrana']   = isset( $previous['pohrana'] ) ? (int) $previous['pohrana'] : 0;
-
-		return $result;
+		return CX_Sidrena_Feed_Files::instance()->write_feed_file( $rows, $outlet['oznaka'], $outlet );
 	}
 
-	/**
-	 * Last generation meta for one outlet.
-	 *
-	 * @param string $oznaka Object code.
-	 * @return array<string, mixed>
-	 */
 	public function get_outlet_meta( $oznaka ) {
 		return CX_Sidrena_Archive::instance()->get_outlet_meta($oznaka);
 	}
 
-	/**
-	 * Serve public XML, archive index, or an archived file.
-	 */
 	public function maybe_serve_public_xml() {
 		CX_Sidrena_Feed_Routes::instance()->maybe_serve_public_xml();
 	}
 
-	/**
-	 * File list for the [sidrena-arhiva] shortcode. Name and date only.
-	 *
-	 * @param string $oznaka Object code, empty for every file.
-	 * @return string
-	 */
 	public function get_archive_embed_html( $oznaka = '' ) {
 		return CX_Sidrena_Archive::instance()->get_archive_embed_html( $oznaka );
 	}
 
-	/**
-	 * Searchable pricelist table for the public page and the [sidrena-cjenik] shortcode.
-	 *
-	 * Reads the file written with the public feed. A missing file queues one rebuild.
-	 *
-	 * @param string                                  $oznaka Outlet code, empty for the full list.
-	 * @param array<int, array<string, string>>|null $rows   Already built rows. Public calls leave this null.
-	 * @return string
-	 */
 	public function get_cjenik_embed_html( $oznaka = '', $rows = null ) {
 		return CX_Sidrena_Feed_Files::instance()->get_cjenik_embed_html($oznaka, $rows);
 	}

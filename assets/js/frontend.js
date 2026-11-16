@@ -1,6 +1,146 @@
 (function ($) {
 	"use strict";
 
+	var PARENT_LINES = ".sidrena-cijena--variable, .bazna-najniza30--variable";
+	var CARDS = "li.product, .wc-block-product, .wc-block-grid__product, .wp-block-woocommerce-product-template li, .related, .upsells, .cross-sells";
+	var CARTS = ".wc-block-mini-cart__drawer, .wp-block-woocommerce-mini-cart-contents, .wc-block-cart, .wp-block-woocommerce-cart, " +
+		".wc-block-checkout, .wp-block-woocommerce-checkout, .wc-block-components-order-summary, .wc-block-cart-items, " +
+		".wc-block-shopper-list-item, .widget_shopping_cart, .woocommerce-mini-cart, .cart_list, .woocommerce-cart-form, " +
+		".cart_totals, #order_review, .woocommerce-checkout-review-order";
+	var NOT_MAIN = "dialog, [role='dialog'], [aria-modal='true'], header, footer, [role='banner'], [role='contentinfo']";
+
+	function parseRgb(value) {
+		var m = /rgba?\(([^)]+)\)/.exec(value || "");
+		if (!m) {
+			return null;
+		}
+		var p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+		return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+	}
+
+	function luminance(c) {
+		function ch(v) {
+			v /= 255;
+			return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+		}
+		return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+	}
+
+	function backgroundOf(el) {
+		for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
+			var c = parseRgb(window.getComputedStyle(e).backgroundColor);
+			if (c && c.a > 0) {
+				return c;
+			}
+		}
+		return { r: 255, g: 255, b: 255, a: 1 };
+	}
+
+	function contrast(a, b) {
+		var l1 = luminance(a);
+		var l2 = luminance(b);
+		return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+	}
+
+	function over(c, a, bg) {
+		return { r: c.r * a + bg.r * (1 - a), g: c.g * a + bg.g * (1 - a), b: c.b * a + bg.b * (1 - a) };
+	}
+
+	function pulled(c, bg) {
+		var black = { r: 0, g: 0, b: 0 };
+		var white = { r: 255, g: 255, b: 255 };
+		var to = contrast(black, bg) >= contrast(white, bg) ? black : white;
+		var best = to;
+		var lo = 0;
+		var hi = 1;
+		for (var i = 0; i < 24; i++) {
+			var t = (lo + hi) / 2;
+			var x = {
+				r: Math.round(c.r + (to.r - c.r) * t),
+				g: Math.round(c.g + (to.g - c.g) * t),
+				b: Math.round(c.b + (to.b - c.b) * t)
+			};
+			if (contrast(x, bg) >= 4.5) {
+				best = x;
+				hi = t;
+			} else {
+				lo = t;
+			}
+		}
+		return "rgb(" + best.r + ", " + best.g + ", " + best.b + ")";
+	}
+
+	function ensureContrast(root) {
+		var nodes = (root || document).querySelectorAll(
+			".sidrena-cijena:not(.cx-sidrena-checked), .bazna-najniza30:not(.cx-sidrena-checked)"
+		);
+		if (!nodes.length) {
+			return;
+		}
+		var text = config().ownColor ? null : parseRgb(
+			window.getComputedStyle(document.documentElement).getPropertyValue("--cx-sidrena-text")
+		);
+		Array.prototype.forEach.call(nodes, function (el) {
+			el.classList.add("cx-sidrena-checked");
+			if (!text) {
+				return;
+			}
+			var bg = backgroundOf(el);
+			if (contrast(over(text, 0.75 * text.a, bg), bg) >= 4.5) {
+				return;
+			}
+			var full = over(text, text.a, bg);
+			if (contrast(full, bg) >= 4.5) {
+				el.classList.add("cx-sidrena-solid");
+				return;
+			}
+			el.style.setProperty("color", pulled(full, bg), "important");
+		});
+	}
+
+	function textBox(el) {
+		var range = document.createRange();
+		range.selectNodeContents(el);
+		var rects = Array.prototype.filter.call(range.getClientRects(), function (r) {
+			return r.height > 0;
+		});
+		if (!rects.length) {
+			return null;
+		}
+		return {
+			top: Math.min.apply(null, rects.map(function (r) { return r.top; })),
+			bottom: Math.max.apply(null, rects.map(function (r) { return r.bottom; }))
+		};
+	}
+
+	function tieCaptions(root) {
+		var nodes = (root || document).querySelectorAll(".bazna-najniza30");
+		Array.prototype.forEach.call(nodes, function (el) {
+			el.style.marginTop = "";
+			if (!el.offsetParent || !el.parentElement) {
+				return;
+			}
+			var bottom = null;
+			Array.prototype.forEach.call(el.parentElement.querySelectorAll(".woocommerce-Price-amount"), function (a) {
+				if (a.closest(".bazna-najniza30, .sidrena-cijena")) {
+					return;
+				}
+				var box = textBox(a);
+				if (box && (bottom === null || box.bottom > bottom)) {
+					bottom = box.bottom;
+				}
+			});
+			var caption = textBox(el);
+			if (bottom === null || !caption) {
+				return;
+			}
+			var gap = caption.top - bottom;
+			if (gap > 2.5) {
+				el.style.marginTop = (parseFloat(window.getComputedStyle(el).marginTop) - (gap - 2)) + "px";
+			}
+		});
+	}
+
 	function config() {
 		return typeof sidrenaCijenaFront !== "undefined" ? sidrenaCijenaFront : {};
 	}
@@ -91,9 +231,66 @@
 		}
 	}
 
+	function namedProduct(el) {
+		for (var e = el; e && e.nodeType === 1 && e !== document.body; e = e.parentElement) {
+			var m = /^product-(\d+)$/.exec(e.id || "");
+			if (!m) {
+				m = /(?:^|\s)post-(\d+)(?:\s|$)/.exec(e.getAttribute("class") || "");
+			}
+			if (!m) {
+				m = /^(\d+)$/.exec(e.getAttribute("data-product_id") || e.getAttribute("data-product-id") || "");
+			}
+			if (m) {
+				return parseInt(m[1], 10);
+			}
+		}
+		return 0;
+	}
+
+	function pageProductRoots(id) {
+		var roots = [];
+		var byId = document.getElementById("product-" + id);
+		if (byId) {
+			roots.push(byId);
+		}
+		Array.prototype.forEach.call(document.querySelectorAll(".post-" + id + ", .wp-block-group.woocommerce.product"), function (e) {
+			if (e !== document.body && roots.indexOf(e) === -1) {
+				roots.push(e);
+			}
+		});
+		return roots;
+	}
+
+	function inFixedLayer(el) {
+		for (var e = el; e && e.nodeType === 1 && e !== document.body; e = e.parentElement) {
+			if (window.getComputedStyle(e).position === "fixed") {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	function isPageProductPrice(el) {
+		var id = parseInt(config().productId, 10) || 0;
+		if (!id || !el.closest || el.closest(CARDS) || el.closest(CARTS)) {
+			return false;
+		}
+		var named = namedProduct(el);
+		if (named) {
+			return named === id;
+		}
+		var roots = pageProductRoots(id);
+		if (roots.length) {
+			return roots.some(function (r) {
+				return r.contains(el);
+			});
+		}
+		return !el.closest(NOT_MAIN) && !inFixedLayer(el);
+	}
+
 	function injectInto(el) {
 		var html = sidrenaHtml();
-		if (!html || !el) {
+		if (!html || !el || !isPageProductPrice(el)) {
 			return;
 		}
 
@@ -129,7 +326,6 @@
 			try {
 				document.querySelectorAll(selector).forEach(injectInto);
 			} catch (e) {
-				// Invalid selector from a stale cache - skip.
 			}
 		});
 	}
@@ -165,6 +361,7 @@
 			disconnectAll();
 			try {
 				injectBuilderPrices();
+				ensureContrast();
 			} finally {
 				connectAll();
 				running = false;
@@ -185,37 +382,152 @@
 		});
 	}
 
-	function applyVariationSidrena($form, variation) {
-		if (!variation || !variation.sidrena_cijena_html) {
+	function lineText(el) {
+		var text = el.querySelector(".sidrena-cijena__text");
+		return (text || el).textContent.replace(/\s+/g, " ").trim();
+	}
+
+	function parentPrice($form) {
+		return scope($form).find(".price, .wp-block-woocommerce-product-price").filter(function () {
+			return !$(this).closest(CARDS + ", .woocommerce-variation-price").length;
+		}).first();
+	}
+
+	function restoreInPlace($form) {
+		scope($form).find(".sidrena-cijena--chosen").remove();
+		scope($form).find(".sidrena-cijena--swapped").each(function () {
+			this.innerHTML = $(this).data("cxSidrenaParent");
+			$(this).removeClass("sidrena-cijena--swapped");
+		});
+	}
+
+	function applyInPlace($form, variation) {
+		restoreInPlace($form);
+		if (!variation.sidrena_cijena_html) {
 			return;
 		}
 
+		var $line = $(variation.sidrena_cijena_html).filter(".sidrena-cijena").first();
+		if (!$line.length) {
+			return;
+		}
+		$line.addClass("sidrena-cijena--chosen");
+
+		var $parentLine = scope($form).find(".sidrena-cijena--variable").filter(function () {
+			return !$(this).closest(CARDS + ", .woocommerce-variation-price").length;
+		}).first();
+		if ($parentLine.length) {
+			if (lineText($parentLine.get(0)) !== lineText($line.get(0))) {
+				$parentLine.data("cxSidrenaParent", $parentLine.get(0).innerHTML).addClass("sidrena-cijena--swapped");
+				$parentLine.get(0).innerHTML = $line.get(0).innerHTML;
+			}
+		} else {
+			var $price = parentPrice($form);
+			if (!$price.length) {
+				$form.find(".woocommerce-variation-price").append($line);
+				return;
+			}
+			$price.append($line);
+		}
+
+		ensureContrast(scope($form).get(0));
+	}
+
+	function applyVariationSidrena($form, variation) {
 		var $variationPrice = $form.find(".woocommerce-variation-price");
+		if (!variation) {
+			return;
+		}
+
+		if (variation.sidrena_cijena_inplace) {
+			$variationPrice.find(".sidrena-cijena").remove();
+			applyInPlace($form, variation);
+			tieCaptions(scope($form).get(0));
+			return;
+		}
+		restoreInPlace($form);
 		if (!$variationPrice.length) {
 			return;
 		}
 
-		scope($form).find(".sidrena-cijena--variable").hide();
-		$variationPrice.find(".sidrena-cijena").remove();
+		if (variation.sidrena_cijena_html) {
+			$variationPrice.find(".sidrena-cijena").remove();
 
-		var $lowest = $variationPrice.find(".lowest_price").first();
-		if ($lowest.length) {
-			$lowest.before(variation.sidrena_cijena_html);
-		} else {
-			$variationPrice.append(variation.sidrena_cijena_html);
+			var $lowest = $variationPrice.find(".lowest_price").first();
+			if ($lowest.length) {
+				$lowest.before(variation.sidrena_cijena_html);
+			} else {
+				$variationPrice.append(variation.sidrena_cijena_html);
+			}
+
+			dedupeIn($variationPrice.get(0));
 		}
 
-		dedupeIn($variationPrice.get(0));
+		if ($variationPrice.find(".sidrena-cijena").length) {
+			scope($form).find(".sidrena-cijena--variable").hide();
+		}
+		if ($variationPrice.find(".bazna-najniza30").length) {
+			scope($form).find(".bazna-najniza30--variable").hide();
+		}
+
+		ensureContrast($variationPrice.get(0));
+		tieCaptions(scope($form).get(0));
+	}
+
+	function clearBottomBars() {
+		var link = document.querySelector(".cx-sidrena-cjenik-link");
+		if (!link || !document.elementsFromPoint) {
+			return;
+		}
+
+		var vh = window.innerHeight;
+		var cover = 0;
+		[0.2, 0.5, 0.8].forEach(function (fx) {
+			document.elementsFromPoint(window.innerWidth * fx, vh - 2).forEach(function (el) {
+				for (var e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+					if (getComputedStyle(e).position === "fixed") {
+						var r = e.getBoundingClientRect();
+						if (r.height > 0 && r.height < vh / 3 && r.bottom >= vh - 2) {
+							cover = Math.max(cover, vh - r.top);
+						}
+						break;
+					}
+				}
+			});
+		});
+		link.style.marginBottom = cover > 0 ? Math.ceil(cover) + "px" : "";
 	}
 
 	$(function () {
 		stripLegacyIcon();
+		clearBottomBars();
+		$(window).on("load", clearBottomBars);
 		injectBuilderPrices();
+		ensureContrast();
 		watchBuilderPrices();
+
+		if (document.fonts && document.fonts.ready) {
+			document.fonts.ready.then(function () {
+				tieCaptions();
+			});
+		} else {
+			tieCaptions();
+		}
+		var resizeTimer = null;
+		$(window).on("resize orientationchange", function () {
+			window.clearTimeout(resizeTimer);
+			resizeTimer = window.setTimeout(function () {
+				tieCaptions();
+				clearBottomBars();
+			}, 200);
+		});
 
 		$(document.body).on(
 			"updated_wc_div wcpa_fields_updated wcpa_price_updated",
-			injectBuilderPrices
+			function () {
+				injectBuilderPrices();
+				ensureContrast();
+			}
 		);
 
 		$("form.variations_form").each(function () {
@@ -233,7 +545,6 @@
 				showForVariation(variation);
 			});
 
-			// found_variation runs before WooCommerce builds the price box.
 			$form.on("found_variation", function (event, variation) {
 				window.clearTimeout(pending);
 				pending = window.setTimeout(function () {
@@ -244,7 +555,9 @@
 			$form.on("reset_data hide_variation", function () {
 				window.clearTimeout(pending);
 				pending = null;
-				scope($form).find(".sidrena-cijena--variable").show();
+				restoreInPlace($form);
+				scope($form).find(PARENT_LINES).show();
+				tieCaptions(scope($form).get(0));
 				$form.find(".woocommerce-variation-price .sidrena-cijena").remove();
 				injectBuilderPrices();
 			});

@@ -1,9 +1,4 @@
 <?php
-/**
- * Settings tab markup. Included from CX_Sidrena_Admin.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
@@ -15,7 +10,6 @@ defined( 'ABSPATH' ) || exit;
 			$json = '[]';
 		}
 
-		$adresa = (string) $settings->get( 'file_adresa', '' );
 		?>
 		<div class="sidrena-cijena-callout">
 			<span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
@@ -41,11 +35,6 @@ defined( 'ABSPATH' ) || exit;
 							<span class="description"><?php echo esc_html__( 'Written exactly as it should appear, e.g. webshop or prodavaonica.', 'cx-sidrena' ); ?></span>
 						</p>
 						<p class="sidrena-poslovnica__field">
-							<label for="sidrena_cijena_file_adresa"><?php echo esc_html__( 'Outlet address', 'cx-sidrena' ); ?></label>
-							<input type="text" class="regular-text" id="sidrena_cijena_file_adresa" name="sidrena_cijena_file_adresa" value="<?php echo esc_attr( $adresa ); ?>" placeholder="<?php echo esc_attr( $settings->default_file_address() ); ?>" />
-							<span class="description"><?php echo esc_html__( 'Street and city remain in the name, e.g. Ilica 150 Zagreb.', 'cx-sidrena' ); ?></span>
-						</p>
-						<p class="sidrena-poslovnica__field">
 							<label for="sidrena_cijena_file_oznaka"><?php echo esc_html__( 'Outlet label', 'cx-sidrena' ); ?></label>
 							<input type="text" class="small-text" id="sidrena_cijena_file_oznaka" name="sidrena_cijena_file_oznaka" value="<?php echo esc_attr( (string) $settings->get( 'file_oznaka', '001' ) ); ?>" />
 							<span class="description"><?php echo esc_html__( 'Internal label, e.g. WEB or 001. The hyphen is kept.', 'cx-sidrena' ); ?></span>
@@ -60,7 +49,6 @@ defined( 'ABSPATH' ) || exit;
 						<?php
 						echo esc_html(
 							sprintf(
-								/* translators: %s: example filename */
 								__( 'Next official name: %s (Ministry example: prodavaonica_Ilica 150 Zagreb_P-01_104_01.10.2026_07:45). On a Windows server the time uses a hyphen, 07-45.', 'cx-sidrena' ),
 								$export->legal_filename()
 							)

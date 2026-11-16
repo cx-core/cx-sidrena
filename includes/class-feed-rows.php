@@ -1,27 +1,11 @@
 <?php
-/**
- * Build public and download catalog rows from WooCommerce and the manual catalog.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Build public and download catalog rows from WooCommerce and the manual catalog.
- */
 class CX_Sidrena_Feed_Rows {
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -30,32 +14,56 @@ class CX_Sidrena_Feed_Rows {
 		return self::$instance;
 	}
 
-	/**
-	 * Collect catalog rows: name, sku, prices.
-	 *
-	 * WooCommerce rows are the shop default language. A translation is not a second row.
-	 *
-	 * @param bool $missing_only Only products/variations without sidrena price.
-	 * @param bool $public       Published catalog for the public XML (adds id/url).
-	 * @return array<int, array<string, string>>
-	 */
 	public function collect_rows( $missing_only = false, $public = false, $only_ids = null, $catalog_scope = null ) {
-		return CX_Sidrena_I18n::instance()->run_in_default_language(
-			function () use ( $missing_only, $public, $only_ids, $catalog_scope ) {
-				return $this->collect_rows_now( $missing_only, $public, $only_ids, $catalog_scope );
-			}
-		);
+		$collect = function () use ( $missing_only, $public, $only_ids, $catalog_scope ) {
+			return CX_Sidrena_I18n::instance()->run_in_default_language(
+				function () use ( $missing_only, $public, $only_ids, $catalog_scope ) {
+					return $this->collect_rows_now( $missing_only, $public, $only_ids, $catalog_scope );
+				}
+			);
+		};
+
+		if ( ! $public ) {
+			return $collect();
+		}
+
+		return $this->finish_public_rows( self::as_visitor( $collect ) );
 	}
 
-	/**
-	 * Collect catalog rows while the default language is already current.
-	 *
-	 * @param bool              $missing_only  Only products/variations without sidrena price.
-	 * @param bool              $public        Published catalog for the public XML (adds id/url).
-	 * @param array<int,string>|null $only_ids Outlet product ids, or null for the full catalog.
-	 * @param string|null       $catalog_scope Outlet code, empty for the webshop catalog, null for every manual row.
-	 * @return array<int, array<string, string>>
-	 */
+	public static function as_visitor( $callback ) {
+		$who = get_current_user_id();
+		if ( 0 === $who ) {
+			return $callback();
+		}
+
+		wp_set_current_user( 0 );
+		try {
+			return $callback();
+		} finally {
+			wp_set_current_user( $who );
+		}
+	}
+
+	public function finish_public_rows( $rows ) {
+		$out = array();
+		foreach ( $rows as $row ) {
+			if ( '' === trim( isset( $row['maloprodajna_cijena'] ) ? (string) $row['maloprodajna_cijena'] : '' ) ) {
+				continue;
+			}
+
+			if ( '' === trim( isset( $row['sidrena_cijena'] ) ? (string) $row['sidrena_cijena'] : '' ) ) {
+				$row['sidrena_datum'] = '';
+			}
+
+			$oblik                = isset( $row['naziv_posebnog_oblika'] ) ? trim( (string) $row['naziv_posebnog_oblika'] ) : '';
+			$row['poseban_oblik'] = '' !== $oblik ? 'da' : 'ne';
+
+			$out[] = $row;
+		}
+
+		return $out;
+	}
+
 	private function collect_rows_now( $missing_only = false, $public = false, $only_ids = null, $catalog_scope = null ) {
 		if ( ! CX_Sidrena_Plugin::woocommerce_active() ) {
 			$assigned = array();
@@ -84,23 +92,12 @@ class CX_Sidrena_Feed_Rows {
 		return $rows;
 	}
 
-	/**
-	 * WooCommerce products and variations only.
-	 *
-	 * @param bool $missing_only Empty sidrena only.
-	 * @param bool $public       Public catalog columns.
-	 * @return array<int, array<string, string>>
-	 */
 	public function collect_woo_rows( $missing_only, $public ) {
 		$meta = CX_Sidrena_Product_Meta::instance();
 		$rows = array();
 		$page = 1;
 		$lang = $this->polylang_catalog_lang();
 
-		/*
-		 * WooCommerce drops unknown query vars before WP_Query. Polylang only
-		 * limits the catalog when `lang` reaches that query.
-		 */
 		$forward_lang = static function ( $args, $query_vars ) {
 			if ( isset( $query_vars['lang'] ) && is_string( $query_vars['lang'] ) && '' !== $query_vars['lang'] ) {
 				$args['lang'] = $query_vars['lang'];
@@ -174,13 +171,6 @@ class CX_Sidrena_Feed_Rows {
 		}
 	}
 
-	/**
-	 * Extra catalog rows (services, made-to-order) after WooCommerce products.
-	 *
-	 * @param array<int, array<string, string>> $rows         Collector.
-	 * @param bool                              $missing_only Filter empty sidrena.
-	 * @param bool                              $public       Include public catalog fields.
-	 */
 	public function append_extra_catalog_rows( &$rows, $missing_only, $public, $catalog_scope = null, $assigned_ids = null ) {
 		if ( ! CX_Sidrena_Plugin::woocommerce_active() ) {
 			return;
@@ -205,13 +195,6 @@ class CX_Sidrena_Feed_Rows {
 		}
 	}
 
-	/**
-	 * Public rows limited to an outlet's product ids.
-	 *
-	 * @param array<int, array<string, string>> $rows     Rows.
-	 * @param array<int, string>|null           $only_ids Ids, or null for the full catalog.
-	 * @return array<int, array<string, string>>
-	 */
 	public function filter_rows_by_ids( $rows, $only_ids ) {
 		if ( ! is_array( $only_ids ) ) {
 			return $rows;
@@ -240,14 +223,6 @@ class CX_Sidrena_Feed_Rows {
 		return $out;
 	}
 
-	/**
-	 * Woo rows for an explicit id list (simple products, variations, or variable parents).
-	 *
-	 * @param array<int, string> $only_ids     Product ids.
-	 * @param bool               $missing_only Filter empty sidrena.
-	 * @param bool               $public       Include public catalog fields.
-	 * @return array<int, array<string, string>>
-	 */
 	public function collect_rows_for_ids( $only_ids, $missing_only, $public ) {
 		$i18n   = CX_Sidrena_I18n::instance();
 		$lookup = array();
@@ -304,15 +279,6 @@ class CX_Sidrena_Feed_Rows {
 		return $rows;
 	}
 
-	/**
-	 * Append one product or variation row.
-	 *
-	 * @param array<int, array<string, string>> $rows         Collector.
-	 * @param WC_Product                        $product      Product.
-	 * @param CX_Sidrena_Product_Meta       $meta         Meta helper.
-	 * @param bool                              $missing_only Filter empty sidrena.
-	 * @param bool                              $public       Include public catalog fields.
-	 */
 	public function maybe_add_row( &$rows, $product, $meta, $missing_only, $public = false ) {
 		if ( ! CX_Sidrena_I18n::instance()->is_source_product( $product->get_id() ) ) {
 			return;
@@ -354,16 +320,6 @@ class CX_Sidrena_Feed_Rows {
 		$rows[] = $row;
 	}
 
-	/**
-	 * Catalog name: parent title plus all assigned variation attributes.
-	 *
-	 * WooCommerce may store only the parent title when a variation has three or
-	 * more attributes, or an attribute slug with a hyphen. The price list still
-	 * needs those values so each row identifies the item.
-	 *
-	 * @param WC_Product $product Product or variation.
-	 * @return string
-	 */
 	public function feed_naziv( $product ) {
 		$name = wp_strip_all_tags( $product->get_name() );
 
@@ -388,12 +344,6 @@ class CX_Sidrena_Feed_Rows {
 		return $base . ' - ' . $suffix;
 	}
 
-	/**
-	 * GTIN / UPC / EAN / ISBN from WooCommerce, then common barcode meta keys.
-	 *
-	 * @param WC_Product $product Product or variation.
-	 * @return string
-	 */
 	public function product_barcode( $product ) {
 		$barcode = '';
 
@@ -411,21 +361,9 @@ class CX_Sidrena_Feed_Rows {
 			}
 		}
 
-		/**
-		 * Barcode written to the public XML/CSV feed.
-		 *
-		 * @param string     $barcode Detected GTIN/UPC/EAN/ISBN, or empty.
-		 * @param WC_Product $product Product or variation.
-		 */
 		return (string) apply_filters( 'sidrena_cijena_product_barcode', $barcode, $product );
 	}
 
-	/**
-	 * First non-empty barcode token, with whitespace removed.
-	 *
-	 * @param mixed $raw Meta or getter value.
-	 * @return string
-	 */
 	public function clean_barcode( $raw ) {
 		$value = is_scalar( $raw ) ? preg_replace( '/\s+/', '', (string) $raw ) : '';
 		if ( ! is_string( $value ) || '' === $value ) {
@@ -435,32 +373,14 @@ class CX_Sidrena_Feed_Rows {
 		return sanitize_text_field( $value );
 	}
 
-	/**
-	 * Legal availability flag: dostupno or nedostupno.
-	 *
-	 * @param WC_Product $product Product or variation.
-	 * @return string
-	 */
 	public function product_dostupnost( $product ) {
 		$value = $product->is_in_stock() ? 'dostupno' : 'nedostupno';
 
-		/**
-		 * Availability written to the public XML/CSV feed.
-		 *
-		 * @param string     $value   dostupno|nedostupno.
-		 * @param WC_Product $product Product or variation.
-		 */
 		$value = apply_filters( 'sidrena_cijena_product_dostupnost', $value, $product );
 
 		return 'nedostupno' === $value ? 'nedostupno' : 'dostupno';
 	}
 
-	/**
-	 * Price the customer pays now: sale price while the sale is active, otherwise regular.
-	 *
-	 * @param WC_Product $product Product or variation.
-	 * @return string Raw stored amount.
-	 */
 	public function active_raw_price( $product ) {
 		if ( $product->is_on_sale() ) {
 			$sale = (string) $product->get_sale_price();
@@ -477,12 +397,6 @@ class CX_Sidrena_Feed_Rows {
 		return (string) $product->get_price();
 	}
 
-	/**
-	 * Dot-decimal amount for the machine-readable feed.
-	 *
-	 * @param float|null $amount Display amount.
-	 * @return string
-	 */
 	public function format_feed_amount( $amount ) {
 		if ( null === $amount || '' === $amount ) {
 			return '';
@@ -492,12 +406,6 @@ class CX_Sidrena_Feed_Rows {
 		return number_format( (float) $amount, $decimals, '.', '' );
 	}
 
-	/**
-	 * Published products only. Password-protected and catalog-hidden products stay out of public files.
-	 *
-	 * @param WC_Product $product Product or variation.
-	 * @return bool
-	 */
 	public function include_in_public_feed( $product ) {
 		if ( ! $product instanceof WC_Product || 'publish' !== $product->get_status() ) {
 			return false;
@@ -516,30 +424,35 @@ class CX_Sidrena_Feed_Rows {
 			}
 
 			$parent = wc_get_product( $parent_id );
-			return ! ( $parent instanceof WC_Product && 'hidden' === $parent->get_catalog_visibility() );
+			if ( $parent instanceof WC_Product && 'hidden' === $parent->get_catalog_visibility() ) {
+				return $product->is_purchasable();
+			}
+
+			return true;
 		}
 
-		return 'hidden' !== $product->get_catalog_visibility();
+		return 'hidden' !== $product->get_catalog_visibility() || $product->is_purchasable();
 	}
 
-	/**
-	 * Public rows grouped once: webshop (all Woo + webshop catalog) and each outlet.
-	 *
-	 * @return array{webshop: array<int, array<string, string>>, outlets: array<string, array<int, array<string, string>>>}
-	 */
 	public function collect_public_by_scope() {
-		return CX_Sidrena_I18n::instance()->run_in_default_language(
+		$bundle = self::as_visitor(
 			function () {
-				return $this->collect_public_by_scope_now();
+				return CX_Sidrena_I18n::instance()->run_in_default_language(
+					function () {
+						return $this->collect_public_by_scope_now();
+					}
+				);
 			}
 		);
+
+		$bundle['webshop'] = $this->finish_public_rows( $bundle['webshop'] );
+		foreach ( $bundle['outlets'] as $oznaka => $rows ) {
+			$bundle['outlets'][ $oznaka ] = $this->finish_public_rows( $rows );
+		}
+
+		return $bundle;
 	}
 
-	/**
-	 * Public rows grouped once, while the default language is already current.
-	 *
-	 * @return array{webshop: array<int, array<string, string>>, outlets: array<string, array<int, array<string, string>>>}
-	 */
 	private function collect_public_by_scope_now() {
 		if ( ! CX_Sidrena_Plugin::woocommerce_active() ) {
 			$web     = $this->collect_rows( false, true, null, '' );
@@ -573,13 +486,6 @@ class CX_Sidrena_Feed_Rows {
 		);
 	}
 
-	/**
-	 * Keep Woo rows whose id is in the outlet assignment, expanding variable parents.
-	 *
-	 * @param array<int, array<string, string>> $woo_rows  Full Woo public rows.
-	 * @param array<int, string>                $only_ids  Assigned product ids.
-	 * @return array<int, array<string, string>>
-	 */
 	public function filter_woo_rows_for_assigned_ids( $woo_rows, $only_ids ) {
 		$expanded = $this->collect_rows_for_ids( $only_ids, false, true );
 		$by_id    = array();
@@ -603,14 +509,6 @@ class CX_Sidrena_Feed_Rows {
 		return $out;
 	}
 
-	/**
-	 * Replace WooCommerce stock on outlet rows with the availability stored for that poslovnica.
-	 * Catalog rows (id prefix d) keep the flag imported on that row.
-	 *
-	 * @param array<int, array<string, string>> $rows   Feed rows.
-	 * @param string                            $oznaka Outlet code.
-	 * @return array<int, array<string, string>>
-	 */
 	public function apply_outlet_dostupnost( $rows, $oznaka ) {
 		$map = $this->stock_map_for_source_language( CX_Sidrena_Poslovnice::instance()->stock_map( $oznaka ) );
 		foreach ( $rows as $index => $row ) {
@@ -624,11 +522,6 @@ class CX_Sidrena_Feed_Rows {
 		return $rows;
 	}
 
-	/**
-	 * Polylang slug for the catalog query. Empty when Polylang is not active.
-	 *
-	 * @return string
-	 */
 	private function polylang_catalog_lang() {
 		if ( ! function_exists( 'pll_default_language' ) ) {
 			return '';
@@ -638,15 +531,6 @@ class CX_Sidrena_Feed_Rows {
 		return is_string( $lang ) ? $lang : '';
 	}
 
-	/**
-	 * Outlet availability keyed by the default-language product id.
-	 *
-	 * A flag stored on a translation still matches that source row. The saved
-	 * outlet option is left as the merchant stored it.
-	 *
-	 * @param array<string, string> $map Product id => dostupno|nedostupno.
-	 * @return array<string, string>
-	 */
 	private function stock_map_for_source_language( $map ) {
 		if ( ! is_array( $map ) ) {
 			return array();

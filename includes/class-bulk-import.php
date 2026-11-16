@@ -1,15 +1,7 @@
 <?php
-/**
- * Bulk CSV / XML price import matched by SKU, then by the existing id column.
- *
- * @package CX_Sidrena
- */
 
 defined( 'ABSPATH' ) || exit;
 
-/**
- * Admin AJAX importer.
- */
 class CX_Sidrena_Bulk_Import {
 
 	const BATCH_SIZE = 40;
@@ -17,16 +9,8 @@ class CX_Sidrena_Bulk_Import {
 	const MAX_BYTES  = 20971520;
 	const TRANSIENT  = 'cx_sidrena_import_';
 
-	/**
-	 * Singleton.
-	 *
-	 * @var self|null
-	 */
 	private static $instance = null;
 
-	/**
-	 * @return self
-	 */
 	public static function instance() {
 		if ( null === self::$instance ) {
 			self::$instance = new self();
@@ -35,23 +19,25 @@ class CX_Sidrena_Bulk_Import {
 		return self::$instance;
 	}
 
-	/**
-	 * Register AJAX.
-	 */
 	private function __construct() {
 		add_action( 'wp_ajax_sidrena_cijena_import_parse', array( $this, 'ajax_parse' ) );
 		add_action( 'wp_ajax_sidrena_cijena_import_run', array( $this, 'ajax_run' ) );
 
 		if ( is_admin() ) {
 			add_action( 'admin_init', array( $this, 'purge_legacy_upload_imports' ) );
+			add_action( 'admin_init', array( $this, 'purge_old_jobs' ) );
 		}
 	}
 
-	/**
-	 * Upload + parse a CSV/XML file into a staged JSON job.
-	 */
+	private function refuse_with_woocommerce() {
+		if ( CX_Sidrena_Plugin::woocommerce_active() ) {
+			wp_send_json_error( array( 'message' => __( 'Bulk import is no longer available with WooCommerce. Import bazna cijene on the Import tab.', 'cx-sidrena' ) ) );
+		}
+	}
+
 	public function ajax_parse() {
 		check_ajax_referer( 'sidrena_cijena_import', 'nonce' );
+		$this->refuse_with_woocommerce();
 
 		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission to import.', 'cx-sidrena' ) ), 403 );
@@ -61,7 +47,7 @@ class CX_Sidrena_Bulk_Import {
 			wp_send_json_error( array( 'message' => __( 'Select a CSV or XML file.', 'cx-sidrena' ) ) );
 		}
 
-		$file = $_FILES['file']; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$file = $_FILES['file'];
 		if ( ! empty( $file['error'] ) ) {
 			wp_send_json_error( array( 'message' => __( 'File upload failed.', 'cx-sidrena' ) ) );
 		}
@@ -83,7 +69,7 @@ class CX_Sidrena_Bulk_Import {
 			wp_send_json_error( array( 'message' => __( 'The file is larger than 20 MB.', 'cx-sidrena' ) ) );
 		}
 
-		$contents = file_get_contents( $tmp ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$contents = file_get_contents( $tmp );
 		if ( false === $contents || '' === trim( $contents ) ) {
 			wp_send_json_error( array( 'message' => __( 'The file is empty.', 'cx-sidrena' ) ) );
 		}
@@ -116,7 +102,7 @@ class CX_Sidrena_Bulk_Import {
 			)
 		);
 
-		if ( false === file_put_contents( $path, $json ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		if ( false === file_put_contents( $path, $json ) ) {
 			wp_send_json_error( array( 'message' => __( 'The temporary import file could not be saved.', 'cx-sidrena' ) ) );
 		}
 
@@ -160,11 +146,9 @@ class CX_Sidrena_Bulk_Import {
 		);
 	}
 
-	/**
-	 * Process one batch of mapped rows.
-	 */
 	public function ajax_run() {
 		check_ajax_referer( 'sidrena_cijena_import', 'nonce' );
+		$this->refuse_with_woocommerce();
 
 		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission to import.', 'cx-sidrena' ) ), 403 );
@@ -172,7 +156,7 @@ class CX_Sidrena_Bulk_Import {
 
 		$token  = isset( $_POST['token'] ) ? sanitize_key( wp_unslash( $_POST['token'] ) ) : '';
 		$offset = isset( $_POST['offset'] ) ? absint( wp_unslash( $_POST['offset'] ) ) : 0;
-		$map    = isset( $_POST['map'] ) && is_array( $_POST['map'] ) ? wp_unslash( $_POST['map'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$map    = isset( $_POST['map'] ) && is_array( $_POST['map'] ) ? wp_unslash( $_POST['map'] ) : array();
 
 		$job  = get_transient( self::TRANSIENT . $token );
 		$path = $this->import_job_path( $token, true );
@@ -196,7 +180,7 @@ class CX_Sidrena_Bulk_Import {
 			wp_send_json_error( array( 'message' => __( 'The selected outlet does not exist.', 'cx-sidrena' ) ) );
 		}
 
-		$payload = json_decode( (string) file_get_contents( $path ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$payload = json_decode( (string) file_get_contents( $path ), true );
 		if ( ! is_array( $payload ) || empty( $payload['rows'] ) || ! is_array( $payload['rows'] ) ) {
 			wp_send_json_error( array( 'message' => __( 'The temporary import file cannot be read.', 'cx-sidrena' ) ) );
 		}
@@ -469,16 +453,6 @@ class CX_Sidrena_Bulk_Import {
 		);
 	}
 
-	/**
-	 * Split an export id into a Woo product id or a manual catalog id.
-	 *
-	 * A leading d marks a manual row. That number is never looked up as a Woo product.
-	 * With WooCommerce, a plain number is a product id. Without it, a plain number is a catalog id.
-	 *
-	 * @param string $raw Cell value.
-	 * @param bool   $woo WooCommerce is active.
-	 * @return array{woo: int, catalog: string}
-	 */
 	private function import_id_target( $raw, $woo ) {
 		$raw = trim( (string) $raw );
 		if ( '' === $raw ) {
@@ -515,14 +489,6 @@ class CX_Sidrena_Bulk_Import {
 		);
 	}
 
-	/**
-	 * Sanitize a mapped field name against available columns.
-	 *
-	 * @param array<string, mixed> $map    Posted map.
-	 * @param string               $key    Map key.
-	 * @param array<int, string>   $fields Allowed fields.
-	 * @return string
-	 */
 	private function mapped_field( $map, $key, $fields ) {
 		$value = isset( $map[ $key ] ) ? sanitize_text_field( $map[ $key ] ) : '';
 		if ( '' === $value || ! in_array( $value, $fields, true ) ) {
@@ -532,13 +498,6 @@ class CX_Sidrena_Bulk_Import {
 		return $value;
 	}
 
-	/**
-	 * Non-empty mapped cell, or null when the column is unmapped or blank.
-	 *
-	 * @param array<string, string> $row   Parsed row.
-	 * @param string                $field Column name.
-	 * @return string|null
-	 */
 	private function mapped_text( $row, $field ) {
 		if ( '' === $field || ! is_array( $row ) || ! isset( $row[ $field ] ) ) {
 			return null;
@@ -552,28 +511,6 @@ class CX_Sidrena_Bulk_Import {
 		return $value;
 	}
 
-	/**
-	 * Catalog payload from one mapped import row.
-	 *
-	 * @param array<string, string> $row             Parsed row.
-	 * @param string                $sku_field       SKU column.
-	 * @param string                $name            Name column.
-	 * @param string                $url             URL column.
-	 * @param string                $regular         Regular price column.
-	 * @param string                $sale            Sale price column.
-	 * @param string                $sidrena         Sidrena column.
-	 * @param string                $dostupnost      Stock column.
-	 * @param string                $jedinica        Unit column.
-	 * @param string                $jedinica_cijena Unit price column.
-	 * @param string                $marka           Brand column.
-	 * @param string                $oblik           Sale form column.
-	 * @param string                $cjm             CJM column.
-	 * @param string                $cjm_suffix      CJM suffix column.
-	 * @param string                $vrsta           Type column.
-	 * @param string                $datum           Date column.
-	 * @param string                $poslovnica      Outlet column.
-	 * @return array<string, string>
-	 */
 	private function catalog_item_from_map( $row, $sku_field, $name, $url, $regular, $sale, $sidrena, $dostupnost, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, $vrsta, $datum, $poslovnica ) {
 		$retail      = $regular && isset( $row[ $regular ] ) ? $this->import_price( $row[ $regular ] ) : '';
 		$sale_amount = $sale && isset( $row[ $sale ] ) ? $this->import_price( $row[ $sale ] ) : '';
@@ -617,14 +554,6 @@ class CX_Sidrena_Bulk_Import {
 		return $item;
 	}
 
-	/**
-	 * Copy a non-empty mapped cell onto a catalog payload.
-	 *
-	 * @param array<string, string> $item  Payload.
-	 * @param string                $key   Catalog key.
-	 * @param array<string, string> $row   Parsed row.
-	 * @param string                $field Column name.
-	 */
 	private function assign_mapped_text( &$item, $key, $row, $field ) {
 		$value = $this->mapped_text( $row, $field );
 		if ( null === $value ) {
@@ -634,12 +563,6 @@ class CX_Sidrena_Bulk_Import {
 		$item[ $key ] = $value;
 	}
 
-	/**
-	 * Public price-list column mapped onto Redovna cijena.
-	 *
-	 * @param string $field Column name.
-	 * @return bool
-	 */
 	private function is_display_retail_column( $field ) {
 		$field = strtolower( remove_accents( (string) $field ) );
 		$field = str_replace( array( ' ', '-', '.' ), '_', $field );
@@ -647,12 +570,6 @@ class CX_Sidrena_Bulk_Import {
 		return in_array( $field, array( 'maloprodajna_cijena', 'maloprodajna' ), true );
 	}
 
-	/**
-	 * Whether this file is a public price list (display amounts, not stored ones).
-	 *
-	 * @param array<int, string> $fields Header fields.
-	 * @return bool
-	 */
 	private function file_has_display_retail( $fields ) {
 		foreach ( (array) $fields as $field ) {
 			if ( $this->is_display_retail_column( $field ) ) {
@@ -663,24 +580,12 @@ class CX_Sidrena_Bulk_Import {
 		return false;
 	}
 
-	/**
-	 * Whether an imported CJM cell turns the suffix on.
-	 *
-	 * @param string $value Raw cell.
-	 * @return bool
-	 */
 	private function is_cjm_on( $value ) {
 		$value = strtolower( trim( (string) $value ) );
 
 		return in_array( $value, array( 'yes', '1', 'true' ), true );
 	}
 
-	/**
-	 * Normalize an imported price string.
-	 *
-	 * @param mixed $value Raw cell.
-	 * @return string
-	 */
 	private function import_price( $value ) {
 		$value = trim( (string) $value );
 		$value = preg_replace( '/[^\d,.\-]/u', '', $value );
@@ -692,11 +597,6 @@ class CX_Sidrena_Bulk_Import {
 		return CX_Sidrena_Catalog::instance()->normalize_price( $value );
 	}
 
-	/**
-	 * Import staging directory, outside the web root.
-	 *
-	 * @return string
-	 */
 	private function get_import_dir() {
 		$base = get_temp_dir();
 		if ( ! is_string( $base ) || '' === $base ) {
@@ -706,13 +606,6 @@ class CX_Sidrena_Bulk_Import {
 		return trailingslashit( $base ) . 'sidrena-cijena-imports';
 	}
 
-	/**
-	 * JSON path for a token. The path is derived here, never read from the transient.
-	 *
-	 * @param string $token      Job token.
-	 * @param bool   $must_exist False while the file is about to be created.
-	 * @return string
-	 */
 	private function import_job_path( $token, $must_exist ) {
 		$token = sanitize_key( (string) $token );
 		if ( strlen( $token ) < 12 ) {
@@ -749,33 +642,25 @@ class CX_Sidrena_Bulk_Import {
 		return $real;
 	}
 
-	/**
-	 * Hide the imports directory if the temp path is ever web-accessible.
-	 *
-	 * @param string $dir Directory.
-	 */
 	private function ensure_import_dir_protected( $dir ) {
 		$index = trailingslashit( $dir ) . 'index.php';
 		if ( ! file_exists( $index ) ) {
-			file_put_contents( $index, "<?php\ndefined( 'ABSPATH' ) || exit;\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			file_put_contents( $index, "<?php\ndefined( 'ABSPATH' ) || exit;\n" );
 		}
 
 		$htaccess = trailingslashit( $dir ) . '.htaccess';
 		if ( ! file_exists( $htaccess ) ) {
 			$rules = "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n";
-			file_put_contents( $htaccess, $rules ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			file_put_contents( $htaccess, $rules );
 		}
 
 		$web_config = trailingslashit( $dir ) . 'web.config';
 		if ( ! file_exists( $web_config ) ) {
 			$config = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration>\n  <system.webServer>\n    <authorization>\n      <deny users=\"*\" />\n    </authorization>\n  </system.webServer>\n</configuration>\n";
-			file_put_contents( $web_config, $config ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+			file_put_contents( $web_config, $config );
 		}
 	}
 
-	/**
-	 * Delete staged JSON left in the old public uploads folder.
-	 */
 	public function purge_legacy_upload_imports() {
 		$uploads = wp_upload_dir( null, false );
 		if ( ! empty( $uploads['error'] ) || empty( $uploads['basedir'] ) ) {
@@ -799,10 +684,7 @@ class CX_Sidrena_Bulk_Import {
 		}
 	}
 
-	/**
-	 * Remove staged import files older than an hour.
-	 */
-	private function purge_old_jobs() {
+	public function purge_old_jobs() {
 		$dir = $this->get_import_dir();
 		if ( ! is_dir( $dir ) ) {
 			return;
