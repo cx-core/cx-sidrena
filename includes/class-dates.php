@@ -9,11 +9,35 @@ final class CX_Sidrena_Dates {
 	const CHOICES = array( '10.09.2026.', '02.05.2025.' );
 
 	const KEYWORDS = array(
-		'hrana', 'prehran', 'pice', 'napit', 'kava', 'caj', 'vino', 'pivo', 'kozmet', 'njega', 'sampon', 'krem',
-		'sapun', 'deterdzent', 'ciscen', 'kucanstv', 'higijen',
-		'food', 'drink', 'beverage', 'coffee', 'wine', 'beer', 'cosmetic', 'skincare', 'shampoo', 'cream', 'soap',
-		'detergent', 'cleaning', 'household', 'hygiene',
+		'hrana', 'prehran', 'namirnic', 'mlijek', 'mlijecn', 'kruh', 'pekar', 'tjestenin', 'slatkis', 'cokolad', 'grickal',
+		'zacin', 'konzerv', 'voce', 'povrc', 'meso', 'mesn', 'sok', 'pice', 'napit', 'kava', 'caj', 'vino', 'pivo', 'alkohol',
+		'kozmet', 'njega', 'sampon', 'krem', 'sapun', 'parfem', 'dezodor', 'losion', 'balzam', 'sminka', 'toalet', 'pelen',
+		'maramic', 'zubn', 'brijanj', 'higijen', 'deterdz', 'ciscen', 'dezinf', 'pranj', 'rublj', 'kucanstv', 'domacinstv',
+		'food', 'grocer', 'snack', 'dairy', 'bakery', 'sweets', 'chocolate', 'spice', 'juice', 'drink', 'beverage', 'coffee',
+		'wine', 'beer', 'cosmetic', 'skincare', 'shampoo', 'cream', 'soap', 'perfume', 'deodorant', 'lotion', 'makeup',
+		'toilet', 'diaper', 'nappies', 'tissue', 'toothpaste', 'shaving', 'hygiene', 'detergent', 'cleaning', 'disinfect',
+		'laundry', 'dishwash', 'household',
 	);
+
+	const KEYWORDS_WHOLE = array(
+		'lice', 'lica', 'tijelo', 'tijela', 'kosa', 'kose', 'kosu', 'usne', 'nokti', 'noktiju',
+		'body', 'face', 'hair', 'lips', 'skin', 'nails', 'tea',
+	);
+
+	const NOT_FOR_PEOPLE = array(
+		'uredaj', 'aparat', 'stroj', 'alat', 'oprem', 'dijelov', 'rezervn', 'pribor', 'auto', 'motor', 'vozil', 'bicikl',
+		'akvarij', 'jezer', 'ribnjak', 'zivotinj', 'ljubimc', 'za pse', 'za macke', 'za ptice', 'za ribe',
+		'equipment', 'device', 'appliance', 'spare', 'accessor', 'vehicle', 'aquarium', 'pond',
+	);
+
+	const NOT_FOR_PEOPLE_WHOLE = array( 'pet', 'pets', 'dog', 'dogs', 'cat', 'cats', 'tool', 'tools', 'car', 'cars' );
+
+	const MIXED = array(
+		'poklon', 'gift', 'paket', 'akcij', 'snizen', 'rasprodaj', 'razno', 'ostal', 'nekategoriz', 'uncategoriz', 'outlet',
+		'bundle',
+	);
+
+	const MIXED_WHOLE = array( 'set', 'sets', 'novo', 'sale', 'mix', 'misc', 'other', 'others' );
 
 	const SETUP_HOOK = 'cx_sidrena_dates_setup';
 
@@ -181,26 +205,56 @@ final class CX_Sidrena_Dates {
 	}
 
 	public static function suggest() {
-		$map = array();
+		$map   = array();
+		$check = array();
+		$nfp   = array();
 		foreach ( self::categories() as $term ) {
-			$want   = self::is_keyword( $term->name ) ? self::CHOICES[1] : null;
+			$id     = (int) $term->term_id;
 			$parent = (int) $term->parent;
 			$has    = $parent ? self::date_of_category( $parent, $map, self::CHOICES[0] ) : self::CHOICES[0];
-			if ( null === $want ) {
+			$fmcg   = self::has_word( $term->name, self::KEYWORDS, self::KEYWORDS_WHOLE );
+			$own    = self::has_word( $term->name, self::NOT_FOR_PEOPLE, self::NOT_FOR_PEOPLE_WHOLE );
+			$mixed  = self::has_word( $term->name, self::MIXED, self::MIXED_WHOLE );
+			$above  = $parent && isset( $nfp[ $parent ] );
+			if ( $own || $above ) {
+				$nfp[ $id ] = true;
+			}
+			if ( $own ) {
+				$want = self::CHOICES[0];
+				if ( $fmcg ) {
+					$check[ $id ] = true;
+				}
+			} elseif ( $fmcg && $above ) {
+				$want         = self::CHOICES[0];
+				$check[ $id ] = true;
+			} elseif ( $fmcg ) {
+				$want = self::CHOICES[1];
+				if ( $mixed ) {
+					$check[ $id ] = true;
+				}
+			} else {
 				$want = $has;
+				if ( $mixed ) {
+					$check[ $id ] = true;
+				}
 			}
 			if ( ! $parent || $want !== $has ) {
-				$map[ (int) $term->term_id ] = $want;
+				$map[ $id ] = $want;
 			}
 		}
 
-		return array( $map, self::CHOICES[0] );
+		return array( $map, self::CHOICES[0], $check );
 	}
 
-	private static function is_keyword( $name ) {
-		$name = strtolower( remove_accents( (string) $name ) );
-		foreach ( self::KEYWORDS as $word ) {
+	private static function has_word( $name, array $starts, array $whole ) {
+		$name = strtolower( remove_accents( wp_specialchars_decode( (string) $name, ENT_QUOTES ) ) );
+		foreach ( $starts as $word ) {
 			if ( preg_match( '/(^|[^a-z])' . preg_quote( $word, '/' ) . '/', $name ) ) {
+				return true;
+			}
+		}
+		foreach ( $whole as $word ) {
+			if ( preg_match( '/(^|[^a-z])' . preg_quote( $word, '/' ) . '($|[^a-z])/', $name ) ) {
 				return true;
 			}
 		}
@@ -657,6 +711,7 @@ final class CX_Sidrena_Dates {
 		$d      = self::get();
 		$map    = $d ? $d['map'] : self::suggest()[0];
 		$other  = $d ? $d['other'] : self::CHOICES[0];
+		$check  = ( ! $d || 'suggested' === $d['state'] ) ? self::suggest()[2] : array();
 		$counts = self::category_counts();
 		$rows   = array();
 		foreach ( self::categories( true ) as $t ) {
@@ -677,6 +732,7 @@ final class CX_Sidrena_Dates {
 				'date'           => self::date_of_category( $id, $map, $other ),
 				'set'            => $from === $id,
 				'inherited_from' => $from === $id ? 0 : $from,
+				'check'          => isset( $check[ $id ] ),
 			);
 		}
 		$rows[] = array(
@@ -688,6 +744,7 @@ final class CX_Sidrena_Dates {
 			'date'           => $other,
 			'set'            => true,
 			'inherited_from' => 0,
+			'check'          => false,
 		);
 
 		return $rows;

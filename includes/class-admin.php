@@ -148,6 +148,9 @@ class CX_Sidrena_Admin {
 					</a>
 				<?php endforeach; ?>
 			</nav>
+			<?php
+			?>
+			<hr class="wp-header-end" />
 
 			<?php if ( isset( $_GET['cx_dates_error'] ) ) : ?>
 				<div class="notice notice-error"><p><?php echo esc_html__( 'Dates were not saved. Choose one of the two dates for every category.', 'cx-sidrena' ); ?></p></div>
@@ -601,7 +604,7 @@ class CX_Sidrena_Admin {
 					'importNonce'        => wp_create_nonce( 'sidrena_cijena_import' ),
 					'productSearchNonce' => wp_create_nonce( 'search-products' ),
 					'standalone'         => ! CX_Sidrena_Plugin::woocommerce_active(),
-					'catalogIdPrefix'    => CX_Sidrena_Plugin::woocommerce_active() ? 'd' : '',
+					'catalogIdPrefix'    => 'd',
 					'cjmEnabled'         => CX_Sidrena_Settings::instance()->is_cjm_enabled(),
 					'multiPoslovnica'    => CX_Sidrena_Settings::instance()->is_multi_poslovnica(),
 					'defaultDate'        => (string) CX_Sidrena_Settings::instance()->get( 'default_date' ),

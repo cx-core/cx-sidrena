@@ -60,7 +60,7 @@ class CX_Sidrena_Compat {
 		return __( 'WooCommerce Lowest Price', 'cx-sidrena' );
 	}
 
-	public static function merge_price_html( $content, $sidrena_html ) {
+	public static function merge_price_html( $content, $sidrena_html, $into_price = true ) {
 		if ( ! is_string( $content ) || '' === $content ) {
 			return $content;
 		}
@@ -82,18 +82,75 @@ class CX_Sidrena_Compat {
 			return $content . $sidrena_html;
 		}
 
-		$replaced = preg_replace(
-			'/(<(?:p|div|span)[^>]*\bclass=(["\'])[^"\']*(?:(?<=["\'\s])price(?=["\'\s]))[^"\']*\2[^>]*>)(.*?)(<\/(?:p|div|span)>)/s',
-			'$1$3' . $sidrena_html . '$4',
-			$content,
-			1
-		);
-
-		if ( is_string( $replaced ) && $replaced !== $content ) {
-			return $replaced;
+		if ( $into_price ) {
+			$inside = self::insert_at_end_of_price_element( $content, $sidrena_html );
+			if ( null !== $inside ) {
+				return $inside;
+			}
 		}
 
 		return $content . $sidrena_html;
+	}
+
+	const PRICE_ELEMENT = '/<(p|div|span)\b[^>]*\bclass=(["\'])[^"\']*(?<=["\'\s])price(?=["\'\s])[^"\']*\2[^>]*>/';
+
+	public static function has_price_element( $content ) {
+		return is_string( $content ) && 1 === preg_match( self::PRICE_ELEMENT, $content );
+	}
+
+	private static function insert_at_end_of_price_element( $content, $sidrena_html ) {
+		if ( ! preg_match( self::PRICE_ELEMENT, $content, $open, PREG_OFFSET_CAPTURE ) ) {
+			return null;
+		}
+
+		$close = self::price_element_close( $content, $open );
+		if ( null === $close ) {
+			return null;
+		}
+
+		return substr( $content, 0, $close ) . $sidrena_html . substr( $content, $close );
+	}
+
+	public static function replace_price_element_content( $content, $inner ) {
+		if ( ! is_string( $content ) || ! preg_match( self::PRICE_ELEMENT, $content, $open, PREG_OFFSET_CAPTURE ) ) {
+			return null;
+		}
+
+		$close = self::price_element_close( $content, $open );
+		if ( null === $close ) {
+			return null;
+		}
+
+		$from = $open[0][1] + strlen( $open[0][0] );
+
+		return substr( $content, 0, $from ) . $inner . substr( $content, $close );
+	}
+
+	private static function price_element_close( $content, $open ) {
+		$from = $open[0][1] + strlen( $open[0][0] );
+		if ( ! preg_match_all( '#<(/?)' . $open[1][0] . '\b[^>]*>#i', $content, $tags, PREG_SET_ORDER | PREG_OFFSET_CAPTURE, $from ) ) {
+			return null;
+		}
+
+		$depth = 1;
+		foreach ( $tags as $tag ) {
+			if ( '/' === $tag[1][0] ) {
+				--$depth;
+				if ( 0 === $depth ) {
+					return $tag[0][1];
+				}
+			} elseif ( '/>' !== substr( $tag[0][0], -2 ) ) {
+				++$depth;
+			}
+		}
+
+		return null;
+	}
+
+	public static function add_class( $html, $class_name ) {
+		$out = preg_replace( '/^(<[a-z]+\b[^>]*?\bclass="[^"]*)"/', '$1 ' . $class_name . '"', (string) $html, 1 );
+
+		return is_string( $out ) ? $out : (string) $html;
 	}
 
 	private static function insert_before_lowest_price_line( $content, $sidrena_html ) {

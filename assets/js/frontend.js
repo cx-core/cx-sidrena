@@ -192,6 +192,14 @@
 			return true;
 		}
 
+		var next = el.nextElementSibling;
+		if (next && next.classList.contains("bazna-najniza30")) {
+			next = next.nextElementSibling;
+		}
+		if (next && next.classList.contains("sidrena-cijena")) {
+			return true;
+		}
+
 		return false;
 	}
 
@@ -382,6 +390,63 @@
 		});
 	}
 
+	var LINE = ".sidrena-cijena:not(.cx-sidrena-checked), .bazna-najniza30:not(.cx-sidrena-checked)";
+	var CAPTION = ".bazna-najniza30";
+
+	function watchAddedLines() {
+		if (typeof MutationObserver === "undefined" || !document.body) {
+			return;
+		}
+
+		var pending = false;
+		var contrast = false;
+		var roots = [];
+		var later = window.requestAnimationFrame || function (fn) {
+			return window.setTimeout(fn, 16);
+		};
+
+		function run() {
+			var todo = roots;
+			pending = false;
+			roots = [];
+			if (contrast) {
+				contrast = false;
+				ensureContrast();
+			}
+			todo.forEach(function (root) {
+				if (document.body.contains(root) && root.getClientRects().length) {
+					tieCaptions(root);
+				}
+			});
+		}
+
+		new MutationObserver(function (mutations) {
+			for (var i = 0; i < mutations.length; i++) {
+				var added = mutations[i].addedNodes;
+				for (var j = 0; j < added.length; j++) {
+					var node = added[j];
+					if (node.nodeType !== 1) {
+						continue;
+					}
+					if (node.matches(LINE) || node.querySelector(LINE)) {
+						contrast = true;
+					}
+					if (node.matches(CAPTION)) {
+						if (node.parentElement && roots.indexOf(node.parentElement) === -1) {
+							roots.push(node.parentElement);
+						}
+					} else if (node.querySelector(CAPTION) && roots.indexOf(node) === -1) {
+						roots.push(node);
+					}
+				}
+			}
+			if (!pending && (contrast || roots.length)) {
+				pending = true;
+				later(run);
+			}
+		}).observe(document.body, { childList: true, subtree: true });
+	}
+
 	function lineText(el) {
 		var text = el.querySelector(".sidrena-cijena__text");
 		return (text || el).textContent.replace(/\s+/g, " ").trim();
@@ -427,7 +492,12 @@
 				$form.find(".woocommerce-variation-price").append($line);
 				return;
 			}
-			$price.append($line);
+			var $caption = $price.next(".bazna-najniza30");
+			if ($caption.length) {
+				$caption.after($line.addClass("cx-sidrena-own-row"));
+			} else {
+				$price.append($line);
+			}
 		}
 
 		ensureContrast(scope($form).get(0));
@@ -451,13 +521,16 @@
 		}
 
 		if (variation.sidrena_cijena_html) {
-			$variationPrice.find(".sidrena-cijena").remove();
-
-			var $lowest = $variationPrice.find(".lowest_price").first();
-			if ($lowest.length) {
-				$lowest.before(variation.sidrena_cijena_html);
-			} else {
-				$variationPrice.append(variation.sidrena_cijena_html);
+			if (!$variationPrice.find(".sidrena-cijena").length) {
+				var $lowest = $variationPrice.find(".lowest_price").first();
+				var $sizePrice = $variationPrice.children(".price").first();
+				if ($lowest.length) {
+					$lowest.before(variation.sidrena_cijena_html);
+				} else if ($sizePrice.length) {
+					$sizePrice.append(variation.sidrena_cijena_html);
+				} else {
+					$variationPrice.append(variation.sidrena_cijena_html);
+				}
 			}
 
 			dedupeIn($variationPrice.get(0));
@@ -505,6 +578,7 @@
 		injectBuilderPrices();
 		ensureContrast();
 		watchBuilderPrices();
+		watchAddedLines();
 
 		if (document.fonts && document.fonts.ready) {
 			document.fonts.ready.then(function () {

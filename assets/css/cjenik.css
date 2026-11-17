@@ -238,7 +238,7 @@ a {
 	border: 0;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1023px) {
 	.cjenik-table thead {
 		display: none;
 	}
@@ -252,6 +252,7 @@ a {
 	}
 
 	.cjenik-table tr {
+		box-sizing: border-box;
 		padding: 12px 14px;
 		border-bottom: 1px solid #e6eef1;
 	}
@@ -285,6 +286,7 @@ a {
 	}
 
 	.cjenik-upit tr {
+		box-sizing: border-box;
 		padding: 12px 14px;
 		border-bottom: 1px solid #e6eef1;
 	}

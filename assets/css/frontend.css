@@ -32,6 +32,10 @@ span.price .sidrena-cijena,
 	text-decoration: none !important;
 }
 
+.cx-sidrena-own-row {
+	flex-basis: 100%;
+}
+
 .price .lowest_price,
 p.price .lowest_price,
 span.price .lowest_price {
@@ -67,6 +71,11 @@ p.price .sidrena-cijena .woocommerce-Price-amount.amount,
 	font-weight: inherit !important;
 	color: inherit !important;
 	text-decoration: none !important;
+}
+
+.sidrena-cijena:not(#cx-sidrena-none) .woocommerce-Price-currencySymbol {
+	font-size: inherit !important;
+	vertical-align: baseline !important;
 }
 
 .sidrena-cijena:not(#cx-sidrena-none),
@@ -162,14 +171,18 @@ p.price .sidrena-cijena .woocommerce-Price-amount.amount,
 }
 
 .sidrena-cijena-item {
-	display: inline-block;
-	max-width: 100%;
+	display: inline;
 }
 
 .sidrena-cijena-item__price {
-	display: block;
+	display: inline;
 	font-size: 1em;
 	line-height: 1.4;
+}
+
+.sidrena-cijena-item__price,
+.sidrena-cijena-item .sidrena-cijena__amount {
+	white-space: nowrap;
 }
 
 .sidrena-cijena-item__price del {

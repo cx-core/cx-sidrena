@@ -6,6 +6,8 @@ require_once __DIR__ . '/class-badge.php';
 
 class CX_Sidrena_Frontend {
 
+	const OWN_ROW = 'cx-sidrena-own-row';
+
 	private static $instance = null;
 
 	private $text_vars_printed = false;
@@ -118,7 +120,7 @@ class CX_Sidrena_Frontend {
 		wp_print_inline_script_tag( trim( (string) preg_replace( '#^/\*.*?\*/#s', '', $js ) ), array( 'id' => 'cx-sidrena-text-vars' ) );
 	}
 
-	public function append_to_price_html( $price_html, $product ) {
+	public function append_to_price_html( $price_html, $product, $own_row = false ) {
 		if ( ! CX_Sidrena_Settings::instance()->is_auto_display_enabled() ) {
 			return $price_html;
 		}
@@ -144,7 +146,11 @@ class CX_Sidrena_Frontend {
 			return $price_html;
 		}
 
-		return CX_Sidrena_Compat::merge_price_html( $price_html, $html );
+		if ( $own_row ) {
+			$html = CX_Sidrena_Compat::add_class( $html, self::OWN_ROW );
+		}
+
+		return CX_Sidrena_Compat::merge_price_html( $price_html, $html, false );
 	}
 
 	public function price_block( $html, $product ) {
@@ -152,10 +158,12 @@ class CX_Sidrena_Frontend {
 			return $html;
 		}
 
-		return $this->append_to_price_html( $this->lowest_part( $html, $product ), $product );
+		$own_row = CX_Sidrena_Compat::has_price_element( $html ) && ! CX_Sidrena_Compat::lowest_price_plugin_active();
+
+		return $this->append_to_price_html( $this->lowest_part( $html, $product, $own_row ), $product, $own_row );
 	}
 
-	private function lowest_part( $html, $product ) {
+	private function lowest_part( $html, $product, $own_row = false ) {
 		$state = $this->sale_state( $product );
 		if ( null === $state || 'range' === $state['kind'] ) {
 			return $html;
@@ -163,19 +171,25 @@ class CX_Sidrena_Frontend {
 
 		$sale = wc_get_price_to_display( $product, array( 'price' => $state['sale'] ) );
 		if ( 'not_lower' === $state['kind'] ) {
-			return wc_price( $sale ) . $product->get_price_suffix();
+			return $this->price_anew( $html, wc_price( $sale ) . $product->get_price_suffix(), $own_row );
 		}
 
 		if ( abs( (float) $state['prior'] - (float) $state['regular'] ) > 0.0001 ) {
 			$prior = wc_get_price_to_display( $product, array( 'price' => $state['prior'] ) );
-			$html  = wc_format_sale_price( $prior, $sale ) . $product->get_price_suffix();
+			$html  = $this->price_anew( $html, wc_format_sale_price( $prior, $sale ) . $product->get_price_suffix(), $own_row );
 		}
 
-		return $html . $this->caption_html( $product->is_type( 'variable' ) );
+		return $html . $this->caption_html( $product->is_type( 'variable' ), $own_row );
 	}
 
-	private function caption_html( $on_parent ) {
-		return '<span class="bazna-najniza30' . ( $on_parent ? ' bazna-najniza30--variable' : '' ) . '" style="display:block">'
+	private function price_anew( $html, $amounts, $own_row ) {
+		$kept = $own_row ? CX_Sidrena_Compat::replace_price_element_content( $html, $amounts ) : null;
+
+		return null !== $kept ? $kept : $amounts;
+	}
+
+	private function caption_html( $on_parent, $own_row = false ) {
+		return '<span class="bazna-najniza30' . ( $on_parent ? ' bazna-najniza30--variable' : '' ) . ( $own_row ? ' ' . self::OWN_ROW : '' ) . '" style="display:block">'
 			. esc_html__( 'Lowest price in the 30 days before the discount', 'cx-sidrena' ) . '</span>';
 	}
 
