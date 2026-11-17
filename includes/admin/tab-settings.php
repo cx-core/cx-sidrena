@@ -18,6 +18,14 @@ $sample     = CX_Sidrena_Money::customer_date( '10.09.2026.' );
 	<input type="hidden" name="sidrena_cijena_action" value="save_main_settings" />
 </form>
 
+<?php if ( ! $settings->is_b2b_only() && '' === $settings->legal_id() ) : ?>
+	<?php ?>
+	<p class="cx-status__line">
+		<?php echo esc_html__( 'OIB, MBO or MIBPG is missing. The official name of the price list file must include it; now it does not.', 'cx-sidrena' ); ?>
+		<a href="#cx-oib-row"><?php echo esc_html__( 'Enter it', 'cx-sidrena' ); ?></a>
+	</p>
+<?php endif; ?>
+
 <?php if ( $woo && class_exists( 'CX_Sidrena_Dates' ) ) : ?>
 	<?php
 	$dates_rows  = CX_Sidrena_Dates::rows();
@@ -149,7 +157,13 @@ $sample     = CX_Sidrena_Money::customer_date( '10.09.2026.' );
 	</div>
 	<div class="sidrena-cijena-feeds__grid">
 		<?php
-		$this->render_url_box( __( 'Price list file', 'cx-sidrena' ), $xml_url, $xml_url, $open_label, 'button button-secondary', 'dashicons-external', 'sidrena-cijena-public-url' );
+		if ( CX_Sidrena_Feed_Routes::instance()->scope_has_both( '' ) ) {
+			$this->render_url_box( __( 'Price list file: goods', 'cx-sidrena' ), $xml_url, $xml_url, $open_label, 'button button-secondary', 'dashicons-external', 'sidrena-cijena-public-url' );
+			$usluge_url = CX_Sidrena_Feed_Files::instance()->get_public_url( '', '', 'usluga' );
+			$this->render_url_box( __( 'Price list file: services', 'cx-sidrena' ), $usluge_url, $usluge_url, $open_label, 'button button-secondary', 'dashicons-external', 'sidrena-cijena-public-url-usluge' );
+		} else {
+			$this->render_url_box( __( 'Price list file', 'cx-sidrena' ), $xml_url, $xml_url, $open_label, 'button button-secondary', 'dashicons-external', 'sidrena-cijena-public-url' );
+		}
 		$cjenik_url = $export->get_cjenik_url();
 		$this->render_url_box( __( 'HTML price list', 'cx-sidrena' ), $cjenik_url, $cjenik_url, __( 'Open price list', 'cx-sidrena' ), 'button button-secondary', 'dashicons-external', 'sidrena-cijena-cjenik-url' );
 		$archive_url = $export->get_archive_url();
@@ -172,6 +186,27 @@ $sample     = CX_Sidrena_Money::customer_date( '10.09.2026.' );
 			<td>
 				<input type="text" form="<?php echo esc_attr( $f ); ?>" class="regular-text" id="sidrena_cijena_file_adresa" name="sidrena_cijena_file_adresa" value="<?php echo esc_attr( (string) $settings->get( 'file_adresa', '' ) ); ?>" placeholder="<?php echo esc_attr( $settings->default_file_address() ); ?>" />
 				<p class="description"><?php echo esc_html__( 'Street and city, for the official name of the price list file. Empty: the store address from WooCommerce settings is used, or the web address.', 'cx-sidrena' ); ?></p>
+			</td>
+		</tr>
+		<tr id="cx-oib-row">
+			<th scope="row"><label for="sidrena_cijena_file_oib"><?php echo esc_html__( 'OIB, MBO or MIBPG', 'cx-sidrena' ); ?></label></th>
+			<td>
+				<?php
+				$oib_refused = isset( $_GET['cx_oib'] ) && 0 === strpos( sanitize_key( wp_unslash( $_GET['cx_oib'] ) ), 'refused' );
+				$oib_value   = $oib_refused ? self::oib_typed() : (string) $settings->get( 'file_oib', '' );
+				$oib_notice  = self::oib_notice();
+				?>
+				<input type="text" form="<?php echo esc_attr( $f ); ?>" class="regular-text<?php echo $oib_refused ? ' cx-field--invalid' : ''; ?>" id="sidrena_cijena_file_oib" name="sidrena_cijena_file_oib" inputmode="numeric" autocomplete="off" value="<?php echo esc_attr( $oib_value ); ?>"<?php echo $oib_refused ? ' aria-invalid="true"' : ''; ?><?php echo null !== $oib_notice ? ' aria-describedby="cx-oib-msg"' : ''; ?> />
+				<?php if ( null !== $oib_notice ) : ?>
+					<p class="cx-field__msg cx-field__msg--<?php echo esc_attr( $oib_notice[0] ); ?>" id="cx-oib-msg"><?php echo esc_html( $oib_notice[1] ); ?></p>
+					<?php
+					$xml_notice = self::xml_notice();
+					?>
+					<?php if ( null !== $xml_notice ) : ?>
+						<p class="cx-field__msg cx-field__msg--<?php echo esc_attr( $xml_notice[0] ); ?>" id="cx-oib-xml-msg"><?php echo esc_html( $xml_notice[1] ); ?></p>
+					<?php endif; ?>
+				<?php endif; ?>
+				<p class="description"><?php echo esc_html__( 'Company (d.o.o., j.d.o.o.): OIB, 11 digits. Craft: MBO. Family farm: MIBPG. For the official name of the price list file. Empty: the name is without it.', 'cx-sidrena' ); ?></p>
 			</td>
 		</tr>
 		<tr>

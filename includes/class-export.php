@@ -16,10 +16,11 @@ class CX_Sidrena_Export {
 	const CJENIK_DOM_TOKEN = 'sidrena-cjenik-dom-7f3a9c';
 	const ARCHIVE_MAX      = 30;
 	const REWRITE_OPTION   = 'cx_sidrena_rewrite_ver';
-	const REWRITE_VERSION  = '10';
+	const REWRITE_VERSION  = '11';
 	const REBUILD_LOCK     = 'cx_sidrena_rebuild_lock';
 	const REBUILD_COOLDOWN = 'cx_sidrena_rebuild_cooldown';
 	const CHANGE_DELAY     = 60;
+	const FEED_LAYOUT      = '110';
 
 	private static $instance = null;
 
@@ -342,7 +343,7 @@ class CX_Sidrena_Export {
 				return $result;
 			}
 
-			update_option( self::PUBLIC_OPTION, $result );
+			update_option( self::PUBLIC_OPTION, $result + array( 'layout' => self::FEED_LAYOUT ) );
 
 			return $result;
 		} catch ( Throwable $e ) {
@@ -390,6 +391,7 @@ class CX_Sidrena_Export {
 				'filename'  => $web['filename'],
 				'pohrana'   => $web['pohrana'],
 				'outlets'   => $stored,
+				'layout'    => self::FEED_LAYOUT,
 			);
 			$meta['webshop'] = $web;
 			update_option( self::PUBLIC_OPTION, $meta );

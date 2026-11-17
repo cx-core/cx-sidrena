@@ -178,31 +178,32 @@
 }
 
 @media (max-width: 1023px) {
-	.sidrena-cjenik .cjenik-table thead {
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) thead {
 		display: none;
 	}
 
-	.sidrena-cjenik .cjenik-table,
-	.sidrena-cjenik .cjenik-table tbody,
-	.sidrena-cjenik .cjenik-table tr,
-	.sidrena-cjenik .cjenik-table td {
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)),
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) tbody,
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) tr,
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) td {
 		display: block;
 		width: 100%;
 	}
 
-	.sidrena-cjenik .cjenik-table tr {
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) tr {
 		box-sizing: border-box;
 		padding: 12px 14px;
 		border-bottom: 1px solid #e6eef1;
 	}
 
-	.sidrena-cjenik .cjenik-table td {
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) td {
 		padding: 6px 0;
 		border: 0;
 		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 
-	.sidrena-cjenik .cjenik-table td::before {
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) td::before {
 		content: attr(data-label);
 		display: block;
 		font-size: 0.72rem;
@@ -212,31 +213,32 @@
 		margin-bottom: 2px;
 	}
 
-	.sidrena-cjenik .cjenik-upit thead {
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) thead {
 		display: none;
 	}
 
-	.sidrena-cjenik .cjenik-upit,
-	.sidrena-cjenik .cjenik-upit tbody,
-	.sidrena-cjenik .cjenik-upit tr,
-	.sidrena-cjenik .cjenik-upit td {
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)),
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) tbody,
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) tr,
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) td {
 		display: block;
 		width: 100%;
 	}
 
-	.sidrena-cjenik .cjenik-upit tr {
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) tr {
 		box-sizing: border-box;
 		padding: 12px 14px;
 		border-bottom: 1px solid #e6eef1;
 	}
 
-	.sidrena-cjenik .cjenik-upit td {
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) td {
 		padding: 6px 0;
 		border: 0;
 		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 
-	.sidrena-cjenik .cjenik-upit td::before {
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) td::before {
 		content: attr(data-label);
 		display: block;
 		font-size: 0.72rem;
@@ -245,4 +247,74 @@
 		color: #6b7c86;
 		margin-bottom: 2px;
 	}
+}
+
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards) thead {
+	display: none;
+}
+
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards),
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards) tbody,
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards) tr,
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards) td {
+	display: block;
+	width: 100%;
+}
+
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards) tr {
+	box-sizing: border-box;
+	padding: 12px 14px;
+	border-bottom: 1px solid #e6eef1;
+}
+
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards) td {
+	padding: 6px 0;
+	border: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards) td::before {
+	content: attr(data-label);
+	display: block;
+	font-size: 0.72rem;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: #6b7c86;
+	margin-bottom: 2px;
+}
+
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) thead {
+	display: none;
+}
+
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards),
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) tbody,
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) tr,
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) td {
+	display: block;
+	width: 100%;
+}
+
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) tr {
+	box-sizing: border-box;
+	padding: 12px 14px;
+	border-bottom: 1px solid #e6eef1;
+}
+
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) td {
+	padding: 6px 0;
+	border: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) td::before {
+	content: attr(data-label);
+	display: block;
+	font-size: 0.72rem;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: #6b7c86;
+	margin-bottom: 2px;
 }

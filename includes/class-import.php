@@ -59,7 +59,7 @@ final class CX_Sidrena_Import {
 		}
 		$cols = array();
 		foreach ( $records[0] as $i => $h ) {
-			$key = strtolower( remove_accents( trim( preg_replace( '/\s+/u', ' ', (string) $h ) ) ) );
+			$key = strtolower( remove_accents( trim( preg_replace( '/[\s_]+/u', ' ', (string) $h ) ) ) );
 			if ( isset( self::COLUMNS[ $key ] ) && ! isset( $cols[ self::COLUMNS[ $key ] ] ) ) {
 				$cols[ self::COLUMNS[ $key ] ] = $i;
 			}

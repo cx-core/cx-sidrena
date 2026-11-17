@@ -6,6 +6,12 @@ class CX_Sidrena_Feed_Files {
 
 	const CJENIK_PAGE_SIZE = 200;
 
+	const COLUMNS_ROBA = array( 'naziv', 'sifra', 'marka', 'neto_kolicina', 'jedinica_mjere', 'maloprodajna_cijena', 'poseban_oblik', 'cijena_jedinice_mjere', 'barkod', 'ean_barkod', 'bazna_cijena' );
+
+	const COLUMNS_USLUGA = array( 'naziv', 'maloprodajna_cijena', 'poseban_oblik', 'bazna_cijena' );
+
+	const COLUMNS_ADMIN = array( 'id', 'vrsta', 'naziv_posebnog_oblika', 'sidrena_datum' );
+
 	private static $instance = null;
 
 	public static function instance() {
@@ -73,7 +79,7 @@ class CX_Sidrena_Feed_Files {
 		$this->headers( 'text/csv; charset=utf-8', $filename );
 
 		if ( $public ) {
-			echo $this->build_csv_string( $rows );
+			echo $this->build_csv_string( $rows, true );
 			exit;
 		}
 
@@ -137,7 +143,7 @@ class CX_Sidrena_Feed_Files {
 	}
 
 	public function csv_price_keys() {
-		return array( 'cijena_redovna', 'cijena_akcijska', 'cijena_jedinice_mjere', 'maloprodajna_cijena', 'sidrena_cijena' );
+		return array( 'cijena_redovna', 'cijena_akcijska', 'cijena_jedinice_mjere', 'maloprodajna_cijena', 'sidrena_cijena', 'bazna_cijena' );
 	}
 
 	public function csv_amount( $value ) {
@@ -149,21 +155,26 @@ class CX_Sidrena_Feed_Files {
 		return $value;
 	}
 
-	public function build_csv_string( $rows ) {
+	public function build_csv_string( $rows, $admin = false ) {
 		$keys  = $this->public_column_keys( $rows );
 		$lines = array();
-		$lines[] = $this->csv_line( $keys );
+		$lines[] = $this->csv_line( $admin ? array_merge( $keys, self::COLUMNS_ADMIN ) : $keys );
 
 		$price_keys = $this->csv_price_keys();
 
 		foreach ( $rows as $row ) {
+			$legal = $this->legal_row( $row );
+			$own   = $this->public_column_keys( array(), $this->row_vrsta( $row ) );
 			$cells = array();
 			foreach ( $keys as $key ) {
-				$cell = isset( $row[ $key ] ) ? $row[ $key ] : '';
+				$cell = in_array( $key, $own, true ) ? $legal[ $key ] : '';
 				if ( in_array( $key, $price_keys, true ) ) {
 					$cell = $this->csv_amount( $cell );
 				}
 				$cells[] = $cell;
+			}
+			if ( $admin ) {
+				$cells = array_merge( $cells, array_values( $this->admin_row( $row ) ) );
 			}
 			$lines[] = $this->csv_line( $cells );
 		}
@@ -171,17 +182,55 @@ class CX_Sidrena_Feed_Files {
 		return chr( 0xEF ) . chr( 0xBB ) . chr( 0xBF ) . implode( '', $lines );
 	}
 
-	public function public_column_keys( $rows ) {
-		if ( $this->feed_is_services_only( $rows ) ) {
-			return array( 'id', 'vrsta', 'naziv', 'url', 'maloprodajna_cijena', 'poseban_oblik', 'naziv_posebnog_oblika', 'sidrena_cijena', 'sidrena_datum' );
+	public function public_column_keys( $rows, $vrsta = null ) {
+		if ( null === $vrsta ) {
+			$vrsta = $this->feed_is_services_only( $rows ) ? 'usluga' : 'proizvod';
 		}
 
-		$keys = array( 'id', 'vrsta', 'naziv', 'sku', 'marka', 'url', 'jedinica_mjere', 'cijena_jedinice_mjere', 'maloprodajna_cijena', 'poseban_oblik', 'naziv_posebnog_oblika', 'sidrena_cijena', 'sidrena_datum', 'barkod' );
-		if ( CX_Sidrena_Settings::instance()->feed_has_dostupnost() ) {
-			$keys[] = 'dostupnost';
+		return 'usluga' === $vrsta ? self::COLUMNS_USLUGA : self::COLUMNS_ROBA;
+	}
+
+	public function legal_row( $row ) {
+		$value = static function ( $key ) use ( $row ) {
+			return isset( $row[ $key ] ) ? (string) $row[ $key ] : '';
+		};
+		$codes = $this->split_barcode( $value( 'barkod' ) );
+
+		return array(
+			'naziv'                 => $value( 'naziv' ),
+			'sifra'                 => $value( 'sku' ),
+			'marka'                 => $value( 'marka' ),
+			'neto_kolicina'         => '',
+			'jedinica_mjere'        => $value( 'jedinica_mjere' ),
+			'maloprodajna_cijena'   => $value( 'maloprodajna_cijena' ),
+			'poseban_oblik'         => 'da' === $value( 'poseban_oblik' ) ? 'DA' : 'NE',
+			'cijena_jedinice_mjere' => $value( 'cijena_jedinice_mjere' ),
+			'barkod'                => $codes['barkod'],
+			'ean_barkod'            => $codes['ean_barkod'],
+			'bazna_cijena'          => $value( 'sidrena_cijena' ),
+		);
+	}
+
+	public function admin_row( $row ) {
+		$out = array();
+		foreach ( self::COLUMNS_ADMIN as $key ) {
+			$out[ $key ] = 'vrsta' === $key ? $this->row_vrsta( $row ) : ( isset( $row[ $key ] ) ? (string) $row[ $key ] : '' );
 		}
 
-		return $keys;
+		return $out;
+	}
+
+	public function split_barcode( $code ) {
+		$code = (string) $code;
+		if ( 1 === preg_match( '/^(?:\d{8}|\d{13})$/D', $code ) ) {
+			return array( 'barkod' => '', 'ean_barkod' => $code );
+		}
+
+		return array( 'barkod' => $code, 'ean_barkod' => '' );
+	}
+
+	public function row_vrsta( $row ) {
+		return ( isset( $row['vrsta'] ) && 'usluga' === $row['vrsta'] ) ? 'usluga' : 'proizvod';
 	}
 
 	public function feed_is_services_only( $rows ) {
@@ -213,9 +262,12 @@ class CX_Sidrena_Feed_Files {
 		return 'csv' === $ext ? 'csv' : 'xml';
 	}
 
-	public function live_filename( $format = '', $oznaka = '' ) {
+	public function live_filename( $format = '', $oznaka = '', $vrsta = 'proizvod' ) {
 		$format = '' === $format ? $this->export_format() : $this->sanitize_ext( $format );
 		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
+		if ( 'usluga' === $vrsta ) {
+			return CX_Sidrena_Export::PUBLIC_STEM . '_usluge' . ( '' !== $oznaka ? '-' . $oznaka : '' ) . '.' . $format;
+		}
 		if ( '' !== $oznaka ) {
 			return CX_Sidrena_Export::PUBLIC_STEM . '-' . $oznaka . '.' . $format;
 		}
@@ -241,13 +293,13 @@ class CX_Sidrena_Feed_Files {
 		return trailingslashit( $base ) . 'cx-sidrena';
 	}
 
-	public function get_public_path( $format = '', $oznaka = '' ) {
+	public function get_public_path( $format = '', $oznaka = '', $vrsta = 'proizvod' ) {
 		$dir = $this->get_public_dir();
 		if ( '' === $dir ) {
 			return '';
 		}
 
-		return trailingslashit( $dir ) . $this->live_filename( $format, $oznaka );
+		return trailingslashit( $dir ) . $this->live_filename( $format, $oznaka, $vrsta );
 	}
 
 	public function get_cjenik_html_path( $oznaka = '' ) {
@@ -262,13 +314,15 @@ class CX_Sidrena_Feed_Files {
 		return trailingslashit( $dir ) . $name;
 	}
 
-	public function get_public_url( $format = '', $oznaka = '' ) {
+	public function get_public_url( $format = '', $oznaka = '', $vrsta = 'proizvod' ) {
 		$format     = '' === $format ? $this->export_format() : $this->sanitize_ext( $format );
 		$oznaka     = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
 		$permalinks = get_option( 'permalink_structure' );
+		$usluge     = 'usluga' === $vrsta;
 
 		if ( is_string( $permalinks ) && '' !== $permalinks ) {
-			return home_url( '/' . $this->live_filename( $format, $oznaka ) );
+			$stem = CX_Sidrena_Export::PUBLIC_STEM . ( $usluge ? '-usluge' : '' );
+			return home_url( '/' . $stem . ( '' !== $oznaka ? '-' . $oznaka : '' ) . '.' . $format );
 		}
 
 		$args = array(
@@ -277,6 +331,9 @@ class CX_Sidrena_Feed_Files {
 		);
 		if ( '' !== $oznaka ) {
 			$args['sidrena_cijena_oznaka'] = $oznaka;
+		}
+		if ( $usluge ) {
+			$args['sidrena_cijena_vrsta'] = 'usluga';
 		}
 
 		return add_query_arg( $args, home_url( '/' ) );
@@ -344,31 +401,31 @@ class CX_Sidrena_Feed_Files {
 
 	public function send_xml( $filename, $rows, $missing_only, $public = false ) {
 		$this->headers( 'application/xml; charset=utf-8', $filename );
-		echo $this->build_xml_string( $rows, $missing_only ? 'nedostaje' : 'cjenik', $public );
+		echo $this->build_xml_string( $rows, $missing_only ? 'nedostaje' : 'cjenik', $public, 0, $public );
 		exit;
 	}
 
-	public function build_xml_string( $rows, $root, $public_fields = false, $timestamp = 0 ) {
+	public function build_xml_string( $rows, $root, $public_fields = false, $timestamp = 0, $admin = false ) {
 		$root = preg_replace( '/[^a-z0-9_\-]/i', '', $root );
 		if ( '' === $root ) {
 			$root = 'cjenik';
 		}
 
-		$keys = $this->public_column_keys( $rows );
-		$tag  = $this->feed_is_services_only( $rows ) ? 'usluga' : 'proizvod';
-
 		$xml  = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 		$xml .= '<' . $root . ' generated="' . $this->xml_value( CX_Sidrena_Archive::legal_date( 'c', $timestamp > 0 ? (int) $timestamp : null ) ) . '" count="' . $this->xml_value( (string) count( $rows ) ) . '" shop="' . $this->xml_value( home_url( '/' ) ) . '">' . "\n";
 
 		foreach ( $rows as $row ) {
-			$row_tag = ( isset( $row['vrsta'] ) && 'usluga' === $row['vrsta'] ) ? 'usluga' : $tag;
-			if ( ! $public_fields ) {
-				$row_tag = 'proizvod';
-			}
-			$xml .= "\t<" . $row_tag . ">\n";
+			$row_tag = $public_fields ? $this->row_vrsta( $row ) : 'proizvod';
+			$xml    .= "\t<" . $row_tag . ">\n";
 			if ( $public_fields ) {
-				foreach ( $keys as $key ) {
-					$xml .= "\t\t<" . $key . ">" . $this->xml_value( isset( $row[ $key ] ) ? $row[ $key ] : '' ) . "</" . $key . ">\n";
+				$legal = $this->legal_row( $row );
+				foreach ( $this->public_column_keys( array(), $row_tag ) as $key ) {
+					$xml .= "\t\t<" . $key . ">" . $this->xml_value( $legal[ $key ] ) . "</" . $key . ">\n";
+				}
+				if ( $admin ) {
+					foreach ( $this->admin_row( $row ) as $key => $value ) {
+						$xml .= "\t\t<" . $key . ">" . $this->xml_value( $value ) . "</" . $key . ">\n";
+					}
 				}
 			} else {
 				$xml .= "\t\t<naziv>" . $this->xml_value( $row['naziv'] ) . "</naziv>\n";
@@ -388,7 +445,6 @@ class CX_Sidrena_Feed_Files {
 	public function write_feed_file( $rows, $oznaka = '', $outlet = null ) {
 		$format = $this->export_format();
 		$now    = time();
-		$body   = 'csv' === $format ? $this->build_csv_string( $rows ) : $this->build_xml_string( $rows, 'cjenik', true, $now );
 		$dir    = $this->get_public_dir();
 
 		if ( '' === $dir ) {
@@ -408,9 +464,29 @@ class CX_Sidrena_Feed_Files {
 				return new WP_Error( 'sidrena_poslovnica_missing', __( 'The outlet has no published price list.', 'cx-sidrena' ) );
 			}
 		}
-		$published = CX_Sidrena_Archive::instance()->publish( $body, $format, $outlet, $now );
-		if ( is_wp_error( $published ) ) {
-			return $published;
+		$kinds = $this->rows_by_vrsta( $rows );
+		$main  = array() !== $kinds['proizvod'] || array() === $kinds['usluga'] ? 'proizvod' : 'usluga';
+		$arch  = CX_Sidrena_Archive::instance();
+		$seq   = $arch->next_pohrana( $arch->oznaka_of( $outlet ), $outlet );
+		$code  = is_array( $outlet ) && isset( $outlet['oznaka'] ) ? (string) $outlet['oznaka'] : '';
+		$vrste = array();
+
+		foreach ( array( 'proizvod', 'usluga' ) as $vrsta ) {
+			if ( array() === $kinds[ $vrsta ] && $vrsta !== $main ) {
+				if ( 'usluga' === $vrsta ) {
+					$this->drop_live( $this->get_public_path( $format, $code, $vrsta ) );
+				}
+				continue;
+			}
+			$body      = 'csv' === $format ? $this->build_csv_string( $kinds[ $vrsta ] ) : $this->build_xml_string( $kinds[ $vrsta ], 'cjenik', true, $now );
+			$published = $arch->publish( $body, $format, $outlet, $now, $vrsta, $seq );
+			if ( is_wp_error( $published ) ) {
+				return $published;
+			}
+			$vrste[ $vrsta ] = $published + array( 'count' => count( $kinds[ $vrsta ] ) );
+		}
+		if ( 'usluga' === $main && ! $this->copy_atomic( $this->get_public_path( $format, $code, 'usluga' ), $this->get_public_path( $format, $code ) ) ) {
+			return new WP_Error( 'sidrena_xml_write', __( 'The public price list could not be saved.', 'cx-sidrena' ) );
 		}
 
 		$html_result = $this->write_cjenik_html( $rows, $oznaka );
@@ -418,16 +494,43 @@ class CX_Sidrena_Feed_Files {
 			return $html_result;
 		}
 
+		$first = $vrste[ $main ];
+		$new   = false;
+		$bytes = 0;
+		$top   = 0;
+		foreach ( $vrste as $one ) {
+			$new    = $new || $one['new'];
+			$bytes += (int) $one['bytes'];
+			$top    = max( $top, (int) $one['published'] );
+		}
+
 		return array(
-			'generated' => $published['generated'],
-			'published' => $published['published'],
+			'generated' => $first['generated'],
+			'published' => $top,
 			'count'     => count( $rows ),
-			'bytes'     => $published['bytes'],
+			'bytes'     => $bytes,
 			'format'    => $format,
-			'filename'  => $published['filename'],
-			'pohrana'   => $published['pohrana'],
-			'new'       => $published['new'],
+			'filename'  => $first['filename'],
+			'pohrana'   => $first['pohrana'],
+			'new'       => $new,
+			'main'      => $main,
+			'vrste'     => $vrste,
 		);
+	}
+
+	public function rows_by_vrsta( $rows ) {
+		$out = array( 'proizvod' => array(), 'usluga' => array() );
+		foreach ( $rows as $row ) {
+			$out[ $this->row_vrsta( $row ) ][] = $row;
+		}
+
+		return $out;
+	}
+
+	private function drop_live( $path ) {
+		if ( '' !== $path && is_file( $path ) ) {
+			wp_delete_file( $path );
+		}
 	}
 
 	public function write_atomic( $path, $body ) {
@@ -484,7 +587,7 @@ class CX_Sidrena_Feed_Files {
 
 		$other   = 'csv' === $this->sanitize_ext( $format ) ? 'xml' : 'csv';
 		$stem    = trailingslashit( $dir ) . CX_Sidrena_Export::PUBLIC_STEM;
-		$found   = array_merge( glob( $stem . '.' . $other ) ?: array(), glob( $stem . '-*.' . $other ) ?: array() );
+		$found   = array_merge( glob( $stem . '.' . $other ) ?: array(), glob( $stem . '-*.' . $other ) ?: array(), glob( $stem . '_usluge*.' . $other ) ?: array() );
 		$removed = 0;
 		foreach ( $found as $path ) {
 			if ( is_file( $path ) ) {
@@ -603,17 +706,19 @@ class CX_Sidrena_Feed_Files {
 			$naziv_html = '' !== $url
 				? '<a href="' . esc_url( $url ) . '">' . esc_html( $naziv ) . '</a>'
 				: esc_html( $naziv );
+			$codes      = $this->split_barcode( $barkod );
 
 			$cells = array(
 				'naziv'                 => $naziv_html,
-				'vrsta'                 => esc_html( $vrsta_label ),
 				'sku'                   => esc_html( $sku ),
 				'marka'                 => esc_html( '' !== $marka ? $marka : '-' ),
-				'barkod'                => esc_html( '' !== $barkod ? $barkod : '-' ),
+				'neto_kolicina'         => '-',
 				'jedinica_mjere'        => esc_html( '' !== $jedinica ? $jedinica : '-' ),
-				'cijena_jedinice_mjere' => esc_html( $catalog->format_amount( isset( $row['cijena_jedinice_mjere'] ) ? $row['cijena_jedinice_mjere'] : '' ) ),
 				'maloprodajna_cijena'   => esc_html( $catalog->format_amount( isset( $row['maloprodajna_cijena'] ) ? $row['maloprodajna_cijena'] : '' ) ),
-				'naziv_posebnog_oblika' => esc_html( '' !== $oblik ? $oblik : '-' ),
+				'poseban_oblik'         => esc_html( ( isset( $row['poseban_oblik'] ) && 'da' === $row['poseban_oblik'] ) ? __( 'Yes', 'cx-sidrena' ) : __( 'No', 'cx-sidrena' ) ),
+				'cijena_jedinice_mjere' => esc_html( $catalog->format_amount( isset( $row['cijena_jedinice_mjere'] ) ? $row['cijena_jedinice_mjere'] : '' ) ),
+				'barkod'                => esc_html( '' !== $codes['barkod'] ? $codes['barkod'] : '-' ),
+				'ean_barkod'            => esc_html( '' !== $codes['ean_barkod'] ? $codes['ean_barkod'] : '-' ),
 				'sidrena_cijena'        => esc_html( $catalog->format_amount( isset( $row['sidrena_cijena'] ) ? $row['sidrena_cijena'] : '' ) ),
 				'sidrena_datum'         => esc_html( '' !== $datum ? $datum : '-' ),
 				'dostupnost'            => '<span class="cjenik-stock is-' . esc_attr( $dostupnost ) . '">' . esc_html( $stock_label ) . '</span>',
@@ -792,21 +897,23 @@ JS;
 	public function cjenik_visible_columns( $rows ) {
 		$all = array(
 			'naziv'                 => array( 'label' => __( 'Name', 'cx-sidrena' ), 'always' => true ),
-			'vrsta'                 => array( 'label' => __( 'Type', 'cx-sidrena' ), 'always' => false ),
 			'sku'                   => array( 'label' => __( 'SKU', 'cx-sidrena' ), 'always' => false ),
 			'marka'                 => array( 'label' => __( 'Brand', 'cx-sidrena' ), 'always' => false ),
-			'barkod'                => array( 'label' => __( 'Barcode', 'cx-sidrena' ), 'always' => false ),
+			'neto_kolicina'         => array( 'label' => __( 'Net quantity', 'cx-sidrena' ), 'always' => false ),
 			'jedinica_mjere'        => array( 'label' => __( 'Unit of measure', 'cx-sidrena' ), 'always' => false ),
-			'cijena_jedinice_mjere' => array( 'label' => __( 'Unit price', 'cx-sidrena' ), 'always' => false ),
 			'maloprodajna_cijena'   => array( 'label' => __( 'Retail price', 'cx-sidrena' ), 'always' => true ),
-			'naziv_posebnog_oblika' => array( 'label' => __( 'Special form of sale', 'cx-sidrena' ), 'always' => false ),
-			'sidrena_cijena'        => array( 'label' => __( 'Sidrena cijena', 'cx-sidrena' ), 'always' => true ),
-			'sidrena_datum'         => array( 'label' => __( 'Date of sidrena cijena', 'cx-sidrena' ), 'always' => false ),
+			'poseban_oblik'         => array( 'label' => __( 'Special form of sale', 'cx-sidrena' ), 'always' => true ),
+			'cijena_jedinice_mjere' => array( 'label' => __( 'Unit price', 'cx-sidrena' ), 'always' => false ),
+			'barkod'                => array( 'label' => __( 'Barcode', 'cx-sidrena' ), 'always' => false ),
+			'ean_barkod'            => array( 'label' => __( 'EAN barcode', 'cx-sidrena' ), 'always' => false ),
+			'sidrena_cijena'        => array( 'label' => __( 'Bazna cijena', 'cx-sidrena' ), 'always' => true ),
+			'sidrena_datum'         => array( 'label' => __( 'Date of bazna cijena', 'cx-sidrena' ), 'always' => false ),
 			'dostupnost'            => array( 'label' => __( 'Availability', 'cx-sidrena' ), 'always' => false ),
 		);
 
 		$filled = array();
 		foreach ( $rows as $row ) {
+			$row = array_merge( $row, $this->split_barcode( isset( $row['barkod'] ) ? trim( (string) $row['barkod'] ) : '' ) );
 			foreach ( $all as $key => $column ) {
 				if ( isset( $filled[ $key ] ) ) {
 					continue;
@@ -904,6 +1011,13 @@ JS;
 		header( 'Expires: 0' );
 	}
 
+	public static function ascii_filename( $filename ) {
+		$name = function_exists( 'remove_accents' ) ? remove_accents( (string) $filename ) : (string) $filename;
+		$name = (string) preg_replace( '/[^\x20-\x7E]/', '_', $name );
+
+		return str_replace( array( '"', '\\' ), '', $name );
+	}
+
 	public function send_public_file( $path, $filename, $ext ) {
 		if ( function_exists( 'nocache_headers' ) ) {
 			nocache_headers();
@@ -916,8 +1030,7 @@ JS;
 			header( 'Content-Type: application/xml; charset=utf-8' );
 		}
 
-		$download = str_replace( array( '"', "\r", "\n" ), '', $filename );
-		header( 'Content-Disposition: inline; filename="' . $download . '"; filename*=UTF-8\'\'' . rawurlencode( $filename ) );
+		header( 'Content-Disposition: inline; filename="' . self::ascii_filename( $filename ) . '"; filename*=UTF-8\'\'' . rawurlencode( $filename ) );
 		header( 'X-Robots-Tag: noindex, follow' );
 		header( 'Cache-Control: public, max-age=300' );
 

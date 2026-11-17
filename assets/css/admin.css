@@ -1445,3 +1445,30 @@ button.cx-status__tile.is-active { border-color: #2271b1; box-shadow: inset 0 -3
 	content: "\2713\00a0";
 	color: #008a20;
 }
+
+.sidrena-cijena-settings input.cx-field--invalid {
+	border-color: #d63638;
+	box-shadow: 0 0 0 1px #d63638;
+}
+.sidrena-cijena-settings #cx-oib-row {
+	scroll-margin-top: 64px;
+}
+.sidrena-cijena-settings .cx-field__msg {
+	margin: 6px 0 0;
+	padding: 6px 10px;
+	border-left: 4px solid #d63638;
+	background: #fcf0f1;
+	max-width: 40em;
+}
+.sidrena-cijena-settings .cx-field__msg--warning {
+	border-left-color: #dba617;
+	background: #fcf9e8;
+}
+.sidrena-cijena-settings .cx-field__msg--success {
+	border-left-color: #00a32a;
+	background: #edfaef;
+}
+.sidrena-cijena-settings .cx-field__msg--info {
+	border-left-color: #72aee6;
+	background: #f0f6fc;
+}

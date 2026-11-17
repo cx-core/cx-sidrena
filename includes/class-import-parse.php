@@ -35,7 +35,7 @@ class CX_Sidrena_Import_Parse {
 		}
 
 		$delimiter = $this->detect_delimiter( $lines[0] );
-		$headers   = $this->unique_fields( str_getcsv( $lines[0], $delimiter ) );
+		$headers   = $this->unique_fields( str_getcsv( $lines[0], $delimiter, '"', '\\' ) );
 		$rows      = array();
 
 		for ( $i = 1, $max = count( $lines ); $i < $max; $i++ ) {
@@ -43,7 +43,7 @@ class CX_Sidrena_Import_Parse {
 				break;
 			}
 
-			$cells = str_getcsv( $lines[ $i ], $delimiter );
+			$cells = str_getcsv( $lines[ $i ], $delimiter, '"', '\\' );
 			$row   = array();
 			foreach ( $headers as $index => $field ) {
 				$row[ $field ] = isset( $cells[ $index ] ) ? trim( (string) $cells[ $index ] ) : '';
@@ -140,6 +140,10 @@ class CX_Sidrena_Import_Parse {
 		}
 
 		if ( 1 === count( $names ) && reset( $names ) > 1 ) {
+			return $children;
+		}
+
+		if ( array() === array_diff( array_keys( $names ), array( 'proizvod', 'usluga' ) ) && array_sum( $names ) > 1 ) {
 			return $children;
 		}
 

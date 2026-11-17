@@ -124,6 +124,23 @@ class CX_Sidrena_Admin_Save {
 			}
 		}
 
+		$oib_flag  = '';
+		$oib_typed = '';
+		if ( isset( $_POST['sidrena_cijena_file_oib'] ) ) {
+			$oib_raw   = $text( 'sidrena_cijena_file_oib' );
+			$oib_check = CX_Sidrena_Settings::check_legal_id( $oib_raw );
+			if ( CX_Sidrena_Settings::LEGAL_ID_REFUSED === $oib_check['status'] ) {
+				$oib_flag = 'oib' === $oib_check['reason'] ? 'refused_oib' : 'refused_digits';
+				$oib_typed = 'oib' === $oib_check['reason'] ? CX_Sidrena_Settings::clean_legal_id( $oib_raw ) : $oib_raw;
+			} else {
+				$payload['file_oib'] = $oib_check['value'];
+				if ( CX_Sidrena_Settings::LEGAL_ID_WARN === $oib_check['status'] ) {
+					$oib_flag  = 'warn';
+					$oib_typed = $oib_check['value'];
+				}
+			}
+		}
+
 		$dates = $this->save_dates();
 
 		$name_before = CX_Sidrena_Archive::instance()->current_name_key();
@@ -138,19 +155,30 @@ class CX_Sidrena_Admin_Save {
 			exit;
 		}
 
+		$xml_flag = '';
 		if ( isset( $_POST['cx_regenerate'] ) ) {
 			$result = CX_Sidrena_Export::instance()->regenerate_public_xml();
 			if ( ! is_wp_error( $result ) ) {
 				CX_Sidrena_Export::instance()->archive_public_xml();
 			}
-			$flag = '1';
+			$xml_flag = '1';
 			if ( is_wp_error( $result ) ) {
-				$flag = 'sidrena_poslovnice_empty' === $result->get_error_code() ? '2' : '0';
+				$xml_flag = 'sidrena_poslovnice_empty' === $result->get_error_code() ? '2' : '0';
 				if ( 'sidrena_b2b_only' === $result->get_error_code() ) {
-					$flag = 'b2b';
+					$xml_flag = 'b2b';
 				}
 			}
-			wp_safe_redirect( self::settings_url( 'cx-options', array( 'sidrena_xml' => $flag ) ) );
+		}
+		$xml_arg = '' !== $xml_flag ? array( 'sidrena_xml' => $xml_flag ) : array();
+
+		if ( '' !== $oib_flag ) {
+			$typed = function_exists( 'mb_substr' ) ? mb_substr( $oib_typed, 0, 40, 'UTF-8' ) : substr( $oib_typed, 0, 40 );
+			wp_safe_redirect( self::settings_url( 'cx-oib-row', array_merge( array( 'updated' => '1', 'cx_oib' => $oib_flag, 'cx_oib_typed' => rawurlencode( $typed ) ), $xml_arg ) ) );
+			exit;
+		}
+
+		if ( '' !== $xml_flag ) {
+			wp_safe_redirect( self::settings_url( 'cx-options', $xml_arg ) );
 			exit;
 		}
 

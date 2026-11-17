@@ -41,7 +41,7 @@ class CX_Sidrena_Archive {
 		return wp_date( $format, null === $timestamp ? time() : (int) $timestamp, self::legal_timezone() );
 	}
 
-	public function legal_filename( $format = '', $timestamp = 0, $pohrana = 0, $outlet = null ) {
+	public function legal_filename( $format = '', $timestamp = 0, $pohrana = 0, $outlet = null, $vrsta = 'proizvod' ) {
 		$settings = CX_Sidrena_Settings::instance();
 		$format   = '' === $format ? CX_Sidrena_Feed_Files::instance()->export_format() : CX_Sidrena_Feed_Files::instance()->sanitize_ext( $format );
 		$tz       = self::legal_timezone();
@@ -67,9 +67,59 @@ class CX_Sidrena_Archive {
 			$oznaka = '001';
 		}
 
-		$name = $oblik . '_' . $adresa . '_' . $oznaka . '_' . (string) $seq . '_' . $dt->format( 'd.m.Y' ) . '_' . $dt->format( 'H:i' ) . '.' . $format;
+		$oib   = $settings->legal_id();
+		$parts = array( $oblik, $adresa, $oznaka, self::vrsta_token( $vrsta ), (string) $seq, $dt->format( 'Ymd' ), $dt->format( 'Hi' ) );
+		if ( '' !== $oib ) {
+			array_unshift( $parts, $oib );
+		}
 
-		return $this->archive_name_for_disk( $name );
+		return implode( '_', $parts ) . '.' . $format;
+	}
+
+	public static function vrsta_token( $vrsta ) {
+		return 'usluga' === $vrsta ? 'USLUGA' : 'ROBA';
+	}
+
+	public function parse_name( $name ) {
+		$parts = explode( '_', (string) pathinfo( (string) $name, PATHINFO_FILENAME ) );
+		$n     = count( $parts );
+
+		if ( ( 7 === $n || 8 === $n )
+			&& preg_match( '/^\d{4}$/D', $parts[ $n - 1 ] ) && preg_match( '/^\d{8}$/D', $parts[ $n - 2 ] )
+			&& preg_match( '/^\d+$/D', $parts[ $n - 3 ] ) && in_array( $parts[ $n - 4 ], array( 'ROBA', 'USLUGA' ), true )
+			&& ( 7 === $n || preg_match( '/^\d+$/D', $parts[0] ) ) ) {
+			$o = 8 === $n ? 1 : 0;
+			return array(
+				'oib'     => 8 === $n ? $parts[0] : '',
+				'oblik'   => $parts[ $o ],
+				'adresa'  => $parts[ $o + 1 ],
+				'oznaka'  => $parts[ $o + 2 ],
+				'vrsta'   => 'USLUGA' === $parts[ $n - 4 ] ? 'usluga' : 'proizvod',
+				'pohrana' => absint( $parts[ $n - 3 ] ),
+				'legal'   => true,
+			);
+		}
+
+		if ( 6 !== $n ) {
+			return null;
+		}
+		$date = $parts[4];
+		$time = $parts[5];
+		$old  = (bool) preg_match( '/^\d{8}$/', $date ) && (bool) preg_match( '/^\d{4}$/', $time );
+		$new  = (bool) preg_match( '/^\d{2}\.\d{2}\.\d{4}$/', $date ) && (bool) preg_match( '/^\d{2}[:\-]\d{2}$/', $time );
+		if ( ! $old && ! $new ) {
+			return null;
+		}
+
+		return array(
+			'oib'     => '',
+			'oblik'   => $parts[0],
+			'adresa'  => $parts[1],
+			'oznaka'  => $parts[2],
+			'vrsta'   => 'proizvod',
+			'pohrana' => absint( $parts[3] ),
+			'legal'   => false,
+		);
 	}
 
 	public function archive_name_for_disk( $filename ) {
@@ -103,7 +153,7 @@ class CX_Sidrena_Archive {
 		return trailingslashit( $dir ) . 'arhiva';
 	}
 
-	public function publish( $body, $format, $outlet = null, $timestamp = 0 ) {
+	public function publish( $body, $format, $outlet = null, $timestamp = 0, $vrsta = 'proizvod', $pohrana = 0, $live = '' ) {
 		$ff        = CX_Sidrena_Feed_Files::instance();
 		$format    = $ff->sanitize_ext( $format );
 		$timestamp = $timestamp > 0 ? (int) $timestamp : time();
@@ -118,10 +168,12 @@ class CX_Sidrena_Archive {
 		}
 
 		$oznaka = $this->scope_oznaka( $outlet );
-		$live   = $ff->get_public_path( $format, is_array( $outlet ) && isset( $outlet['oznaka'] ) ? $outlet['oznaka'] : '' );
-		$newest = $this->newest_file( $oznaka );
+		if ( '' === $live ) {
+			$live = $ff->get_public_path( $format, is_array( $outlet ) && isset( $outlet['oznaka'] ) ? $outlet['oznaka'] : '', $vrsta );
+		}
+		$newest = $this->newest_file( $oznaka, $vrsta );
 
-		if ( null !== $newest && $this->is_current( $newest, $body, $format, $outlet, $timestamp ) ) {
+		if ( null !== $newest && $this->is_current( $newest, $body, $format, $outlet, $timestamp, $vrsta ) ) {
 			if ( ! file_exists( $live ) || hash_file( 'sha256', $live ) !== hash_file( 'sha256', $newest['path'] ) ) {
 				if ( ! $ff->copy_atomic( $newest['path'], $live ) ) {
 					return new WP_Error( 'sidrena_xml_write', __( 'The public price list could not be saved.', 'cx-sidrena' ) );
@@ -138,11 +190,11 @@ class CX_Sidrena_Archive {
 			);
 		}
 
-		$pohrana = $this->next_pohrana( $oznaka, $outlet );
-		$name    = $this->legal_filename( $format, $timestamp, $pohrana, $outlet );
+		$pohrana = $pohrana > 0 ? (int) $pohrana : $this->next_pohrana( $oznaka, $outlet );
+		$name    = $this->legal_filename( $format, $timestamp, $pohrana, $outlet, $vrsta );
 		for ( $tries = 0; $this->name_taken( $name ) && $tries < 1000; $tries++ ) {
 			++$pohrana;
-			$name = $this->legal_filename( $format, $timestamp, $pohrana, $outlet );
+			$name = $this->legal_filename( $format, $timestamp, $pohrana, $outlet, $vrsta );
 		}
 		if ( $this->name_taken( $name ) ) {
 			return new WP_Error( 'sidrena_xml_archive_copy', __( 'The archive price list could not be saved.', 'cx-sidrena' ) );
@@ -175,11 +227,11 @@ class CX_Sidrena_Archive {
 		);
 	}
 
-	private function is_current( $newest, $body, $format, $outlet, $timestamp ) {
+	private function is_current( $newest, $body, $format, $outlet, $timestamp, $vrsta = 'proizvod' ) {
 		if ( $newest['ext'] !== $format ) {
 			return false;
 		}
-		if ( $this->name_key( $newest['name'] ) !== $this->name_key( $this->legal_filename( $format, $timestamp, 1, $outlet ) ) ) {
+		if ( $this->name_key( $newest['name'] ) !== $this->name_key( $this->legal_filename( $format, $timestamp, 1, $outlet, $vrsta ) ) ) {
 			return false;
 		}
 		if ( $newest['date'] !== self::legal_date( 'd-m-Y', $timestamp ) ) {
@@ -196,13 +248,21 @@ class CX_Sidrena_Archive {
 	}
 
 	public function name_key( $name ) {
-		$parts = explode( '_', (string) pathinfo( $name, PATHINFO_FILENAME ) );
+		$ext = '.' . strtolower( (string) pathinfo( $name, PATHINFO_EXTENSION ) );
+		$p   = $this->parse_name( $name );
+		if ( null === $p ) {
+			return 'other:' . (string) pathinfo( $name, PATHINFO_FILENAME ) . $ext;
+		}
 
-		return implode( '_', array_slice( $parts, 0, 3 ) ) . '.' . strtolower( (string) pathinfo( $name, PATHINFO_EXTENSION ) );
+		return ( $p['legal'] ? '' : 'old:' ) . implode( '_', array( $p['oib'], $p['oblik'], $p['adresa'], $p['oznaka'], self::vrsta_token( $p['vrsta'] ) ) ) . $ext;
 	}
 
 	public function current_name_key( $outlet = null ) {
 		return $this->name_key( $this->legal_filename( '', time(), 1, $outlet ) );
+	}
+
+	public function oznaka_of( $outlet ) {
+		return $this->scope_oznaka( $outlet );
 	}
 
 	private function scope_oznaka( $outlet ) {
@@ -214,9 +274,10 @@ class CX_Sidrena_Archive {
 		return '' !== $oznaka ? $oznaka : '001';
 	}
 
-	private function newest_file( $oznaka ) {
+	public function newest_file( $oznaka, $vrsta = 'proizvod' ) {
 		foreach ( $this->get_archive_files() as $file ) {
-			if ( $this->archive_oznaka_from_name( $file['name'] ) === $oznaka ) {
+			$p = $this->parse_name( $file['name'] );
+			if ( null !== $p && $p['oznaka'] === $oznaka && $p['vrsta'] === $vrsta ) {
 				return $file;
 			}
 		}
@@ -322,26 +383,18 @@ class CX_Sidrena_Archive {
 	}
 
 	public function archive_group_key( $name ) {
-		$oznaka = $this->archive_oznaka_from_name( $name );
-		return '' !== $oznaka ? 'oznaka:' . $oznaka : 'legacy';
+		$p = $this->parse_name( $name );
+		if ( null === $p || '' === $p['oznaka'] ) {
+			return 'legacy';
+		}
+
+		return 'oznaka:' . $p['oznaka'] . ( 'usluga' === $p['vrsta'] ? ':usluge' : '' );
 	}
 
 	public function archive_oznaka_from_name( $name ) {
-		$base  = (string) pathinfo( $name, PATHINFO_FILENAME );
-		$parts = explode( '_', $base );
-		if ( 6 !== count( $parts ) ) {
-			return '';
-		}
+		$p = $this->parse_name( $name );
 
-		$time = $parts[5];
-		$date = $parts[4];
-		$old  = (bool) preg_match( '/^\d{8}$/', $date ) && (bool) preg_match( '/^\d{4}$/', $time );
-		$new  = (bool) preg_match( '/^\d{2}\.\d{2}\.\d{4}$/', $date ) && (bool) preg_match( '/^\d{2}[:\-]\d{2}$/', $time );
-		if ( ! $old && ! $new ) {
-			return '';
-		}
-
-		return (string) $parts[2];
+		return null === $p ? '' : (string) $p['oznaka'];
 	}
 
 	public function sanitize_archive_date( $date ) {
@@ -435,14 +488,9 @@ class CX_Sidrena_Archive {
 	}
 
 	public function archive_pohrana_from_name( $name ) {
-		if ( '' === $this->archive_oznaka_from_name( $name ) ) {
-			return 0;
-		}
+		$p = $this->parse_name( $name );
 
-		$base  = (string) pathinfo( $name, PATHINFO_FILENAME );
-		$parts = explode( '_', $base );
-
-		return isset( $parts[3] ) ? absint( $parts[3] ) : 0;
+		return null === $p || '' === $p['oznaka'] ? 0 : (int) $p['pohrana'];
 	}
 
 	public function archive_file_oznaka( $name ) {

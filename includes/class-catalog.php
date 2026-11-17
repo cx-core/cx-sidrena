@@ -277,7 +277,23 @@ class CX_Sidrena_Catalog {
 			$row['sidrena_datum'] = $existing['sidrena_datum'];
 		}
 
+		$shown = $this->public_price_fields( $existing );
+		$same  = array(
+			'marka'                 => CX_Sidrena_Settings::instance()->row_marka( isset( $existing['marka'] ) ? $existing['marka'] : '' ),
+			'naziv_posebnog_oblika' => $shown['naziv_posebnog_oblika'],
+			'sidrena_datum'         => $this->display_date( $existing ),
+		);
+		foreach ( $same as $key => $value ) {
+			if ( array_key_exists( $key, $data ) && '' !== $value && $row[ $key ] === $this->normalize_shown( $key, $value ) ) {
+				$row[ $key ] = isset( $existing[ $key ] ) ? $existing[ $key ] : '';
+			}
+		}
+
 		return $row;
+	}
+
+	private function normalize_shown( $key, $value ) {
+		return 'sidrena_datum' === $key ? $this->normalize_date( $value ) : sanitize_text_field( (string) $value );
 	}
 
 	public function commit_batch( $queue = true ) {

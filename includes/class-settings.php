@@ -43,6 +43,7 @@ class CX_Sidrena_Settings {
 			'file_adresa'     => '',
 			'file_oznaka'     => '001',
 			'file_pohrana'    => 1,
+			'file_oib'        => '',
 			'brand_taxonomy'  => '',
 			'brand_manual'    => '',
 			'multi_poslovnica' => 'no',
@@ -135,7 +136,9 @@ class CX_Sidrena_Settings {
 	}
 
 	public function save( $settings ) {
+		$prev_oib = (string) $this->get( 'file_oib', '' );
 		$settings = array_merge( $this->all(), is_array( $settings ) ? $settings : array() );
+		$oib      = self::check_legal_id( isset( $settings['file_oib'] ) ? $settings['file_oib'] : '' );
 
 		$clean = array(
 			'prefix'         => isset( $settings['prefix'] ) ? self::strip_date_from_prefix( sanitize_text_field( $settings['prefix'] ) ) : self::defaults()['prefix'],
@@ -152,6 +155,7 @@ class CX_Sidrena_Settings {
 			'file_adresa'    => sanitize_text_field( isset( $settings['file_adresa'] ) ? $settings['file_adresa'] : '' ),
 			'file_oznaka'      => $this->normalize_oznaka( isset( $settings['file_oznaka'] ) ? $settings['file_oznaka'] : '001' ) ?: '001',
 			'file_pohrana'     => $this->sanitize_pohrana( isset( $settings['file_pohrana'] ) ? $settings['file_pohrana'] : 1 ),
+			'file_oib'         => self::LEGAL_ID_REFUSED === $oib['status'] ? $prev_oib : $oib['value'],
 			'brand_taxonomy'   => $this->sanitize_brand_taxonomy( isset( $settings['brand_taxonomy'] ) ? $settings['brand_taxonomy'] : '' ),
 			'brand_manual'     => sanitize_text_field( isset( $settings['brand_manual'] ) ? $settings['brand_manual'] : '' ),
 			'multi_poslovnica' => ( isset( $settings['multi_poslovnica'] ) && 'yes' === $settings['multi_poslovnica'] ) ? 'yes' : 'no',
@@ -279,6 +283,71 @@ class CX_Sidrena_Settings {
 		}
 
 		return $this->format_prefix_with_date( $prefix, $date );
+	}
+
+	const LEGAL_ID_OK = 'ok';
+
+	const LEGAL_ID_WARN = 'warn';
+
+	const LEGAL_ID_REFUSED = 'refused';
+
+	public static function check_legal_id( $raw ) {
+		$value = is_string( $raw ) || is_int( $raw ) ? self::clean_legal_id( (string) $raw ) : '';
+		if ( '' === $value ) {
+			return array( 'status' => self::LEGAL_ID_OK, 'value' => '', 'reason' => 'empty' );
+		}
+		if ( 1 !== preg_match( '/^\d+$/D', $value ) ) {
+			return array( 'status' => self::LEGAL_ID_REFUSED, 'value' => '', 'reason' => 'digits' );
+		}
+		if ( 11 === strlen( $value ) ) {
+			return self::oib_valid( $value )
+				? array( 'status' => self::LEGAL_ID_OK, 'value' => $value, 'reason' => 'oib' )
+				: array( 'status' => self::LEGAL_ID_REFUSED, 'value' => '', 'reason' => 'oib' );
+		}
+		if ( 8 === strlen( $value ) && self::mbo_valid( $value ) ) {
+			return array( 'status' => self::LEGAL_ID_OK, 'value' => $value, 'reason' => 'mbo' );
+		}
+
+		return array( 'status' => self::LEGAL_ID_WARN, 'value' => $value, 'reason' => 'other' );
+	}
+
+	public static function clean_legal_id( $raw ) {
+		$value = (string) preg_replace( '/[\s.\-]+/u', '', (string) $raw );
+
+		return (string) preg_replace( '/^HR/i', '', $value );
+	}
+
+	public static function oib_valid( $oib ) {
+		if ( 1 !== preg_match( '/^\d{11}$/D', (string) $oib ) ) {
+			return false;
+		}
+		$a = 10;
+		for ( $i = 0; $i < 10; $i++ ) {
+			$a = ( $a + (int) $oib[ $i ] ) % 10;
+			$a = ( 0 === $a ? 10 : $a ) * 2 % 11;
+		}
+		$k = 11 - $a;
+
+		return ( 10 === $k ? 0 : $k ) === (int) $oib[10];
+	}
+
+	public static function mbo_valid( $mbo ) {
+		if ( 1 !== preg_match( '/^\d{8}$/D', (string) $mbo ) ) {
+			return false;
+		}
+		$sum = 0;
+		for ( $i = 0; $i < 7; $i++ ) {
+			$sum += (int) $mbo[ $i ] * ( 8 - $i );
+		}
+		$r = $sum % 11;
+
+		return ( $r <= 1 ? 0 : 11 - $r ) === (int) $mbo[7];
+	}
+
+	public function legal_id() {
+		$check = self::check_legal_id( $this->get( 'file_oib', '' ) );
+
+		return self::LEGAL_ID_REFUSED === $check['status'] ? '' : $check['value'];
 	}
 
 	public function normalize_oznaka( $value ) {
