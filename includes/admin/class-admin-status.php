@@ -22,6 +22,8 @@ class CX_Sidrena_Admin_Status {
 
 	const DEADLINE_HOUR = 8;
 
+	const FIRST_BUILD_LATE = 20 * MINUTE_IN_SECONDS;
+
 	private static $instance = null;
 
 	private $scan = null;
@@ -58,9 +60,9 @@ class CX_Sidrena_Admin_Status {
 			if ( ! is_wp_error( $result ) ) {
 				CX_Sidrena_Export::instance()->archive_public_xml();
 			}
-			$flag = is_wp_error( $result ) ? '0' : '1';
-			if ( is_wp_error( $result ) && 'sidrena_b2b_only' === $result->get_error_code() ) {
-				$flag = 'b2b';
+			$flag = CX_Sidrena_Export::result_flag( $result );
+			if ( in_array( $flag, array( '0', 'fail' ), true ) ) {
+				CX_Sidrena_Export::instance()->retry_soon();
 			}
 			wp_safe_redirect( self::url( array( 'cx_updated' => $flag ) ) );
 			exit;
@@ -336,8 +338,28 @@ class CX_Sidrena_Admin_Status {
 		if ( $now < $due || $feed >= $run->getTimestamp() ) {
 			return null;
 		}
+		if ( $this->first_build_time( $now->getTimestamp() ) > 0 ) {
+			return null;
+		}
 
 		return __( 'Scheduled tasks did not run.', 'cx-sidrena' );
+	}
+
+	public function first_build_time( $now = null ) {
+		$now    = null === $now ? time() : (int) $now;
+		$export = CX_Sidrena_Export::instance();
+		if ( $export->ever_published() || (int) get_option( CX_Sidrena_Export::RETRY_OPTION, 0 ) > 0 ) {
+			return 0;
+		}
+		if ( $export->rebuild_running() ) {
+			return $now;
+		}
+		$queued = (int) wp_next_scheduled( CX_Sidrena_Export::GENERATE_HOOK );
+		if ( $queued < 1 || $queued < $now - self::FIRST_BUILD_LATE ) {
+			return 0;
+		}
+
+		return max( $queued, $now );
 	}
 
 	public function address_missing() {

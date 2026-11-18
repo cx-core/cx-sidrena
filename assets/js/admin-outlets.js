@@ -131,7 +131,7 @@
 			field(i18n.outletCode, textInput("js-oznaka", row.oznaka || ""), i18n.outletCodeHelp).appendTo($grid);
 			field(
 				i18n.outletSeq,
-				textInput("js-pohrana", row.pohrana || 1, "number").attr({ min: 1, step: 1 }),
+				textInput("js-pohrana", row.pohrana || 1, "number").attr({ min: row.pohrana || 1, step: 1 }),
 				i18n.outletSeqHelp
 			).appendTo($grid);
 

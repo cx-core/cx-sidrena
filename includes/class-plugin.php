@@ -47,7 +47,9 @@ final class CX_Sidrena_Plugin {
 	}
 
 	public static function in_shop_locale( $build ) {
-		$switched = switch_to_locale( get_locale() );
+		$locale   = get_locale();
+		$switched = switch_to_locale( $locale );
+		$own      = $switched ? null : self::load_textdomain_in( $locale );
 
 		try {
 			return $build();
@@ -55,6 +57,33 @@ final class CX_Sidrena_Plugin {
 			if ( $switched ) {
 				restore_previous_locale();
 			}
+			if ( null !== $own ) {
+				self::release_textdomain( $own );
+			}
+		}
+	}
+
+	private static function load_textdomain_in( $locale ) {
+		global $l10n, $wp_textdomain_registry;
+
+		$before = class_exists( 'WP_Translation_Controller' ) ? WP_Translation_Controller::get_instance()->get_locale() : '';
+
+		self::load_textdomain();
+		unload_textdomain( 'cx-sidrena', true );
+
+		$path   = $wp_textdomain_registry instanceof WP_Textdomain_Registry ? $wp_textdomain_registry->get( 'cx-sidrena', $locale ) : false;
+		$loaded = $path && load_textdomain( 'cx-sidrena', $path . 'cx-sidrena-' . $locale . '.mo', $locale );
+		if ( ! $loaded ) {
+			$l10n['cx-sidrena'] = new NOOP_Translations();
+		}
+
+		return $before;
+	}
+
+	private static function release_textdomain( $before ) {
+		unload_textdomain( 'cx-sidrena', true );
+		if ( '' !== $before && class_exists( 'WP_Translation_Controller' ) ) {
+			WP_Translation_Controller::get_instance()->set_locale( $before );
 		}
 	}
 

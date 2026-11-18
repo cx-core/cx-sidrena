@@ -132,17 +132,7 @@ class CX_Sidrena_Poslovnice {
 	}
 
 	public function set_pohrana( $id, $pohrana ) {
-		$id      = preg_replace( '/[^a-z0-9]/i', '', (string) $id );
-		$pohrana = CX_Sidrena_Settings::instance()->sanitize_pohrana( $pohrana );
-		$rows    = $this->all();
-
-		foreach ( $rows as $index => $row ) {
-			if ( $row['id'] === $id ) {
-				$rows[ $index ]['pohrana'] = $pohrana;
-			}
-		}
-
-		$this->save( $rows );
+		return CX_Sidrena_Archive::instance()->raise_pohrana( (string) $id, $pohrana );
 	}
 
 	public function product_labels() {

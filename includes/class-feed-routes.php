@@ -131,7 +131,11 @@ class CX_Sidrena_Feed_Routes {
 			return;
 		}
 
-		if ( get_transient( CX_Sidrena_Export::REBUILD_COOLDOWN ) || get_transient( CX_Sidrena_Export::REBUILD_LOCK ) ) {
+		if ( CX_Sidrena_Export::instance()->awaiting_bazna() ) {
+			return;
+		}
+
+		if ( get_transient( CX_Sidrena_Export::REBUILD_COOLDOWN ) || CX_Sidrena_Export::instance()->rebuild_running() ) {
 			return;
 		}
 
@@ -332,6 +336,14 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	public function serve_missing_public_feed( $ext ) {
+		if ( CX_Sidrena_Export::instance()->awaiting_bazna() ) {
+			status_header( 404 );
+			nocache_headers();
+			header( 'Content-Type: text/plain; charset=utf-8' );
+			echo esc_html( CX_Sidrena_Export::not_published_message() );
+			exit;
+		}
+
 		if ( $ext === CX_Sidrena_Feed_Files::instance()->export_format() ) {
 			$this->schedule_public_rebuild();
 		}
@@ -620,7 +632,9 @@ class CX_Sidrena_Feed_Routes {
 				: __( 'Price lists from the last 30 days. A new file is made at each price change and every morning.', 'cx-sidrena' )
 		) . '</p>';
 
-		if ( empty( $files ) ) {
+		if ( empty( $files ) && CX_Sidrena_Export::instance()->awaiting_bazna() ) {
+			echo '<p class="empty">' . esc_html( __( 'The archive is empty.', 'cx-sidrena' ) . ' ' . CX_Sidrena_Export::not_published_message() ) . '</p>';
+		} elseif ( empty( $files ) ) {
 			echo '<p class="empty">' . esc_html__( 'The archive is still empty. The first price list will appear here the next morning or at the first price change.', 'cx-sidrena' ) . '</p>';
 		} elseif ( CX_Sidrena_Settings::instance()->is_multi_poslovnica() || $this->has_services_files( $files ) ) {
 			$this->render_archive_groups( $files );
@@ -939,6 +953,9 @@ class CX_Sidrena_Feed_Routes {
 	public function serve_cjenik_pending_page() {
 		$shop  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		$title = __( 'Price list', 'cx-sidrena' );
+		$text  = CX_Sidrena_Export::instance()->awaiting_bazna()
+			? CX_Sidrena_Export::not_published_message()
+			: __( 'The price list is being prepared. Refresh the page in a few minutes.', 'cx-sidrena' );
 
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'Cache-Control: no-store' );
@@ -948,7 +965,7 @@ class CX_Sidrena_Feed_Routes {
 		echo '<title>' . esc_html( $shop . ' - ' . $title ) . '</title>';
 		echo '</head><body><main>';
 		echo '<h1>' . esc_html( $title ) . '</h1>';
-		echo '<p>' . esc_html__( 'The price list is being prepared. Refresh the page in a few minutes.', 'cx-sidrena' ) . '</p>';
+		echo '<p>' . esc_html( $text ) . '</p>';
 		echo '<p><a href="' . esc_url( home_url( '/' ) ) . '">' . esc_html(
 			sprintf(
 				__( 'Back to %s', 'cx-sidrena' ),

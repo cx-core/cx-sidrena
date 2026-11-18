@@ -276,8 +276,37 @@ class CX_Sidrena_Product_Meta {
 			return '';
 		}
 
+		if ( class_exists( 'CX_Sidrena_Frontend' ) ) {
+			$front = CX_Sidrena_Frontend::instance();
+			$state = $front->sale_state( $product );
+			if ( null !== $state && 'not_lower' === $state['kind'] ) {
+				return '';
+			}
+
+			if ( null !== $state && $product->is_type( 'variation' ) && ! $this->size_price_shown( $product ) ) {
+				$parent = wc_get_product( $product->get_parent_id() );
+				$whole  = $parent ? $front->sale_state( $parent ) : null;
+				if ( null !== $whole && 'not_lower' === $whole['kind'] ) {
+					return '';
+				}
+			}
+		}
+
 		$override = trim( $this->get_oblik( $product->get_id() ) );
 		return '' !== $override ? $override : 'akcija';
+	}
+
+	private function size_price_shown( $variation ) {
+		$parent = wc_get_product( $variation->get_parent_id() );
+		if ( ! $parent instanceof WC_Product_Variable ) {
+			return true;
+		}
+
+		$shown = '' === (string) $variation->get_price()
+			|| $parent->get_variation_sale_price( 'min' ) !== $parent->get_variation_sale_price( 'max' )
+			|| $parent->get_variation_regular_price( 'min' ) !== $parent->get_variation_regular_price( 'max' );
+
+		return (bool) apply_filters( 'woocommerce_show_variation_price', $shown, $parent, $variation );
 	}
 
 	public function get_jedinica( $product_id ) {

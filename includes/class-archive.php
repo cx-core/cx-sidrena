@@ -14,6 +14,8 @@ class CX_Sidrena_Archive {
 
 	const KEPT_LIST_MAX = 100;
 
+	const POHRANA_ROW = 'cx_sidrena_pohrana';
+
 	private static $instance = null;
 
 	public static function instance() {
@@ -52,13 +54,12 @@ class CX_Sidrena_Archive {
 			$oblik  = $settings->sanitize_file_part( isset( $outlet['oblik'] ) ? $outlet['oblik'] : '', 'webshop' );
 			$adresa = $settings->sanitize_file_part( isset( $outlet['adresa'] ) ? $outlet['adresa'] : '', '' );
 			$oznaka = $settings->normalize_oznaka( isset( $outlet['oznaka'] ) ? $outlet['oznaka'] : '' );
-			$seq    = $pohrana > 0 ? (int) $pohrana : $settings->sanitize_pohrana( isset( $outlet['pohrana'] ) ? $outlet['pohrana'] : 1 );
 		} else {
 			$oblik  = $settings->sanitize_file_part( $settings->get( 'file_oblik', 'webshop' ), 'webshop' );
 			$adresa = $settings->sanitize_file_part( $settings->get( 'file_adresa', '' ), '' );
 			$oznaka = $settings->normalize_oznaka( $settings->get( 'file_oznaka', '001' ) );
-			$seq    = $pohrana > 0 ? (int) $pohrana : $settings->sanitize_pohrana( $settings->get( 'file_pohrana', 1 ) );
 		}
+		$seq = $pohrana > 0 ? (int) $pohrana : $this->next_pohrana( $this->scope_oznaka( $outlet ), $outlet );
 
 		if ( '' === $adresa ) {
 			$adresa = $settings->sanitize_file_part( $settings->default_file_address(), 'webshop' );
@@ -209,11 +210,7 @@ class CX_Sidrena_Archive {
 			return new WP_Error( 'sidrena_xml_write', __( 'The public price list could not be saved.', 'cx-sidrena' ) );
 		}
 
-		if ( is_array( $outlet ) && isset( $outlet['id'] ) ) {
-			CX_Sidrena_Poslovnice::instance()->set_pohrana( $outlet['id'], $pohrana + 1 );
-		} else {
-			CX_Sidrena_Settings::instance()->save( array( 'file_pohrana' => $pohrana + 1 ) );
-		}
+		$this->raise_pohrana( is_array( $outlet ) && isset( $outlet['id'] ) ? $outlet['id'] : '', $pohrana + 1 );
 
 		$this->move_old();
 
@@ -302,11 +299,8 @@ class CX_Sidrena_Archive {
 	}
 
 	public function next_pohrana( $oznaka, $outlet = null ) {
-		$settings = CX_Sidrena_Settings::instance();
-		$stored   = is_array( $outlet )
-			? $settings->sanitize_pohrana( isset( $outlet['pohrana'] ) ? $outlet['pohrana'] : 1 )
-			: $settings->sanitize_pohrana( $settings->get( 'file_pohrana', 1 ) );
-		$highest  = 0;
+		$stored  = $this->stored_pohrana( $outlet );
+		$highest = 0;
 		foreach ( $this->all_archive_names() as $name ) {
 			if ( $this->archive_oznaka_from_name( $name ) === $oznaka ) {
 				$highest = max( $highest, $this->archive_pohrana_from_name( $name ) );
@@ -314,6 +308,67 @@ class CX_Sidrena_Archive {
 		}
 
 		return max( $stored, $highest + 1 );
+	}
+
+	public function stored_pohrana( $outlet = null ) {
+		$settings = CX_Sidrena_Settings::instance();
+		$old      = is_array( $outlet )
+			? $settings->sanitize_pohrana( isset( $outlet['pohrana'] ) ? $outlet['pohrana'] : 1 )
+			: $settings->sanitize_pohrana( $settings->get( 'file_pohrana', 1 ) );
+		$row      = $this->read_pohrana_row( $this->pohrana_row_name( is_array( $outlet ) && isset( $outlet['id'] ) ? $outlet['id'] : '' ) );
+
+		return max( $old, null === $row ? 0 : $row );
+	}
+
+	public function raise_pohrana( $outlet_id, $to ) {
+		global $wpdb;
+
+		self::no_db_cache();
+		$name = $this->pohrana_row_name( $outlet_id );
+		$to   = CX_Sidrena_Settings::instance()->sanitize_pohrana( $to );
+		for ( $try = 0; $try < 5; $try++ ) {
+			$have = $this->read_pohrana_row( $name );
+			if ( null === $have ) {
+				$suppress = $wpdb->suppress_errors( true );
+				$ins      = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", $name, (string) $to ) );
+				$wpdb->suppress_errors( $suppress );
+				if ( $ins ) {
+					return $to;
+				}
+				continue;
+			}
+			if ( $have >= $to ) {
+				return $have;
+			}
+			$done = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $to, $name, (string) $have ) );
+			if ( 1 === (int) $done ) {
+				return $to;
+			}
+		}
+
+		$have = $this->read_pohrana_row( $name );
+
+		return null === $have ? 0 : $have;
+	}
+
+	private function read_pohrana_row( $name ) {
+		global $wpdb;
+
+		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+
+		return null === $value ? null : (int) $value;
+	}
+
+	private function pohrana_row_name( $outlet_id ) {
+		$id = preg_replace( '/[^a-z0-9]/i', '', (string) $outlet_id );
+
+		return '' === $id ? self::POHRANA_ROW : self::POHRANA_ROW . '.' . strtolower( $id );
+	}
+
+	public static function no_db_cache() {
+		if ( ! defined( 'DONOTCACHEDB' ) ) {
+			define( 'DONOTCACHEDB', true );
+		}
 	}
 
 	public function archive_public_xml() {

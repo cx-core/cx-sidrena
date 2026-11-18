@@ -31,6 +31,83 @@ class CX_Sidrena_Money {
 		return (string) $price;
 	}
 
+	public static function read_amount( $raw ) {
+		$raw = (string) $raw;
+		if ( preg_match( '/\d\s*[eE]\s*[+\-]?\s*\d/u', $raw ) ) {
+			return array( 'value' => '', 'error' => 'unreadable' );
+		}
+
+		$s = preg_replace( '/[^\d,.\-]/u', '', $raw );
+		$s = is_string( $s ) ? $s : '';
+		if ( ! preg_match( '/\d/', $s ) ) {
+			return array( 'value' => '', 'error' => '' );
+		}
+
+		$sign = '';
+		if ( '-' === substr( $s, 0, 1 ) ) {
+			$sign = '-';
+			$s    = substr( $s, 1 );
+		}
+
+		if ( preg_match( '/^\d+$/', $s ) ) {
+			return array( 'value' => $sign . self::int_part( $s ), 'error' => '' );
+		}
+
+		if ( preg_match( '/^(\d*)[.,](\d+)$/', $s, $m ) ) {
+			$thousands = 3 === strlen( $m[2] ) && '' !== $m[1] && strlen( $m[1] ) <= 3 && '0' !== $m[1][0];
+			if ( $thousands ) {
+				return array( 'value' => '', 'error' => 'unclear' );
+			}
+
+			return array( 'value' => $sign . self::int_part( $m[1] ) . '.' . $m[2], 'error' => '' );
+		}
+
+		if ( preg_match( '/^(\d{1,3}(?:\.\d{3})+),(\d+)$/', $s, $m ) || preg_match( '/^(\d{1,3}(?:,\d{3})+)\.(\d+)$/', $s, $m ) ) {
+			return array( 'value' => $sign . self::int_part( str_replace( array( '.', ',' ), '', $m[1] ) ) . '.' . $m[2], 'error' => '' );
+		}
+
+		return array( 'value' => '', 'error' => 'unreadable' );
+	}
+
+	private static function int_part( $digits ) {
+		$t = ltrim( (string) $digits, '0' );
+
+		return '' === $t ? '0' : $t;
+	}
+
+	public static function same_amount( $a, $b ) {
+		$ca = self::canonical( $a );
+
+		return '' !== $ca && self::canonical( $b ) === $ca;
+	}
+
+	public static function two_decimals( $amount ) {
+		$c = self::canonical( $amount );
+		if ( '' === $c ) {
+			return (string) $amount;
+		}
+
+		$parts = explode( '.', $c );
+		$frac  = isset( $parts[1] ) ? $parts[1] : '';
+		if ( strlen( $frac ) > 2 ) {
+			return $c;
+		}
+
+		return $parts[0] . '.' . str_pad( $frac, 2, '0' );
+	}
+
+	private static function canonical( $amount ) {
+		if ( ! preg_match( '/^(-?)(\d*)(?:\.(\d*))?$/', trim( (string) $amount ), $m ) || ( '' === $m[2] && ( ! isset( $m[3] ) || '' === $m[3] ) ) ) {
+			return '';
+		}
+
+		$frac = isset( $m[3] ) ? rtrim( $m[3], '0' ) : '';
+		$int  = self::int_part( $m[2] );
+		$sign = ( '0' === $int && '' === $frac ) ? '' : $m[1];
+
+		return $sign . $int . ( '' !== $frac ? '.' . $frac : '' );
+	}
+
 	public static function normalize_price_woo( $price ) {
 		if ( null === $price ) {
 			return '';

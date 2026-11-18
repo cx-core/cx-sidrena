@@ -20,11 +20,19 @@ class CX_Sidrena_Export {
 	const REBUILD_LOCK     = 'cx_sidrena_rebuild_lock';
 	const REBUILD_COOLDOWN = 'cx_sidrena_rebuild_cooldown';
 	const CHANGE_DELAY     = 60;
-	const FEED_LAYOUT      = '110';
+	const REBUILD_LOCK_ROW = 'cx_sidrena_rebuild.lock';
+	const REBUILD_STALE    = 900;
+	const BUSY_DELAY       = 60;
+	const RETRY_OPTION     = 'cx_sidrena_rebuild_fails';
+	const RETRY_DELAYS     = array( 300, 900, 3600 );
+	const AWAIT_BAZNA      = 'cx_sidrena_await_bazna';
+	const FEED_LAYOUT      = '88';
 
 	private static $instance = null;
 
 	private $suppress_change_queue = false;
+
+	private $lock_value = '';
 
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -200,9 +208,47 @@ class CX_Sidrena_Export {
 			return;
 		}
 
-		if ( ! wp_next_scheduled( self::GENERATE_HOOK ) ) {
-			wp_schedule_single_event( time() + 5, self::GENERATE_HOOK );
+		$this->queue_build( 5, self::CHANGE_DELAY );
+	}
+
+	private function queue_build( $delay, $enough ) {
+		$next = wp_next_scheduled( self::GENERATE_HOOK );
+		if ( $next && (int) $next <= time() + (int) $enough ) {
+			return;
 		}
+
+		wp_clear_scheduled_hook( self::GENERATE_HOOK );
+		wp_schedule_single_event( time() + (int) $delay, self::GENERATE_HOOK );
+	}
+
+	public function retry_soon() {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			return;
+		}
+
+		$this->queue_build( self::RETRY_DELAYS[0], self::RETRY_DELAYS[0] );
+	}
+
+	public static function result_flag( $result ) {
+		if ( ! is_wp_error( $result ) ) {
+			return '1';
+		}
+
+		$code  = $result->get_error_code();
+		$flags = array(
+			'sidrena_b2b_only'          => 'b2b',
+			'sidrena_no_bazna'          => 'nobazna',
+			'sidrena_xml_busy'          => 'busy',
+			'sidrena_poslovnice_empty'  => '2',
+			'sidrena_xml_uploads'       => '0',
+			'sidrena_xml_mkdir'         => '0',
+			'sidrena_xml_write'         => '0',
+			'sidrena_cjenik_write'      => '0',
+			'sidrena_xml_archive_mkdir' => '0',
+			'sidrena_xml_archive_copy'  => '0',
+		);
+
+		return isset( $flags[ $code ] ) ? $flags[ $code ] : 'fail';
 	}
 
 	public function queue_feed_after_change() {
@@ -232,12 +278,93 @@ class CX_Sidrena_Export {
 	}
 
 	private function acquire_rebuild_lock() {
+		global $wpdb;
+
+		CX_Sidrena_Archive::no_db_cache();
 		if ( get_transient( self::REBUILD_LOCK ) ) {
 			return false;
 		}
 
-		set_transient( self::REBUILD_LOCK, 1, 15 * MINUTE_IN_SECONDS );
-		return true;
+		$mine = time() . ':' . wp_generate_password( 20, false );
+		for ( $try = 0; $try < 2; $try++ ) {
+			$suppress = $wpdb->suppress_errors( true );
+			$ins      = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", self::REBUILD_LOCK_ROW, $mine ) );
+			$wpdb->suppress_errors( $suppress );
+			if ( $ins ) {
+				$this->lock_value = $mine;
+				return true;
+			}
+
+			$held = $this->rebuild_lock_value();
+			if ( null === $held ) {
+				continue;
+			}
+			if ( (int) $held > time() - self::REBUILD_STALE ) {
+				return false;
+			}
+
+			$took = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $mine, self::REBUILD_LOCK_ROW, $held ) );
+			if ( 1 === (int) $took ) {
+				$this->lock_value = $mine;
+				return true;
+			}
+
+			return false;
+		}
+
+		return false;
+	}
+
+	private function release_rebuild_lock() {
+		global $wpdb;
+
+		if ( '' === $this->lock_value ) {
+			return;
+		}
+
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::REBUILD_LOCK_ROW, $this->lock_value ) );
+		$this->lock_value = '';
+	}
+
+	private function rebuild_lock_value() {
+		global $wpdb;
+
+		$held = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::REBUILD_LOCK_ROW ) );
+
+		return null === $held ? null : (string) $held;
+	}
+
+	public function rebuild_running() {
+		CX_Sidrena_Archive::no_db_cache();
+		if ( get_transient( self::REBUILD_LOCK ) ) {
+			return true;
+		}
+
+		$held = $this->rebuild_lock_value();
+
+		return null !== $held && (int) $held > time() - self::REBUILD_STALE;
+	}
+
+	private function busy() {
+		$this->queue_build( self::BUSY_DELAY, self::BUSY_DELAY );
+
+		return new WP_Error( 'sidrena_xml_busy', __( 'The public price list is already being generated.', 'cx-sidrena' ) );
+	}
+
+	private function after_build( $result ) {
+		if ( ! is_wp_error( $result ) ) {
+			delete_option( self::RETRY_OPTION );
+			return;
+		}
+
+		if ( in_array( $result->get_error_code(), array( 'sidrena_b2b_only', 'sidrena_no_bazna', 'sidrena_poslovnice_empty', 'sidrena_xml_busy' ), true ) ) {
+			return;
+		}
+
+		$fails = (int) get_option( self::RETRY_OPTION, 0 ) + 1;
+		update_option( self::RETRY_OPTION, $fails, false );
+		$delay = self::RETRY_DELAYS[ min( $fails, count( self::RETRY_DELAYS ) ) - 1 ];
+		$this->queue_build( $delay, $delay );
 	}
 
 	public function maybe_ensure_public_xml() {
@@ -305,7 +432,7 @@ class CX_Sidrena_Export {
 		}
 
 		if ( ! $this->acquire_rebuild_lock() ) {
-			return new WP_Error( 'sidrena_xml_busy', __( 'The public price list is already being generated.', 'cx-sidrena' ) );
+			return $this->busy();
 		}
 
 		$this->suppress_change_queue = true;
@@ -319,12 +446,16 @@ class CX_Sidrena_Export {
 			if ( ! is_wp_error( $result ) ) {
 				CX_Sidrena_Feed_Files::instance()->remove_other_format_live( $this->export_format() );
 			}
-
-			return $result;
+		} catch ( Throwable $e ) {
+			$result = $this->feed_failure( $e );
 		} finally {
 			$this->suppress_change_queue = false;
-			delete_transient( self::REBUILD_LOCK );
+			$this->release_rebuild_lock();
 		}
+
+		$this->after_build( $result );
+
+		return $result;
 	}
 
 	private function build_public_feeds() {
@@ -337,13 +468,19 @@ class CX_Sidrena_Export {
 		}
 
 		try {
-			$rows   = $this->collect_rows( false, true, null, null );
+			$rows    = $this->collect_rows( false, true, null, null );
+			$waiting = $this->wait_for_first_bazna( array( $rows ) );
+			if ( null !== $waiting ) {
+				return $waiting;
+			}
+
 			$result = CX_Sidrena_Feed_Files::instance()->write_feed_file( $rows, '' );
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
 
 			update_option( self::PUBLIC_OPTION, $result + array( 'layout' => self::FEED_LAYOUT ) );
+			delete_option( self::AWAIT_BAZNA );
 
 			return $result;
 		} catch ( Throwable $e ) {
@@ -364,14 +501,19 @@ class CX_Sidrena_Export {
 
 			$bundle   = CX_Sidrena_Feed_Rows::instance()->collect_public_by_scope();
 			$web_rows = isset( $bundle['webshop'] ) ? $bundle['webshop'] : array();
-			$web      = CX_Sidrena_Feed_Files::instance()->write_feed_file( $web_rows, '' );
+			$scoped   = isset( $bundle['outlets'] ) && is_array( $bundle['outlets'] ) ? $bundle['outlets'] : array();
+			$waiting = $this->wait_for_first_bazna( array_merge( array( $web_rows ), array_values( $scoped ) ) );
+			if ( null !== $waiting ) {
+				return $waiting;
+			}
+
+			$web = CX_Sidrena_Feed_Files::instance()->write_feed_file( $web_rows, '' );
 			if ( is_wp_error( $web ) ) {
 				return $web;
 			}
 			$total  += (int) $web['count'];
 			$latest  = max( $latest, (int) $web['generated'] );
 
-			$scoped = isset( $bundle['outlets'] ) && is_array( $bundle['outlets'] ) ? $bundle['outlets'] : array();
 			foreach ( CX_Sidrena_Poslovnice::instance()->with_products() as $outlet ) {
 				$rows   = isset( $scoped[ $outlet['oznaka'] ] ) ? $scoped[ $outlet['oznaka'] ] : null;
 				$result = $this->write_outlet_feed( $outlet, $stored, $rows );
@@ -395,6 +537,7 @@ class CX_Sidrena_Export {
 			);
 			$meta['webshop'] = $web;
 			update_option( self::PUBLIC_OPTION, $meta );
+			delete_option( self::AWAIT_BAZNA );
 
 			return $meta;
 		} catch ( Throwable $e ) {
@@ -410,6 +553,10 @@ class CX_Sidrena_Export {
 		$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
 		if ( ! is_array( $outlet ) ) {
 			return new WP_Error( 'sidrena_poslovnica_missing', __( 'The outlet has no published price list.', 'cx-sidrena' ) );
+		}
+
+		if ( ! $this->acquire_rebuild_lock() ) {
+			return $this->busy();
 		}
 
 		try {
@@ -433,6 +580,8 @@ class CX_Sidrena_Export {
 			return $result;
 		} catch ( Throwable $e ) {
 			return $this->feed_failure( $e );
+		} finally {
+			$this->release_rebuild_lock();
 		}
 	}
 
@@ -445,6 +594,51 @@ class CX_Sidrena_Export {
 
 	public static function b2b_message() {
 		return __( 'Your shop sells only to businesses (B2B), so no public price list is made. The archive stays as it is.', 'cx-sidrena' );
+	}
+
+	private function wait_for_first_bazna( $row_sets ) {
+		foreach ( $row_sets as $rows ) {
+			foreach ( (array) $rows as $row ) {
+				if ( '' !== trim( isset( $row['sidrena_cijena'] ) ? (string) $row['sidrena_cijena'] : '' ) ) {
+					return null;
+				}
+			}
+		}
+
+		if ( $this->ever_published() ) {
+			return null;
+		}
+
+		update_option( self::AWAIT_BAZNA, time(), false );
+
+		return new WP_Error( 'sidrena_no_bazna', self::no_bazna_message() );
+	}
+
+	public function ever_published() {
+		$meta = $this->get_public_meta();
+		if ( ! empty( $meta['generated'] ) ) {
+			return true;
+		}
+
+		foreach ( array( 'xml', 'csv' ) as $ext ) {
+			if ( file_exists( $this->get_public_path( $ext ) ) ) {
+				return true;
+			}
+		}
+
+		return array() !== $this->get_archive_files();
+	}
+
+	public function awaiting_bazna() {
+		return false !== get_option( self::AWAIT_BAZNA, false );
+	}
+
+	public static function no_bazna_message() {
+		return __( 'The price list has not been published yet because no bazna cijena has been entered. The obligation to publish applies from 17.11.2026.', 'cx-sidrena' );
+	}
+
+	public static function not_published_message() {
+		return __( 'The price list has not been published yet.', 'cx-sidrena' );
 	}
 
 	public function after_settings_change( $old, $new ) {

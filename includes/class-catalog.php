@@ -159,8 +159,9 @@ class CX_Sidrena_Catalog {
 				$item['barkod']           = '';
 				$item['dostupnost']       = isset( $row['dostupnost'] ) ? $row['dostupnost'] : 'dostupno';
 				$item['jedinica_mjere']   = $legal['jedinica_mjere'];
-				$item['cijena_jedinice_mjere'] = $legal['cijena_jedinice_mjere'];
-				$item['maloprodajna_cijena']   = $legal['maloprodajna_cijena'];
+				$item['cijena_jedinice_mjere'] = CX_Sidrena_Money::two_decimals( $legal['cijena_jedinice_mjere'] );
+				$item['maloprodajna_cijena']   = CX_Sidrena_Money::two_decimals( $legal['maloprodajna_cijena'] );
+				$item['sidrena_cijena']        = CX_Sidrena_Money::two_decimals( $row['sidrena_cijena'] );
 				$item['naziv_posebnog_oblika'] = $legal['naziv_posebnog_oblika'];
 			}
 
@@ -170,8 +171,16 @@ class CX_Sidrena_Catalog {
 		return $out;
 	}
 
-	public function begin_batch() {
-		$this->working = $this->all();
+	public function begin_batch( $rows = null ) {
+		$this->working = is_array( $rows ) ? $rows : $this->all();
+	}
+
+	public function batch_rows() {
+		return is_array( $this->working ) ? $this->working : array();
+	}
+
+	public function drop_batch() {
+		$this->working = null;
 	}
 
 	public function upsert_working_row( $data ) {
@@ -286,6 +295,12 @@ class CX_Sidrena_Catalog {
 		foreach ( $same as $key => $value ) {
 			if ( array_key_exists( $key, $data ) && '' !== $value && $row[ $key ] === $this->normalize_shown( $key, $value ) ) {
 				$row[ $key ] = isset( $existing[ $key ] ) ? $existing[ $key ] : '';
+			}
+		}
+
+		foreach ( array( 'cijena_redovna', 'cijena_akcijska', 'sidrena_cijena', 'cijena_jedinice_mjere' ) as $key ) {
+			if ( isset( $existing[ $key ] ) && '' !== $row[ $key ] && CX_Sidrena_Money::same_amount( $row[ $key ], $existing[ $key ] ) ) {
+				$row[ $key ] = $existing[ $key ];
 			}
 		}
 
