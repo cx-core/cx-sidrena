@@ -6,11 +6,17 @@ class CX_Sidrena_Catalog {
 
 	const OPTION_KEY = 'cx_sidrena_catalog';
 
+	const SERVICE_FROM = '10.09.2026.';
+
+	const TEXT_FIELDS = array( 'naziv', 'sku', 'marka', 'naziv_posebnog_oblika', 'jedinica_mjere' );
+
 	private static $instance = null;
 
 	private $working = null;
 
 	private $cached_all = null;
+
+	private $last_upsert = array();
 
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -54,7 +60,7 @@ class CX_Sidrena_Catalog {
 
 			$clean = $this->sanitize_row( $row, false );
 			if ( null !== $clean ) {
-				$out[] = $clean;
+				$out[] = empty( $row['tekst'] ) ? $this->legacy_text_fields( $clean ) : $clean;
 			}
 		}
 
@@ -88,6 +94,8 @@ class CX_Sidrena_Catalog {
 			}
 		}
 
+		$clean = $this->service_rules( $clean );
+
 		$next = $this->next_id( $clean );
 		foreach ( $clean as $index => $item ) {
 			if ( '' === $item['id'] ) {
@@ -106,6 +114,145 @@ class CX_Sidrena_Catalog {
 		return $clean;
 	}
 
+	private function service_rules( $rows ) {
+		$stored = array();
+		foreach ( $this->all() as $row ) {
+			if ( isset( $row['id'] ) && '' !== $row['id'] ) {
+				$stored[ $row['id'] ] = $row;
+			}
+		}
+		$today = CX_Sidrena_Archive::legal_date( 'd.m.Y.' );
+
+		foreach ( $rows as $i => $row ) {
+			$before = ( '' !== $row['id'] && isset( $stored[ $row['id'] ] ) ) ? $stored[ $row['id'] ] : null;
+			foreach ( array( 'dodano', 'bazna_auto', 'od_prije' ) as $key ) {
+				if ( null !== $before ) {
+					$row[ $key ] = isset( $before[ $key ] ) ? $before[ $key ] : '';
+				} elseif ( 'od_prije' !== $key ) {
+					$row[ $key ] = '';
+				}
+			}
+			if ( 'usluga' !== $row['vrsta'] ) {
+				$rows[ $i ] = $row;
+				continue;
+			}
+
+			$own = $this->normalize_date( $row['sidrena_datum'] );
+			if ( null === $before && 'da' !== $row['od_prije'] && '' === $own ) {
+				if ( '' === $row['sidrena_cijena'] || $this->same_amount( $row['sidrena_cijena'], $row['cijena_redovna'] ) ) {
+					$row['dodano']         = $today;
+					$row['sidrena_cijena'] = $row['cijena_redovna'];
+					$row['bazna_auto']     = 'yes';
+				} else {
+					$row['od_prije'] = 'da';
+				}
+			} elseif ( null === $before && '' === $row['dodano'] && 'da' !== $row['od_prije'] && '' !== $own ) {
+				$row['od_prije'] = 'da';
+			} elseif ( null !== $before && 'yes' === $row['bazna_auto'] && $today === $row['dodano'] && '' === $own ) {
+				if ( $this->same_amount( $row['sidrena_cijena'], $before['sidrena_cijena'] ) || '' === $row['sidrena_cijena'] ) {
+					$row['sidrena_cijena'] = $row['cijena_redovna'];
+				} elseif ( ! $this->same_amount( $row['sidrena_cijena'], $row['cijena_redovna'] ) ) {
+					$row['bazna_auto'] = '';
+					$row['dodano']     = '';
+					$row['od_prije']   = 'da';
+				}
+			} elseif ( null !== $before && 'yes' === $row['bazna_auto'] && ! $this->same_amount( $row['sidrena_cijena'], $before['sidrena_cijena'] ) ) {
+				$row['bazna_auto'] = '';
+			}
+			$rows[ $i ] = $row;
+		}
+
+		return $rows;
+	}
+
+	public function service_state( $row ) {
+		$own   = $this->normalize_date( isset( $row['sidrena_datum'] ) ? $row['sidrena_datum'] : '' );
+		$bazna = isset( $row['sidrena_cijena'] ) ? trim( (string) $row['sidrena_cijena'] ) : '';
+		$from  = isset( $row['dodano'] ) ? (string) $row['dodano'] : '';
+		$early = isset( $row['od_prije'] ) && 'da' === $row['od_prije'];
+
+		if ( '' !== $own ) {
+			$date = $this->later_date( $own, self::SERVICE_FROM );
+		} elseif ( $early ) {
+			$date = '';
+		} elseif ( '' !== $from ) {
+			$date = $this->later_date( $from, self::SERVICE_FROM );
+		} else {
+			$date = self::SERVICE_FROM;
+		}
+
+		if ( '' === $date ) {
+			$reason = '' === $bazna ? 'neither' : 'no_date';
+		} else {
+			$reason = '' === $bazna ? 'no_bazna' : '';
+		}
+
+		return array(
+			'publish' => '' === $reason,
+			'date'    => $date,
+			'reason'  => $reason,
+		);
+	}
+
+	public function is_public_row( $row ) {
+		return 'usluga' !== $this->row_vrsta( $row ) || $this->service_state( $row )['publish'];
+	}
+
+	public function goods_without_bazna() {
+		$n = 0;
+		foreach ( $this->all() as $row ) {
+			$n += $this->is_goods_without_bazna( $row ) ? 1 : 0;
+		}
+
+		return $n;
+	}
+
+	public function is_goods_without_bazna( $row ) {
+		return 'usluga' !== $this->row_vrsta( $row ) && '' === trim( isset( $row['sidrena_cijena'] ) ? (string) $row['sidrena_cijena'] : '' );
+	}
+
+	public function unpublished_services() {
+		$out = array();
+		foreach ( $this->all() as $row ) {
+			if ( 'usluga' !== $this->row_vrsta( $row ) ) {
+				continue;
+			}
+			$state = $this->service_state( $row );
+			if ( ! $state['publish'] ) {
+				$out[] = array(
+					'naziv'  => $row['naziv'],
+					'reason' => $state['reason'],
+					'date'   => '' !== $state['date'] ? $state['date'] : $this->normalize_date( $row['sidrena_datum'] ),
+					'id'     => $row['id'],
+				);
+			}
+		}
+
+		return $out;
+	}
+
+	private function later_date( $a, $b ) {
+		return self::ymd( $a ) >= self::ymd( $b ) ? $this->normalize_date( $a ) : $this->normalize_date( $b );
+	}
+
+	public static function ymd( $date ) {
+		if ( preg_match( '/^\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\.?\s*$/', (string) $date, $m ) ) {
+			return (int) $m[3] * 10000 + (int) $m[2] * 100 + (int) $m[1];
+		}
+
+		return 0;
+	}
+
+	private function same_amount( $a, $b ) {
+		$a = trim( (string) $a );
+		$b = trim( (string) $b );
+		if ( '' === $a || '' === $b ) {
+			return $a === $b;
+		}
+
+		return abs( (float) $a - (float) $b ) < 0.005;
+	}
+
 	public function save_from_json( $json ) {
 		$decoded = json_decode( (string) $json, true );
 		if ( ! is_array( $decoded ) ) {
@@ -113,6 +260,24 @@ class CX_Sidrena_Catalog {
 		}
 
 		return $this->save( $decoded, true );
+	}
+
+	public function move_poslovnica( $from, $to ) {
+		if ( '' === $from || $from === $to ) {
+			return;
+		}
+
+		$rows = $this->all();
+		$moved = false;
+		foreach ( $rows as $i => $row ) {
+			if ( $this->row_poslovnica( $row ) === $from ) {
+				$rows[ $i ]['poslovnica'] = $to;
+				$moved                    = true;
+			}
+		}
+		if ( $moved ) {
+			$this->save( $rows, true );
+		}
 	}
 
 	public function delete_for_poslovnica( $oznaka ) {
@@ -149,13 +314,17 @@ class CX_Sidrena_Catalog {
 				'vrsta'           => $this->row_vrsta( $row ),
 				'sidrena_datum'   => $this->display_date( $row ),
 				'poslovnica'      => $this->row_poslovnica( $row ),
+				'tekst'           => '1',
 			);
+			if ( 'usluga' === $item['vrsta'] && ! $this->service_state( $row )['publish'] ) {
+				$item['objava'] = 'ne';
+			}
 
 			if ( $public ) {
 				$legal                    = $this->public_price_fields( $row );
 				$item['id']               = $row['id'];
 				$item['url']              = $row['url'];
-				$item['marka']            = CX_Sidrena_Settings::instance()->row_marka( isset( $row['marka'] ) ? $row['marka'] : '' );
+				$item['marka']            = $this->shown_marka( isset( $row['marka'] ) ? $row['marka'] : '' );
 				$item['barkod']           = '';
 				$item['dostupnost']       = isset( $row['dostupnost'] ) ? $row['dostupnost'] : 'dostupno';
 				$item['jedinica_mjere']   = $legal['jedinica_mjere'];
@@ -217,6 +386,15 @@ class CX_Sidrena_Catalog {
 
 		$sku    = $row['sku'];
 		$target = $row['poslovnica'];
+		$match_id = $row['id'];
+		if ( '' !== $match_id ) {
+			foreach ( $this->working as $existing ) {
+				if ( isset( $existing['id'] ) && (string) $existing['id'] === $match_id && $this->row_poslovnica( $existing ) !== $target ) {
+					return 'other';
+				}
+			}
+		}
+
 		if ( '' !== $sku ) {
 			foreach ( $this->working as $index => $existing ) {
 				if ( isset( $existing['sku'] ) && (string) $existing['sku'] === $sku && $this->row_poslovnica( $existing ) === $target ) {
@@ -224,12 +402,12 @@ class CX_Sidrena_Catalog {
 
 					$row['id']                 = $existing['id'];
 					$this->working[ $index ] = $row;
+					$this->last_upsert       = $row;
 					return 'updated';
 				}
 			}
 		}
 
-		$match_id = $row['id'];
 		if ( '' !== $match_id ) {
 			foreach ( $this->working as $index => $existing ) {
 				if ( isset( $existing['id'] ) && (string) $existing['id'] === $match_id ) {
@@ -237,17 +415,27 @@ class CX_Sidrena_Catalog {
 
 					$row['id']                = $existing['id'];
 					$this->working[ $index ] = $row;
+					$this->last_upsert       = $row;
 					return 'updated';
 				}
 			}
 		}
 
-		if ( '' === $row['naziv'] || '' === $row['cijena_redovna'] || '' === $row['sidrena_cijena'] ) {
+		$service = 'usluga' === $row['vrsta'];
+		if ( '' === $row['naziv'] || '' === $row['cijena_redovna'] || ( '' === $row['sidrena_cijena'] && ! $service ) ) {
 			return 'skipped';
 		}
+		if ( $service ) {
+			$row['od_prije'] = 'da';
+		}
 
-		$this->working[] = $row;
+		$this->working[]   = $row;
+		$this->last_upsert = $row;
 		return 'created';
+	}
+
+	public function last_upsert_row() {
+		return $this->last_upsert;
 	}
 
 	private function fill_blanks( $row, $existing, $data ) {
@@ -269,6 +457,10 @@ class CX_Sidrena_Catalog {
 			$row['dostupnost'] = isset( $existing['dostupnost'] ) ? $existing['dostupnost'] : 'dostupno';
 		}
 
+		foreach ( array( 'dodano', 'bazna_auto', 'od_prije' ) as $key ) {
+			$row[ $key ] = isset( $existing[ $key ] ) ? $existing[ $key ] : '';
+		}
+
 		$key_if_absent = array( 'cjm', 'cjm_suffix', 'naziv_posebnog_oblika', 'jedinica_mjere', 'cijena_jedinice_mjere', 'poslovnica' );
 		foreach ( $key_if_absent as $key ) {
 			if ( ! array_key_exists( $key, $data ) ) {
@@ -288,7 +480,7 @@ class CX_Sidrena_Catalog {
 
 		$shown = $this->public_price_fields( $existing );
 		$same  = array(
-			'marka'                 => CX_Sidrena_Settings::instance()->row_marka( isset( $existing['marka'] ) ? $existing['marka'] : '' ),
+			'marka'                 => $this->shown_marka( isset( $existing['marka'] ) ? $existing['marka'] : '' ),
 			'naziv_posebnog_oblika' => $shown['naziv_posebnog_oblika'],
 			'sidrena_datum'         => $this->display_date( $existing ),
 		);
@@ -307,8 +499,14 @@ class CX_Sidrena_Catalog {
 		return $row;
 	}
 
+	private function shown_marka( $marka ) {
+		$marka = trim( (string) $marka );
+
+		return '' !== $marka ? $marka : CX_Sidrena_Money::legacy_text( CX_Sidrena_Settings::instance()->row_marka( '' ) );
+	}
+
 	private function normalize_shown( $key, $value ) {
-		return 'sidrena_datum' === $key ? $this->normalize_date( $value ) : sanitize_text_field( (string) $value );
+		return 'sidrena_datum' === $key ? $this->normalize_date( $value ) : CX_Sidrena_Money::plain_text( (string) $value );
 	}
 
 	public function commit_batch( $queue = true ) {
@@ -341,9 +539,9 @@ class CX_Sidrena_Catalog {
 	private function sanitize_row( $row, $strict ) {
 		$id = isset( $row['id'] ) ? preg_replace( '/\D/', '', (string) $row['id'] ) : '';
 		$id = is_string( $id ) ? $id : '';
-		$naziv  = isset( $row['naziv'] ) ? sanitize_text_field( wp_unslash( (string) $row['naziv'] ) ) : '';
-		$sku    = isset( $row['sku'] ) ? sanitize_text_field( wp_unslash( (string) $row['sku'] ) ) : '';
-		$marka  = isset( $row['marka'] ) ? sanitize_text_field( wp_unslash( (string) $row['marka'] ) ) : '';
+		$naziv  = isset( $row['naziv'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['naziv'] ) ) : '';
+		$sku    = isset( $row['sku'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['sku'] ) ) : '';
+		$marka  = isset( $row['marka'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['marka'] ) ) : '';
 		$url    = isset( $row['url'] ) ? esc_url_raw( trim( (string) $row['url'] ), array( 'http', 'https' ) ) : '';
 		$reg         = isset( $row['cijena_redovna'] ) ? $this->normalize_price( $row['cijena_redovna'] ) : '';
 		$sale        = isset( $row['cijena_akcijska'] ) ? $this->normalize_price( $row['cijena_akcijska'] ) : '';
@@ -353,8 +551,8 @@ class CX_Sidrena_Catalog {
 		$cjm         = in_array( $cjm_raw, array( 'yes', '1', 'true' ), true ) ? 'yes' : '';
 		$cjm_suffix  = isset( $row['cjm_suffix'] ) ? sanitize_text_field( wp_unslash( (string) $row['cjm_suffix'] ) ) : '';
 		$cjm_suffix  = is_string( $cjm_suffix ) ? $cjm_suffix : '';
-		$oblik       = isset( $row['naziv_posebnog_oblika'] ) ? sanitize_text_field( wp_unslash( (string) $row['naziv_posebnog_oblika'] ) ) : '';
-		$jedinica    = isset( $row['jedinica_mjere'] ) ? sanitize_text_field( wp_unslash( (string) $row['jedinica_mjere'] ) ) : '';
+		$oblik       = isset( $row['naziv_posebnog_oblika'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['naziv_posebnog_oblika'] ) ) : '';
+		$jedinica    = isset( $row['jedinica_mjere'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['jedinica_mjere'] ) ) : '';
 		$jed_cijena  = isset( $row['cijena_jedinice_mjere'] ) ? $this->normalize_price( $row['cijena_jedinice_mjere'] ) : '';
 		$vrsta       = $this->normalize_vrsta( isset( $row['vrsta'] ) ? $row['vrsta'] : '' );
 		$datum       = $this->normalize_date( isset( $row['sidrena_datum'] ) ? $row['sidrena_datum'] : '' );
@@ -368,7 +566,7 @@ class CX_Sidrena_Catalog {
 		$url   = is_string( $url ) ? $url : '';
 		$id    = is_string( $id ) ? $id : '';
 
-		if ( $strict && ( '' === $naziv || '' === $reg || '' === $sidrena ) ) {
+		if ( $strict && ( '' === $naziv || '' === $reg ) ) {
 			return null;
 		}
 
@@ -398,7 +596,21 @@ class CX_Sidrena_Catalog {
 			'vrsta'                 => $vrsta,
 			'sidrena_datum'         => $datum,
 			'poslovnica'            => $poslovnica,
+			'dodano'                => 0 !== self::ymd( isset( $row['dodano'] ) ? $row['dodano'] : '' ) ? $this->normalize_date( $row['dodano'] ) : '',
+			'bazna_auto'            => ( isset( $row['bazna_auto'] ) && 'yes' === $row['bazna_auto'] ) ? 'yes' : '',
+			'od_prije'              => ( isset( $row['od_prije'] ) && 'da' === $row['od_prije'] ) ? 'da' : '',
+			'tekst'                 => '1',
 		);
+	}
+
+	private function legacy_text_fields( $row ) {
+		foreach ( self::TEXT_FIELDS as $key ) {
+			if ( isset( $row[ $key ] ) ) {
+				$row[ $key ] = CX_Sidrena_Money::legacy_text( $row[ $key ] );
+			}
+		}
+
+		return $row;
 	}
 
 	public function normalize_vrsta( $value ) {
@@ -419,6 +631,10 @@ class CX_Sidrena_Catalog {
 	}
 
 	public function display_date( $row ) {
+		if ( 'usluga' === $this->row_vrsta( $row ) ) {
+			return $this->service_state( $row )['date'];
+		}
+
 		$custom = $this->normalize_date( isset( $row['sidrena_datum'] ) ? $row['sidrena_datum'] : '' );
 		if ( '' !== $custom ) {
 			return $custom;

@@ -23,6 +23,32 @@ span.price .sidrena-cijena,
 	margin-top: 0.35em;
 }
 
+.cx-sidrena-jm,
+p.price .cx-sidrena-jm,
+.price .cx-sidrena-jm,
+span.price .cx-sidrena-jm {
+	display: block;
+	position: relative;
+	margin-top: 0.35em;
+	font-size: 0.8em !important;
+	font-weight: 400 !important;
+	line-height: 1.4;
+	text-decoration: none !important;
+}
+
+.cx-sidrena-sr {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	padding: 0 !important;
+	margin: -1px !important;
+	overflow: hidden !important;
+	clip: rect(0, 0, 0, 0) !important;
+	clip-path: inset(50%) !important;
+	white-space: nowrap !important;
+	border: 0 !important;
+}
+
 .bazna-najniza30 {
 	display: block;
 	margin-top: 2px;
@@ -66,32 +92,45 @@ span.price .lowest_price {
 .sidrena-cijena .amount,
 .sidrena-cijena bdi,
 p.price .sidrena-cijena .woocommerce-Price-amount.amount,
-.elementor-widget-woocommerce-product-price .sidrena-cijena .woocommerce-Price-amount {
+.elementor-widget-woocommerce-product-price .sidrena-cijena .woocommerce-Price-amount,
+.cx-sidrena-jm .woocommerce-Price-amount,
+.cx-sidrena-jm .amount,
+.bazna-najniza30 .woocommerce-Price-amount,
+.bazna-najniza30 .amount,
+.bazna-najniza30 bdi,
+.cx-sidrena-jm bdi,
+p.price .cx-sidrena-jm .woocommerce-Price-amount.amount {
 	font-size: inherit !important;
 	font-weight: inherit !important;
 	color: inherit !important;
 	text-decoration: none !important;
 }
 
-.sidrena-cijena:not(#cx-sidrena-none) .woocommerce-Price-currencySymbol {
+.sidrena-cijena:not(#cx-sidrena-none) .woocommerce-Price-currencySymbol,
+.bazna-najniza30:not(#cx-sidrena-none) .woocommerce-Price-currencySymbol,
+.cx-sidrena-jm:not(#cx-sidrena-none) .woocommerce-Price-currencySymbol {
 	font-size: inherit !important;
 	vertical-align: baseline !important;
 }
 
 .sidrena-cijena:not(#cx-sidrena-none),
-.bazna-najniza30:not(#cx-sidrena-none) {
+.bazna-najniza30:not(#cx-sidrena-none),
+.cx-sidrena-jm:not(#cx-sidrena-none) {
 	color: rgba(0, 0, 0, 0.6) !important;
 	color: var(--cx-sidrena-own, var(--cx-sidrena-text-75, rgba(0, 0, 0, 0.6))) !important;
 	font-family: var(--cx-sidrena-font) !important;
 }
 
 .sidrena-cijena.cx-sidrena-solid:not(#cx-sidrena-none),
-.bazna-najniza30.cx-sidrena-solid:not(#cx-sidrena-none) {
+.bazna-najniza30.cx-sidrena-solid:not(#cx-sidrena-none),
+.cx-sidrena-jm.cx-sidrena-solid:not(#cx-sidrena-none) {
 	color: var(--cx-sidrena-own, var(--cx-sidrena-text, rgba(0, 0, 0, 0.6))) !important;
 }
 
 .sidrena-cijena:not(#cx-sidrena-none) .sidrena-cijena__text,
-.sidrena-cijena:not(#cx-sidrena-none) .sidrena-cijena__text * {
+.sidrena-cijena:not(#cx-sidrena-none) .sidrena-cijena__text *,
+.bazna-najniza30:not(#cx-sidrena-none) *,
+.cx-sidrena-jm:not(#cx-sidrena-none) * {
 	color: inherit !important;
 	font-family: inherit !important;
 }

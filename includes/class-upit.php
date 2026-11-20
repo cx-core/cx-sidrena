@@ -37,6 +37,10 @@ class CX_Sidrena_Upit {
 
 			$clean = $this->sanitize_row( $row );
 			if ( null !== $clean ) {
+				if ( empty( $row['tekst'] ) ) {
+					$clean['naziv']     = CX_Sidrena_Money::legacy_text( $clean['naziv'] );
+					$clean['kriteriji'] = CX_Sidrena_Money::legacy_text( $clean['kriteriji'] );
+				}
 				$out[] = $clean;
 			}
 		}
@@ -114,6 +118,39 @@ class CX_Sidrena_Upit {
 		return $this->save( $decoded, true );
 	}
 
+	public static function row_vrsta( $row ) {
+		$value = is_array( $row ) && isset( $row['vrsta'] ) ? strtolower( trim( (string) $row['vrsta'] ) ) : '';
+
+		return in_array( $value, array( 'proizvod', 'roba', 'product' ), true ) ? 'proizvod' : 'usluga';
+	}
+
+	public function count_products() {
+		$n = 0;
+		foreach ( $this->all() as $row ) {
+			$n += 'proizvod' === $row['vrsta'] ? 1 : 0;
+		}
+
+		return $n;
+	}
+
+	public function move_poslovnica( $from, $to ) {
+		if ( '' === $from || $from === $to ) {
+			return;
+		}
+
+		$rows = $this->all();
+		$moved = false;
+		foreach ( $rows as $i => $row ) {
+			if ( $this->row_poslovnica( $row ) === $from ) {
+				$rows[ $i ]['poslovnica'] = $to;
+				$moved                    = true;
+			}
+		}
+		if ( $moved ) {
+			$this->save( $rows, true );
+		}
+	}
+
 	public function delete_for_poslovnica( $oznaka ) {
 		$oznaka = $this->row_poslovnica( array( 'poslovnica' => $oznaka ) );
 		if ( '' === $oznaka ) {
@@ -143,10 +180,10 @@ class CX_Sidrena_Upit {
 		$id = isset( $row['id'] ) ? preg_replace( '/\D/', '', (string) $row['id'] ) : '';
 		$id = is_string( $id ) ? $id : '';
 
-		$naziv = isset( $row['naziv'] ) ? sanitize_text_field( wp_unslash( (string) $row['naziv'] ) ) : '';
+		$naziv = isset( $row['naziv'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['naziv'] ) ) : '';
 		$naziv = is_string( $naziv ) ? $naziv : '';
 
-		$kriteriji = isset( $row['kriteriji'] ) ? sanitize_text_field( wp_unslash( (string) $row['kriteriji'] ) ) : '';
+		$kriteriji = isset( $row['kriteriji'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['kriteriji'] ) ) : '';
 		$kriteriji = is_string( $kriteriji ) ? $kriteriji : '';
 
 		if ( '' === $naziv || '' === $kriteriji ) {
@@ -158,6 +195,8 @@ class CX_Sidrena_Upit {
 			'naziv'      => $naziv,
 			'kriteriji'  => $kriteriji,
 			'poslovnica' => $this->row_poslovnica( $row ),
+			'vrsta'      => self::row_vrsta( $row ),
+			'tekst'      => '1',
 		);
 	}
 

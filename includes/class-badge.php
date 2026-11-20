@@ -12,6 +12,8 @@ class CX_Sidrena_Badge {
 
 	const SEEN_OPTION = 'cx_sidrena_badge_theme';
 
+	const GRID_ONSALE = 'wc-block-grid__product-onsale';
+
 	private static $instance = null;
 
 	private $flash_buffers = array();
@@ -30,6 +32,8 @@ class CX_Sidrena_Badge {
 		add_filter( 'woocommerce_sale_flash', array( $this, 'start_flash' ), PHP_INT_MIN, 3 );
 		add_filter( 'woocommerce_sale_flash', array( $this, 'filter_sale_flash' ), PHP_INT_MAX, 3 );
 		add_filter( 'render_block_woocommerce/product-sale-badge', array( $this, 'filter_sale_badge_block' ), 20, 3 );
+		add_filter( 'woocommerce_blocks_product_grid_item_html', array( $this, 'filter_grid_item' ), 20, 3 );
+		add_filter( 'render_block_woocommerce/product-image', array( $this, 'filter_product_image_block' ), 20, 3 );
 
 		add_action( 'woocommerce_after_shop_loop_item_title', array( $this, 'ordo_before' ), 0 );
 		add_action( 'woocommerce_after_shop_loop_item_title', array( $this, 'ordo_after' ), 2 );
@@ -112,7 +116,7 @@ class CX_Sidrena_Badge {
 			return null;
 		}
 
-		$struck = wc_get_price_to_display( $product, array( 'price' => $state['prior'] ) );
+		$struck = wc_get_price_to_display( $product, array( 'price' => $state['regular'] ) );
 		$sale   = wc_get_price_to_display( $product, array( 'price' => $state['sale'] ) );
 		$pct    = self::percent_off( $struck, $sale, wc_get_price_decimals() );
 
@@ -184,6 +188,20 @@ class CX_Sidrena_Badge {
 		);
 
 		return is_string( $out ) ? $out : $content;
+	}
+
+	public function filter_grid_item( $html, $data = null, $product = null ) {
+		return $this->replace_grid_onsale( $html, $product );
+	}
+
+	public function filter_product_image_block( $content, $block, $instance = null ) {
+		if ( ! is_string( $content ) || false === strpos( $content, self::GRID_ONSALE ) ) {
+			return $content;
+		}
+
+		$id = ( $instance instanceof WP_Block && ! empty( $instance->context['postId'] ) ) ? (int) $instance->context['postId'] : (int) get_the_ID();
+
+		return $this->replace_grid_onsale( $content, $id ? wc_get_product( $id ) : null );
 	}
 
 	public function ordo_before() {
@@ -272,6 +290,75 @@ class CX_Sidrena_Badge {
 		}
 
 		return $html;
+	}
+
+	private function replace_grid_onsale( $html, $product ) {
+		if ( ! is_string( $html ) || false === strpos( $html, self::GRID_ONSALE ) || ! $product instanceof WC_Product || ! $product->is_on_sale() ) {
+			return $html;
+		}
+
+		$badge = self::find_element( $html, 'class', self::GRID_ONSALE );
+		if ( null === $badge ) {
+			return $html;
+		}
+
+		$text = $this->text_for( $product );
+		if ( null === $text ) {
+			return substr( $html, 0, $badge['start'] ) . substr( $html, $badge['end'] );
+		}
+
+		$inner = substr( $html, $badge['inner'], $badge['close'] - $badge['inner'] );
+		$shown = self::find_element( $inner, 'aria-hidden', 'true' );
+		$inner = null === $shown
+			? esc_html( $text )
+			: substr( $inner, 0, $shown['inner'] ) . esc_html( $text ) . substr( $inner, $shown['close'] );
+
+		return substr( $html, 0, $badge['inner'] ) . $inner . substr( $html, $badge['close'] );
+	}
+
+	private static function find_element( $html, $attr, $value ) {
+		if ( ! preg_match_all( '/<([a-z][a-z0-9-]*)((?:\s+[^\s"\'>\/=]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*)\s*\/?>/i', $html, $tags, PREG_OFFSET_CAPTURE | PREG_SET_ORDER ) ) {
+			return null;
+		}
+
+		foreach ( $tags as $t ) {
+			$found = null;
+			if ( ! preg_match_all( '/([^\s"\'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+)))?/', $t[2][0], $attrs, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL ) ) {
+				continue;
+			}
+			foreach ( $attrs as $a ) {
+				if ( strtolower( $a[1] ) === $attr ) {
+					$found = (string) ( $a[2] ?? $a[3] ?? $a[4] ?? '' );
+					break;
+				}
+			}
+			if ( null === $found ) {
+				continue;
+			}
+
+			$match = 'class' === $attr
+				? in_array( $value, preg_split( '/[\t\n\f\r ]+/', $found, -1, PREG_SPLIT_NO_EMPTY ), true )
+				: strtolower( trim( $found ) ) === $value;
+			if ( ! $match ) {
+				continue;
+			}
+
+			$start = $t[0][1];
+			$inner = $start + strlen( $t[0][0] );
+			$end   = '/' === substr( $t[0][0], -2, 1 ) ? null : self::closing_tag_end( $html, strtolower( $t[1][0] ), $inner );
+			if ( null === $end ) {
+				return null;
+			}
+
+			return array(
+				'start' => $start,
+				'inner' => $inner,
+				'close' => strrpos( substr( $html, 0, $end ), '</' ),
+				'end'   => $end,
+			);
+		}
+
+		return null;
 	}
 
 	private static function closing_tag_end( $html, $tag, $from ) {

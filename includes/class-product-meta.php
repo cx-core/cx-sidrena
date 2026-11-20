@@ -4,6 +4,11 @@ defined( 'ABSPATH' ) || exit;
 
 class CX_Sidrena_Product_Meta {
 
+	const META_NETO    = '_cx_sidrena_neto';
+	const META_NETO_JM = '_cx_sidrena_neto_jm';
+
+	const NETO_UNITS = array( 'g', 'kg', 'ml', 'l' );
+
 	private static $instance = null;
 
 	public static function instance() {
@@ -79,6 +84,8 @@ class CX_Sidrena_Product_Meta {
 			register_post_meta( $type, CX_SIDRENA_META_OBLIK, $args );
 			register_post_meta( $type, CX_SIDRENA_META_JEDINICA, $args );
 			register_post_meta( $type, CX_SIDRENA_META_JEDINICA_CIJENA, $args );
+			register_post_meta( $type, self::META_NETO, $args + array( 'sanitize_callback' => array( $this, 'normalize_neto' ) ) );
+			register_post_meta( $type, self::META_NETO_JM, $args + array( 'sanitize_callback' => array( $this, 'normalize_neto_unit' ) ) );
 		}
 	}
 
@@ -126,15 +133,11 @@ class CX_Sidrena_Product_Meta {
 			}
 		}
 
-		if ( function_exists( 'wc_get_price_to_display' ) ) {
-			$amount = (float) wc_get_price_to_display(
-				$product,
-				array(
-					'price' => (float) $raw,
-				)
-			);
-		} else {
-			$amount = (float) $raw;
+		$amount = (float) $raw;
+		if ( $this->adds_base_tax( $product ) ) {
+			$taxes  = WC_Tax::calc_tax( $amount, WC_Tax::get_base_tax_rates( $product->get_tax_class() ), false );
+			$tax    = 'yes' === get_option( 'woocommerce_tax_round_at_subtotal' ) ? array_sum( $taxes ) : array_sum( array_map( 'wc_round_tax_total', $taxes ) );
+			$amount = $this->round_price( $amount + (float) $tax );
 		}
 
 		return (float) apply_filters( 'sidrena_cijena_price_to_display', $amount, $product, $raw );
@@ -158,26 +161,12 @@ class CX_Sidrena_Product_Meta {
 			}
 		}
 
-		if ( ! $this->tax_changes_display( $product ) ) {
+		if ( ! $this->adds_base_tax( $product ) ) {
 			return $display;
 		}
 
-		$show_incl  = 'incl' === get_option( 'woocommerce_tax_display_shop' );
-		$store_incl = function_exists( 'wc_prices_include_tax' ) && wc_prices_include_tax();
-		if ( $show_incl === $store_incl || ! class_exists( 'WC_Tax' ) ) {
-			return $display;
-		}
-
-		$rates  = WC_Tax::get_rates( $product->get_tax_class() );
 		$amount = (float) $display;
-		if ( $show_incl && ! $store_incl ) {
-			$taxes  = WC_Tax::calc_tax( $amount, $rates, true );
-			$stored = $amount - (float) array_sum( $taxes );
-		} else {
-			$taxes  = WC_Tax::calc_tax( $amount, $rates, false );
-			$stored = $amount + (float) array_sum( $taxes );
-		}
-
+		$stored = $amount - (float) array_sum( WC_Tax::calc_tax( $amount, WC_Tax::get_base_tax_rates( $product->get_tax_class() ), true ) );
 		if ( $stored < 0 ) {
 			$stored = 0;
 		}
@@ -276,37 +265,8 @@ class CX_Sidrena_Product_Meta {
 			return '';
 		}
 
-		if ( class_exists( 'CX_Sidrena_Frontend' ) ) {
-			$front = CX_Sidrena_Frontend::instance();
-			$state = $front->sale_state( $product );
-			if ( null !== $state && 'not_lower' === $state['kind'] ) {
-				return '';
-			}
-
-			if ( null !== $state && $product->is_type( 'variation' ) && ! $this->size_price_shown( $product ) ) {
-				$parent = wc_get_product( $product->get_parent_id() );
-				$whole  = $parent ? $front->sale_state( $parent ) : null;
-				if ( null !== $whole && 'not_lower' === $whole['kind'] ) {
-					return '';
-				}
-			}
-		}
-
 		$override = trim( $this->get_oblik( $product->get_id() ) );
 		return '' !== $override ? $override : 'akcija';
-	}
-
-	private function size_price_shown( $variation ) {
-		$parent = wc_get_product( $variation->get_parent_id() );
-		if ( ! $parent instanceof WC_Product_Variable ) {
-			return true;
-		}
-
-		$shown = '' === (string) $variation->get_price()
-			|| $parent->get_variation_sale_price( 'min' ) !== $parent->get_variation_sale_price( 'max' )
-			|| $parent->get_variation_regular_price( 'min' ) !== $parent->get_variation_regular_price( 'max' );
-
-		return (bool) apply_filters( 'woocommerce_show_variation_price', $shown, $parent, $variation );
 	}
 
 	public function get_jedinica( $product_id ) {
@@ -339,6 +299,118 @@ class CX_Sidrena_Product_Meta {
 		}
 
 		update_post_meta( $product_id, CX_SIDRENA_META_JEDINICA_CIJENA, $price );
+	}
+
+	public function get_neto( $product_id ) {
+		$neto = get_post_meta( $product_id, self::META_NETO, true );
+		$jm   = get_post_meta( $product_id, self::META_NETO_JM, true );
+
+		return array(
+			'neto' => is_string( $neto ) ? $neto : '',
+			'jm'   => is_string( $jm ) ? $jm : '',
+		);
+	}
+
+	public function set_neto( $product_id, $quantity, $unit ) {
+		$raw = is_scalar( $quantity ) ? trim( str_replace( "\xc2\xa0", ' ', (string) $quantity ) ) : '';
+		if ( '' === $raw ) {
+			delete_post_meta( $product_id, self::META_NETO );
+			delete_post_meta( $product_id, self::META_NETO_JM );
+			return true;
+		}
+
+		$neto = $this->normalize_neto( $raw );
+		$jm   = $this->normalize_neto_unit( $unit );
+		if ( '' === $neto || '' === $jm || null === self::tenth_grams( $neto, $jm ) ) {
+			return false;
+		}
+
+		update_post_meta( $product_id, self::META_NETO, $neto );
+		update_post_meta( $product_id, self::META_NETO_JM, $jm );
+		return true;
+	}
+
+	public function normalize_neto( $quantity ) {
+		$raw = is_scalar( $quantity ) ? trim( (string) $quantity ) : '';
+		if ( ! preg_match( '/^(\d{1,9})(?:[.,](\d{1,4}))?$/', $raw, $m ) ) {
+			return '';
+		}
+
+		$whole    = ltrim( $m[1], '0' );
+		$fraction = isset( $m[2] ) ? rtrim( $m[2], '0' ) : '';
+		if ( '' === $whole && '' === $fraction ) {
+			return '';
+		}
+
+		return ( '' === $whole ? '0' : $whole ) . ( '' === $fraction ? '' : '.' . $fraction );
+	}
+
+	public function normalize_neto_unit( $unit ) {
+		$unit = is_scalar( $unit ) ? strtolower( trim( (string) $unit ) ) : '';
+		return in_array( $unit, self::NETO_UNITS, true ) ? $unit : '';
+	}
+
+	public function readable_neto( $product_id ) {
+		$stored = $this->get_neto( $product_id );
+		$neto   = $this->normalize_neto( $stored['neto'] );
+		$jm     = $this->normalize_neto_unit( $stored['jm'] );
+		if ( '' === $neto || '' === $jm || null === self::tenth_grams( $neto, $jm ) ) {
+			return null;
+		}
+
+		return array(
+			'neto' => $neto,
+			'jm'   => $jm,
+		);
+	}
+
+	private static function tenth_grams( $neto, $jm ) {
+		$parts    = explode( '.', $neto );
+		$whole    = (int) $parts[0];
+		$fraction = isset( $parts[1] ) ? $parts[1] : '';
+		if ( 'g' === $jm || 'ml' === $jm ) {
+			$units = strlen( $fraction ) <= 1 ? $whole * 10 + (int) str_pad( $fraction, 1, '0' ) : null;
+		} else {
+			$units = $whole * 10000 + (int) str_pad( $fraction, 4, '0' );
+		}
+
+		return ( null !== $units && $units > 0 ) ? $units : null;
+	}
+
+	public function unit_price( $product ) {
+		if ( ! $product instanceof WC_Product || $product->is_type( array( 'variable', 'variable-subscription', 'grouped' ) ) ) {
+			return null;
+		}
+
+		$stored = $this->readable_neto( $product->get_id() );
+		if ( null === $stored ) {
+			return null;
+		}
+		$jm    = $stored['jm'];
+		$units = self::tenth_grams( $stored['neto'], $jm );
+
+		$paid = $this->get_price_to_display( $product, CX_Sidrena_Feed_Rows::instance()->active_raw_price( $product ) );
+		if ( null === $paid || $paid < 0 ) {
+			return null;
+		}
+
+		$decimals = function_exists( 'wc_get_price_decimals' ) ? max( 0, (int) wc_get_price_decimals() ) : 2;
+		$shown    = (int) str_replace( '.', '', number_format( $paid, $decimals, '.', '' ) );
+		if ( $shown > 1000000000000 ) {
+			return null;
+		}
+		$amount = intdiv( 2 * $shown * 10000 + $units, 2 * $units );
+
+		return array(
+			'neto'   => rtrim( rtrim( intdiv( $units, 10000 ) . '.' . str_pad( (string) ( $units % 10000 ), 4, '0', STR_PAD_LEFT ), '0' ), '.' ),
+			'jm'     => ( 'g' === $jm || 'kg' === $jm ) ? 'kg' : 'l',
+			'amount' => (float) ( $amount / ( 10 ** $decimals ) ),
+			'page'   => $units >= 500 && $amount !== $shown,
+		);
+	}
+
+	public function unit_price_html( $unit ) {
+		return wc_price( $unit['amount'] ) . '/' . esc_html( $unit['jm'] );
 	}
 
 	public function maybe_autofill( $product ) {
@@ -467,12 +539,21 @@ class CX_Sidrena_Product_Meta {
 		return CX_Sidrena_Money::normalize_price_woo( $price );
 	}
 
-	private function tax_changes_display( $product ) {
-		if ( ! function_exists( 'wc_tax_enabled' ) || ! wc_tax_enabled() ) {
+	private function adds_base_tax( $product ) {
+		if ( ! class_exists( 'WC_Tax' ) || ! function_exists( 'wc_prices_include_tax' ) || ! function_exists( 'wc_round_tax_total' ) ) {
 			return false;
 		}
 
-		return $product->is_taxable();
+		return $product->is_taxable() && ! wc_prices_include_tax();
+	}
+
+	private function round_price( $amount ) {
+		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) wc_get_price_decimals() : 2;
+		if ( class_exists( '\Automattic\WooCommerce\Utilities\NumberUtil' ) ) {
+			return (float) \Automattic\WooCommerce\Utilities\NumberUtil::round( $amount, $decimals );
+		}
+
+		return round( $amount, $decimals );
 	}
 
 	private function display_amounts_match( $left, $right ) {

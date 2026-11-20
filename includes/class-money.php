@@ -190,4 +190,51 @@ class CX_Sidrena_Money {
 
 		return self::normalize_dostupnost( $map[ $id ] );
 	}
+
+	public static function plain_text( $value ) {
+		if ( is_array( $value ) || is_object( $value ) ) {
+			return '';
+		}
+
+		$text = wp_check_invalid_utf8( (string) $value );
+		$mark = '';
+		if ( false !== strpos( $text, '<' ) ) {
+			$mark = "\u{E000}";
+			while ( false !== strpos( $text, $mark ) ) {
+				$mark .= "\u{E001}";
+			}
+			$text = (string) preg_replace_callback(
+				'%<[^>]*?((?=<)|>|$)%',
+				static function ( $m ) use ( $mark ) {
+					return false === strpos( $m[0], '>' ) ? $mark . substr( $m[0], 1 ) : $m[0];
+				},
+				$text
+			);
+			$text = wp_strip_all_tags( $text, false );
+		}
+
+		$text = (string) preg_replace( '/[\r\n\t ]+/', ' ', $text );
+		$text = trim( $text );
+
+		$found = false;
+		while ( preg_match( '/%[a-f0-9]{2}/i', $text, $match ) ) {
+			$text  = str_replace( $match[0], '', $text );
+			$found = true;
+		}
+		if ( $found ) {
+			$text = trim( (string) preg_replace( '/ +/', ' ', $text ) );
+		}
+
+		return '' !== $mark ? str_replace( $mark, '<', $text ) : $text;
+	}
+
+	public static function legacy_text( $text ) {
+		$text = (string) $text;
+		$at   = strpos( $text, '&lt;' );
+		if ( false === $at ) {
+			return $text;
+		}
+
+		return substr( $text, 0, $at ) . wp_specialchars_decode( substr( $text, $at ), ENT_QUOTES );
+	}
 }

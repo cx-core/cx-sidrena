@@ -64,6 +64,7 @@ class CX_Sidrena_Admin {
 		add_action( 'admin_init', array( $this, 'handle_catalog_save' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ), 20 );
 		add_filter( 'admin_body_class', array( $this, 'admin_body_class' ) );
+		add_filter( 'removable_query_args', array( $this, 'removable_query_args' ) );
 		add_action( 'admin_head', array( $this, 'hide_footer_thankyou' ) );
 		add_action( 'admin_footer', array( $this, 'hide_footer_thankyou' ), 999 );
 		add_filter( 'admin_footer_text', array( $this, 'filter_admin_footer_text' ), 999 );
@@ -79,6 +80,10 @@ class CX_Sidrena_Admin {
 		add_action( 'woocommerce_variation_options_pricing', array( $this, 'render_variation_fields' ), 10, 3 );
 		add_action( 'woocommerce_admin_process_product_object', array( $this, 'save_simple_fields' ) );
 		add_action( 'woocommerce_save_product_variation', array( $this, 'save_variation_fields' ), 10, 2 );
+		$fields = CX_Sidrena_Product_Fields::instance();
+		add_filter( 'product_type_options', array( $fields, 'service_type_option' ) );
+		add_action( 'woocommerce_product_options_general_product_data', array( $fields, 'render_service_marker' ) );
+		add_action( 'woocommerce_admin_process_product_object', array( $fields, 'save_service_mark' ) );
 
 		CX_Sidrena_Admin_Products::instance();
 	}
@@ -125,6 +130,11 @@ class CX_Sidrena_Admin {
 			'outlets' => __( 'Outlets saved.', 'cx-sidrena' ),
 			'items'   => __( 'Additional items saved.', 'cx-sidrena' ),
 		);
+		$unpub = isset( $_GET['cx_unpub'] ) ? absint( wp_unslash( $_GET['cx_unpub'] ) ) : 0;
+		$nobazna = isset( $_GET['cx_nobazna'] ) ? absint( wp_unslash( $_GET['cx_nobazna'] ) ) : 0;
+		if ( 'items' === $saved_part && ( $unpub > 0 || $nobazna > 0 ) ) {
+			unset( $saved_msgs['items'] );
+		}
 		$xml_ok    = isset( $_GET['sidrena_xml'] ) && '1' === $_GET['sidrena_xml'];
 		$xml_other = $xml_ok ? null : self::xml_notice();
 		$multi     = $settings->is_multi_poslovnica();
@@ -164,8 +174,33 @@ class CX_Sidrena_Admin {
 				<div class="notice notice-<?php echo esc_attr( $oib_notice[0] ); ?>"><p><?php echo esc_html( $oib_notice[1] ); ?></p></div>
 			<?php endif; ?>
 
+			<?php $items_refused = self::items_refused_notice(); ?>
+			<?php if ( null !== $items_refused ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html( $items_refused ); ?></p></div>
+			<?php endif; ?>
+
 			<?php if ( isset( $saved_msgs[ $saved_part ] ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php echo esc_html( $saved_msgs[ $saved_part ] ); ?></p></div>
+			<?php endif; ?>
+
+			<?php if ( 'items' === $saved_part && $unpub > 0 ) : ?>
+				<div class="notice notice-warning is-dismissible"><p>
+					<?php  ?>
+					<?php echo esc_html( sprintf( __( 'Saved. Services not in the price list yet, because they have no date or bazna cijena: %d. They are marked in the table.', 'cx-sidrena' ), $unpub ) ); ?>
+				</p></div>
+			<?php endif; ?>
+
+			<?php if ( 'items' === $saved_part && $nobazna > 0 ) : ?>
+				<div class="notice notice-warning is-dismissible"><p>
+					<?php
+					if ( $unpub > 0 ) {
+						$nobazna_text = __( 'Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
+					} else {
+						$nobazna_text = __( 'Saved. Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
+					}
+					echo esc_html( sprintf( $nobazna_text, $nobazna ) );
+					?>
+				</p></div>
 			<?php endif; ?>
 
 			<?php if ( $xml_ok ) : ?>
@@ -366,6 +401,27 @@ class CX_Sidrena_Admin {
 		return null;
 	}
 
+	public static function json_attr( $value ) {
+		$json = wp_json_encode( $value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
+
+		return esc_attr( is_string( $json ) ? $json : '[]' );
+	}
+
+	public static function items_refused_notice() {
+		if ( ! isset( $_GET['cx_items_error'] ) ) {
+			return null;
+		}
+
+		return __( 'Nothing was saved, because the page did not confirm that it had loaded all items, and saving could have deleted the ones it did not show. Your saved items and your price list have not changed. Refresh the page and make your changes again.', 'cx-sidrena' );
+	}
+
+	public function removable_query_args( $args ) {
+		$args   = is_array( $args ) ? $args : array();
+		$args[] = 'cx_items_error';
+
+		return $args;
+	}
+
 	public static function retry_text() {
 		return __( 'It will be tried again automatically in a few minutes.', 'cx-sidrena' );
 	}
@@ -381,11 +437,13 @@ class CX_Sidrena_Admin {
 						: __( 'The public price list has been generated.', 'cx-sidrena' ),
 				);
 			case '2':
-				return array( 'warning', __( 'No outlet has products added. Add products on the Outlets tab.', 'cx-sidrena' ) );
+				return array( 'warning', __( 'No additional outlet has products. Below, open Show advanced settings and, in Outlets, choose All published webshop products or at least one product for each outlet.', 'cx-sidrena' ) );
 			case 'b2b':
 				return array( 'info', CX_Sidrena_Export::b2b_message() );
 			case 'nobazna':
 				return array( 'error', CX_Sidrena_Export::no_bazna_message() );
+			case 'nooib':
+				return array( 'error', CX_Sidrena_Export::no_legal_id_message() );
 			case 'busy':
 				return array( 'info', __( 'The price list is being generated right now. As soon as that is done, it will be generated once more, with what you just saved.', 'cx-sidrena' ) );
 			case '0':
@@ -560,21 +618,30 @@ class CX_Sidrena_Admin {
 					'confirmedBy'  => __( 'Confirmed by %1$s on %2$s', 'cx-sidrena' ),
 					'fingerprint'  => __( 'File fingerprint: %s', 'cx-sidrena' ),
 					'count'        => __( 'Products and variations: %d', 'cx-sidrena' ),
-					'importN'      => __( 'Import prices (%d)', 'cx-sidrena' ),
-					'imported'     => __( 'Prices imported: %d.', 'cx-sidrena' ),
+					'importN'      => __( 'Import (%d)', 'cx-sidrena' ),
+					'imported'     => __( 'Imported: %d.', 'cx-sidrena' ),
 					'notImported'  => __( 'Not imported: %d.', 'cx-sidrena' ),
 					'noDateRows'   => __( 'Rows that take their date from Dates: %d. They wait until Dates are saved in Settings; the other rows can be imported now.', 'cx-sidrena' ),
 					'waited'       => __( 'Not imported (they wait for Dates): %d. Save Dates in Settings, then import the same file again.', 'cx-sidrena' ),
 					'lowest'       => __( 'Lowest price in 30 days', 'cx-sidrena' ),
 					'runningWho'   => __( 'Confirmed by %1$s, started %2$s.', 'cx-sidrena' ),
-					'stopAsk'      => __( 'Stop the import? The prices already imported stay; the rest is not imported.', 'cx-sidrena' ),
+					'stopAsk'      => __( 'Stop the import? What is already imported stays; the rest is not imported.', 'cx-sidrena' ),
 					'stopped'      => __( 'Stopped. Not imported: %d.', 'cx-sidrena' ),
 					'otherDone'    => __( 'The other import has finished. You can import your file now.', 'cx-sidrena' ),
 					'openStatus'   => __( 'Open Status', 'cx-sidrena' ),
 					'inProgress'   => __( 'In progress', 'cx-sidrena' ),
 					'otherRunning' => __( 'Another import is running', 'cx-sidrena' ),
-					'stopAskWho'   => __( 'Stop the import (confirmed by %1$s, started %2$s)? The prices already imported stay; the rest is not imported.', 'cx-sidrena' ),
-					'notStopped'   => __( 'Not stopped yet: some prices are being saved right now. The import goes on; press Stop import again in a moment.', 'cx-sidrena' ),
+					'stopAskWho'   => __( 'Stop the import (confirmed by %1$s, started %2$s)? What is already imported stays; the rest is not imported.', 'cx-sidrena' ),
+					'notStopped'   => __( 'Not stopped yet: some rows are being saved right now. The import goes on; press Stop import again in a moment.', 'cx-sidrena' ),
+					'codesHead'    => __( 'Brand · EAN · Barcode', 'cx-sidrena' ),
+					'codeLabels'   => array(
+						'marka'  => __( 'Brand', 'cx-sidrena' ),
+						'ean'    => __( 'EAN', 'cx-sidrena' ),
+						'barkod' => __( 'Barcode', 'cx-sidrena' ),
+					),
+					'codeChange'   => __( '%1$s: %2$s → %3$s', 'cx-sidrena' ),
+					'codeKept'     => __( '%1$s: %2$s from WooCommerce stays', 'cx-sidrena' ),
+					'noChange'     => __( 'no change', 'cx-sidrena' ),
 					'lost'         => __( 'The connection to the shop was lost. The import goes on without this page. Press Continue to show its progress again, or reload the page later.', 'cx-sidrena' ),
 				),
 				'statusUrl'   => CX_Sidrena_Admin_Status::url(),
@@ -614,6 +681,7 @@ class CX_Sidrena_Admin {
 				wp_enqueue_script( 'selectWoo' );
 				$script_deps[] = 'selectWoo';
 			}
+			wp_enqueue_script( 'wc-enhanced-select' );
 		}
 
 		wp_enqueue_script(
@@ -683,7 +751,9 @@ class CX_Sidrena_Admin {
 						'skipped'      => __( 'skipped', 'cx-sidrena' ),
 						'missing'      => __( 'SKU not found', 'cx-sidrena' ),
 						'created'      => __( 'added', 'cx-sidrena' ),
+						'importUnpub'  => __( "Services imported but not in the price list yet, because the file has no date or bazna cijena for them: %d. Today's price would be wrong for a service you already offer. Fill in what is missing in the table above; a service goes into the price list when you save.", 'cx-sidrena' ),
 						'special'      => __( 'not imported: the retail price is a special form of sale, and the file has no name of that form (column naziv_posebnog_oblika), so it is not known which price it is. Import the price list downloaded from this page.', 'cx-sidrena' ),
+						'other'        => __( 'not imported: these rows belong to another price list (another outlet or the webshop) and were left as they were. To change them, import the file into that outlet.', 'cx-sidrena' ),
 						'unclear'      => __( 'not imported: a price in the row cannot be read for sure (1.234 can be one thousand two hundred and thirty-four or one point two three four). Nothing in these rows was changed. Write the price with its decimals, e.g. 1234,00 or 1,23, and import the file again.', 'cx-sidrena' ),
 						'unclearRow'   => __( 'Row %d', 'cx-sidrena' ),
 						'unclearItem'  => __( 'Item %d', 'cx-sidrena' ),
@@ -702,20 +772,55 @@ class CX_Sidrena_Admin {
 						'datePlaceholder'  => (string) CX_Sidrena_Settings::instance()->get( 'default_date' ),
 						'vrstaProizvod'    => __( 'Product', 'cx-sidrena' ),
 						'vrstaUsluga'      => __( 'Service', 'cx-sidrena' ),
+						'upitProductWarn'  => __( 'A product must have a displayed price (ZZP art. 7(1)). Enter it with its price, like your other products.', 'cx-sidrena' ),
+						'odPrijeLabel'     => __( 'Do you already offer this service?', 'cx-sidrena' ),
+						'odPrijeNe'        => __( 'No, it is new (from today)', 'cx-sidrena' ),
+						'odPrijeDa'        => __( 'Yes, I already offer it', 'cx-sidrena' ),
+						'odPrijeHelpNe'    => __( "Its date is today and its bazna cijena is today's regular price. That is right only for a new service.", 'cx-sidrena' ),
+						'odPrijeHelpDa'    => __( 'Enter the day you started offering it (for any day before 10.9.2026., 10.9.2026. applies) and, as the bazna cijena, its price on that day. Until both are entered, the service is not in the price list.', 'cx-sidrena' ),
+						'unpubRow'         => __( 'Not in the price list: no date or bazna cijena.', 'cx-sidrena' ),
+						'noBaznaRow'       => __( 'No bazna cijena.', 'cx-sidrena' ),
+						'todayDate'        => CX_Sidrena_Money::customer_date( CX_Sidrena_Archive::legal_date( 'd.m.Y.' ) ),
+						'serviceFrom'      => CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::SERVICE_FROM ),
+						'regularPrice'     => __( 'Regular price', 'cx-sidrena' ),
 						'webshop'          => __( 'Webshop', 'cx-sidrena' ),
 						'rowCount'       => CX_Sidrena_Plugin::woocommerce_active() ? __( '%d items', 'cx-sidrena' ) : __( '%d products', 'cx-sidrena' ),
 						'outletName'     => __( 'Name', 'cx-sidrena' ),
-						'outletNameHelp' => __( 'For you in admin only. Not included in the file name.', 'cx-sidrena' ),
+						'outletNameHelp' => __( 'Customers see it on this outlet\'s price list page and in the archive. Not included in the file name.', 'cx-sidrena' ),
 						'outletOblik'    => __( 'Outlet type', 'cx-sidrena' ),
-						'outletOblikHelp' => __( 'Written exactly as it should appear, e.g. prodavaonica, webshop or servis.', 'cx-sidrena' ),
+						'outletOblikHelp' => __( 'Goes into the file name exactly as written, e.g. prodavaonica.', 'cx-sidrena' ),
 						'outletAddress'  => __( 'Outlet address', 'cx-sidrena' ),
-						'outletAddressHelp' => __( 'Street and city remain in the name, e.g. Ilica 150 Zagreb.', 'cx-sidrena' ),
+						'outletAddressHelp' => __( 'Street, number and town, e.g. Ilica 150 Zagreb. Goes into the file name.', 'cx-sidrena' ),
 						'outletCode'     => __( 'Outlet label', 'cx-sidrena' ),
-						'outletCodeHelp' => __( 'Internal label, e.g. P-01 or 001. The hyphen is kept. Used in the price list URL: /sidrena-cijena-P-01.xml.', 'cx-sidrena' ),
+						'outletCodeHelp' => __( 'E.g. P-01 or 002: letters without diacritics, digits and hyphens. Goes into the price list address (/sidrena-cijena-P-01.xml) and the file name. Once the outlet publishes its first price list, the label no longer changes.', 'cx-sidrena' ),
+						'outletCodeEmpty' => __( 'Next free number', 'cx-sidrena' ),
+						'outletCodeLocked' => __( 'This outlet has already published a price list, so its label no longer changes: the address of its price list must stay the same.', 'cx-sidrena' ),
 						'outletSeq'      => __( 'Next storage number', 'cx-sidrena' ),
 						'outletSeqHelp'  => __( 'Goes up by one with each new price list file. You can raise it, but not lower it.', 'cx-sidrena' ),
 						'outletProducts' => __( 'Products', 'cx-sidrena' ),
-						'outletProductsHelp' => __( 'Only selected products are included in this outlet\'s price list.', 'cx-sidrena' ),
+						'outletAll'      => __( 'All published webshop products', 'cx-sidrena' ),
+						'outletPicked'   => __( 'Selected products', 'cx-sidrena' ),
+						'outletSearchHelp' => __( 'Search by name or SKU.', 'cx-sidrena' ),
+						'outletProductsHelp' => __( 'Checked products move from the webshop\'s price list to this outlet\'s.', 'cx-sidrena' ),
+						'outletPrices'   => __( 'This outlet\'s price list uses the webshop\'s prices. If prices at this outlet are different, the price list does not show them correctly.', 'cx-sidrena' ),
+						'outletNoAddress' => __( 'Enter the address. It goes into the official name of this outlet\'s price list file.', 'cx-sidrena' ),
+						'outletNoOblik'  => __( 'Enter the type, e.g. prodavaonica. It goes into the official name of this outlet\'s price list file.', 'cx-sidrena' ),
+						'outletCodeWebshop' =>  __( 'The webshop already has the label %s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
+						'outletCodeTaken' =>  __( 'The outlet %2$s already has the label %1$s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
+						'outletCodeOther' =>  __( 'Another outlet already has the label %s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
+						'outletNoProducts' => __( 'Choose at least one product, or All published webshop products.', 'cx-sidrena' ),
+						'outletsRefused' => __( 'The outlets are not saved. The reason is next to the outlet below.', 'cx-sidrena' ),
+						'outletsRefusedStored' =>  __( 'The outlets are not saved, so you see the state before your changes. Reason: %s', 'cx-sidrena' ),
+						'outletsWhyAddress' => __( 'An outlet without an address can\'t be saved, because the address goes into the official name of its price list file.', 'cx-sidrena' ),
+						'outletsWhyOblik'   => __( 'An outlet without a type can\'t be saved, because the type goes into the official name of its price list file.', 'cx-sidrena' ),
+						'outletsWhyCode'    => __( 'The webshop or another outlet already has the label you entered, or the outlet has published a price list in the meantime, so its label no longer changes.', 'cx-sidrena' ),
+						'outletWebCodeTaken' =>  __( 'The outlet %2$s already has the label %1$s. Enter another label for the webshop: the address of the webshop\'s price list has no label, so it stays the same.', 'cx-sidrena' ),
+						'outletWebCodeOther' =>  __( 'Another outlet already has the label %s. Enter another label for the webshop: the address of the webshop\'s price list has no label, so it stays the same.', 'cx-sidrena' ),
+						'outletWebCodeEmpty' => __( 'An empty field means the label 001.', 'cx-sidrena' ),
+						'outletsRefusedFields' => __( 'The outlets are not saved. The reason is next to the marked fields below.', 'cx-sidrena' ),
+						'outletsWhyWebCode' => __( 'The label you entered for the webshop is already the label of an outlet.', 'cx-sidrena' ),
+						'outletsUnconfirmed' => __( 'The outlets are not saved, because the page did not confirm that it had loaded all outlets, and saving could have deleted the ones it did not show. Your saved outlets have not changed. Refresh the page and make your changes again.', 'cx-sidrena' ),
+						'outletsBusy'    => __( 'The outlets are not saved, because they were also being saved somewhere else at the same moment, for example in another browser tab. Your changes are still here. Click Save outlets again.', 'cx-sidrena' ),
 						'searchProducts' => __( 'Search product…', 'cx-sidrena' ),
 						'noCatalog'      => __( 'First add products on the Products tab.', 'cx-sidrena' ),
 						'chooseOutlet'   => __( 'Select the outlet to import into.', 'cx-sidrena' ),

@@ -86,11 +86,15 @@ final class CX_Sidrena_Sale_Rule {
 	}
 
 	public static function rule_label( array $r ) {
+		$check = sprintf(
+			__( 'Suggested from today\'s sale and prices: in your own records, check the sale and price on %s', 'cx-sidrena' ),
+			$r['date']
+		);
 		if ( 'lowest_30' === $r['rule'] ) {
-			return sprintf( __( '%s: the lowest price in the 30 days before the sale', 'cx-sidrena' ), $r['date'] );
+			return sprintf( __( '%s: the lowest price in the 30 days before the sale', 'cx-sidrena' ), $r['date'] ) . '. ' . $check;
 		}
 		if ( 'regular' === $r['rule'] ) {
-			return sprintf( __( '%s: the regular price before the sale', 'cx-sidrena' ), $r['date'] );
+			return sprintf( __( '%s: the regular price before the sale', 'cx-sidrena' ), $r['date'] ) . '. ' . $check;
 		}
 		return sprintf( __( '%s: no rule for this date, enter the bazna cijena', 'cx-sidrena' ), $r['date'] );
 	}

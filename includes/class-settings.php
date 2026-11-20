@@ -15,6 +15,8 @@ class CX_Sidrena_Settings {
 
 	const KEEP_DAYS_DEFAULT = 1461;
 
+	const KEEP_DAYS_MIN = 30;
+
 	private static $instance = null;
 
 	private $settings = null;
@@ -153,7 +155,7 @@ class CX_Sidrena_Settings {
 			'export_format'  => $this->sanitize_format( isset( $settings['export_format'] ) ? $settings['export_format'] : 'xml' ),
 			'file_oblik'     => $this->sanitize_file_part( isset( $settings['file_oblik'] ) ? $settings['file_oblik'] : 'webshop', 'webshop' ),
 			'file_adresa'    => sanitize_text_field( isset( $settings['file_adresa'] ) ? $settings['file_adresa'] : '' ),
-			'file_oznaka'      => $this->normalize_oznaka( isset( $settings['file_oznaka'] ) ? $settings['file_oznaka'] : '001' ) ?: '001',
+			'file_oznaka'      => $this->webshop_code( isset( $settings['file_oznaka'] ) ? $settings['file_oznaka'] : '001' ),
 			'file_pohrana'     => $this->sanitize_pohrana( isset( $settings['file_pohrana'] ) ? $settings['file_pohrana'] : 1 ),
 			'file_oib'         => self::LEGAL_ID_REFUSED === $oib['status'] ? $prev_oib : $oib['value'],
 			'brand_taxonomy'   => $this->sanitize_brand_taxonomy( isset( $settings['brand_taxonomy'] ) ? $settings['brand_taxonomy'] : '' ),
@@ -350,6 +352,21 @@ class CX_Sidrena_Settings {
 		return self::LEGAL_ID_REFUSED === $check['status'] ? '' : $check['value'];
 	}
 
+	private function webshop_code( $value ) {
+		$code = $this->normalize_oznaka( $value ) ?: '001';
+		$old  = $this->normalize_oznaka( (string) $this->get( 'file_oznaka', '001' ) ) ?: '001';
+		if ( strtoupper( $code ) === strtoupper( $old ) || ! class_exists( 'CX_Sidrena_Poslovnice' ) ) {
+			return $code;
+		}
+		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $row ) {
+			if ( strtoupper( (string) $row['oznaka'] ) === strtoupper( $code ) ) {
+				return $old;
+			}
+		}
+
+		return $code;
+	}
+
 	public function normalize_oznaka( $value ) {
 		$value = is_string( $value ) || is_numeric( $value ) ? (string) $value : '';
 		$value = sanitize_text_field( $value );
@@ -426,7 +443,7 @@ class CX_Sidrena_Settings {
 		return '' !== $marka ? $marka : $this->manual_marka();
 	}
 
-	public function product_marka( $product ) {
+	public function product_marka( $product, $ours = null ) {
 		$manual = $this->manual_marka();
 		$tax    = (string) $this->get( 'brand_taxonomy', '' );
 
@@ -434,8 +451,11 @@ class CX_Sidrena_Settings {
 			$tax = 'product_brand';
 		}
 
-		if ( '' === $tax || ! taxonomy_exists( $tax ) || ! $product instanceof WC_Product ) {
+		if ( ! $product instanceof WC_Product ) {
 			return $manual;
+		}
+		if ( '' === $tax || ! taxonomy_exists( $tax ) ) {
+			return $this->imported_marka( $product, $manual, $ours );
 		}
 
 		$ids = array( (int) $product->get_id() );
@@ -466,7 +486,22 @@ class CX_Sidrena_Settings {
 			}
 		}
 
-		return $manual;
+		return $this->imported_marka( $product, $manual, $ours );
+	}
+
+	private function imported_marka( $product, $fallback, $ours = null ) {
+		$ids = array( (int) $product->get_id() );
+		if ( $product->is_type( 'variation' ) ) {
+			$ids[] = (int) $product->get_parent_id();
+		}
+		foreach ( $ids as $n => $id ) {
+			$marka = 0 === $n && null !== $ours ? trim( (string) $ours ) : ( $id > 0 ? trim( (string) get_post_meta( $id, CX_Sidrena_Feed_Rows::META_MARKA, true ) ) : '' );
+			if ( '' !== $marka ) {
+				return $marka;
+			}
+		}
+
+		return $fallback;
 	}
 
 	public function assign_product_marka( $product, $marka ) {
@@ -551,7 +586,7 @@ class CX_Sidrena_Settings {
 			return 0;
 		}
 
-		return min( max( $n, CX_Sidrena_Archive::PUBLIC_DAYS ), 36525 );
+		return min( max( $n, self::KEEP_DAYS_MIN ), 36525 );
 	}
 
 	public function get_i18n_value( $key, $lang ) {

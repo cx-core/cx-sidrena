@@ -15,12 +15,10 @@ $ready     = $status->fill_ready();
 $running   = $status->running_fill();
 $n_missing = count( $scan['missing'] );
 $me        = wp_get_current_user();
+$n30_off   = CX_Sidrena_Plugin::woocommerce_active() && function_exists( 'cx_sidrena_n30_display_enabled' ) && ! cx_sidrena_n30_display_enabled()
+	&& ! ( class_exists( 'CX_Sidrena_Compat' ) && CX_Sidrena_Compat::lowest_price_plugin_active() );
 $fmt_time  = function ( $ts ) {
-	$day = wp_date( 'Y-m-d', $ts );
-	if ( wp_date( 'Y-m-d' ) === $day ) {
-		return sprintf( __( 'today at %s', 'cx-sidrena' ), wp_date( 'H:i', $ts ) );
-	}
-	return sprintf( __( 'on %1$s at %2$s', 'cx-sidrena' ), wp_date( 'j.n.Y.', $ts ), wp_date( 'H:i', $ts ) );
+	return CX_Sidrena_Archive::legal_when( $ts );
 };
 ?>
 <div class="cx-status-wrap">
@@ -35,6 +33,9 @@ $fmt_time  = function ( $ts ) {
 		<?php elseif ( 'nobazna' === $_GET['cx_updated'] ) : ?>
 			<?php ?>
 			<div class="notice notice-error is-dismissible"><p><?php echo esc_html( CX_Sidrena_Export::no_bazna_message() ); ?></p></div>
+		<?php elseif ( 'nooib' === $_GET['cx_updated'] ) : ?>
+			<?php ?>
+			<div class="notice notice-error is-dismissible"><p><?php echo esc_html( CX_Sidrena_Export::no_legal_id_message() ); ?></p></div>
 		<?php elseif ( 'busy' === $_GET['cx_updated'] ) : ?>
 			<?php ?>
 			<div class="notice notice-info is-dismissible"><p><?php echo esc_html__( 'The price list is being generated right now. As soon as that is done, it will be generated once more.', 'cx-sidrena' ); ?></p></div>
@@ -62,6 +63,21 @@ $fmt_time  = function ( $ts ) {
 				<li><?php echo esc_html( sprintf( __( 'Customers now see the CX Sidrena label "%s", without a tooltip.', 'cx-sidrena' ), CX_Sidrena_Settings::instance()->format_prefix_with_date( (string) CX_Sidrena_Settings::instance()->get( 'prefix' ), (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) ) . ':' ) ); ?></li>
 			</ul>
 			<p><a class="button" href="<?php echo esc_url( wp_nonce_url( add_query_arg( 'cx_sidrena_takeover_seen', '1', CX_Sidrena_Admin_Status::url() ), 'cx_sidrena_takeover_seen' ) ); ?>"><?php echo esc_html__( 'Close', 'cx-sidrena' ); ?></a></p>
+		</div>
+	<?php endif; ?>
+
+	<?php if ( $export->waiting_for_legal_id() ) : ?>
+		<?php
+		?>
+		<div class="cx-status__banner cx-status__banner--red" id="cx-status-no-oib" role="status">
+			<p class="cx-status__headline"><?php echo esc_html__( 'The price list is not published: the OIB, MBO or MIBPG is missing.', 'cx-sidrena' ); ?></p>
+			<p>
+				<?php echo esc_html__( 'The Pravilnik requires it in the name of every price list file. Until you enter it, no new price list is made and price changes are not published.', 'cx-sidrena' ); ?>
+				<?php if ( $export->ever_published() ) : ?>
+					<?php echo esc_html__( 'The last published price list stays public.', 'cx-sidrena' ); ?>
+				<?php endif; ?>
+			</p>
+			<p><a class="button button-primary" href="<?php echo esc_url( $settings_url . '#cx-oib-row' ); ?>"><?php echo esc_html__( 'Open Settings', 'cx-sidrena' ); ?></a></p>
 		</div>
 	<?php endif; ?>
 
@@ -107,7 +123,8 @@ $fmt_time  = function ( $ts ) {
 			<p class="cx-status__headline"><?php echo esc_html( sprintf( __( 'Products that need attention: %d.', 'cx-sidrena' ), $attention ) ); ?>
 				<a class="button" href="#cx-attention"><?php echo esc_html__( 'Show', 'cx-sidrena' ); ?></a></p>
 		</div>
-	<?php else : ?>
+	<?php elseif ( ! $export->waiting_for_legal_id() ) : ?>
+		<?php ?>
 		<div class="cx-status__banner cx-status__banner--green" id="cx-status-all-set" role="status"<?php echo ( $display && $display['missed'] ) ? ' hidden' : ''; ?>>
 			<p class="cx-status__headline">
 				<?php echo esc_html__( 'All set. Every product has a bazna cijena.', 'cx-sidrena' ); ?>
@@ -123,7 +140,7 @@ $fmt_time  = function ( $ts ) {
 		<?php ?>
 		<div class="cx-status__display" id="cx-display" data-state="<?php echo esc_attr( $display['state'] ); ?>">
 			<div class="cx-status__banner cx-status__banner--yellow" id="cx-display-bad" role="status"<?php echo $display['missed'] ? '' : ' hidden'; ?>>
-				<p class="cx-status__headline"><?php echo esc_html__( 'On the product page customers do not see the bazna cijena (or the struck lowest price next to its caption): the theme hides it or draws its own price.', 'cx-sidrena' ); ?></p>
+				<p class="cx-status__headline"><?php echo esc_html__( 'On the product page customers do not see the bazna cijena (or the line with the lowest price in 30 days): the theme hides it or draws its own price.', 'cx-sidrena' ); ?></p>
 				<p>
 					<span class="cx-display__where"><?php echo esc_html( CX_Sidrena_Admin_Status::display_where( $display['missed'] ) ); ?></span>
 					<a class="cx-display__product" href="<?php echo esc_url( $display['url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'View the product', 'cx-sidrena' ); ?></a>
@@ -146,15 +163,6 @@ $fmt_time  = function ( $ts ) {
 		<p class="cx-status__line"><?php echo esc_html( CX_Sidrena_Export::b2b_message() ); ?></p>
 	<?php endif; ?>
 
-	<?php if ( ! CX_Sidrena_Settings::instance()->is_b2b_only() && '' === CX_Sidrena_Settings::instance()->legal_id() ) : ?>
-		<?php ?>
-		<p class="cx-status__line">
-			<?php echo esc_html__( 'OIB, MBO or MIBPG is missing. The official name of the price list file must include it; now it does not.', 'cx-sidrena' ); ?>
-			<?php ?>
-			<a href="<?php echo esc_url( $settings_url . '#cx-oib-row' ); ?>"><?php echo esc_html__( 'Open Settings', 'cx-sidrena' ); ?></a>
-		</p>
-	<?php endif; ?>
-
 	<?php if ( $status->address_missing() ) : ?>
 		<p class="cx-status__line">
 			<?php echo esc_html__( 'Shop address is missing. The price list file is named after the web address.', 'cx-sidrena' ); ?>
@@ -162,9 +170,91 @@ $fmt_time  = function ( $ts ) {
 		</p>
 	<?php endif; ?>
 
+	<?php
+	$unpub = CX_Sidrena_Catalog::instance()->unpublished_services();
+	$lines = array();
+	if ( count( $unpub ) > 3 ) {
+		$lines[] = sprintf( __( 'Services not in the price list because they have no date or bazna cijena: %d.', 'cx-sidrena' ), count( $unpub ) );
+	} else {
+		foreach ( $unpub as $one ) {
+			if ( 'no_bazna' === $one['reason'] ) {
+				$lines[] = sprintf( __( 'Service %1$s is not in the price list because it has no bazna cijena. Enter its price on %2$s as the bazna cijena.', 'cx-sidrena' ), $one['naziv'], rtrim( CX_Sidrena_Money::customer_date( $one['date'] ), '.' ) );
+			} elseif ( 'no_date' === $one['reason'] ) {
+				$lines[] = sprintf( __( 'Service %s is not in the price list because its bazna cijena has no date. Enter the day the bazna cijena is from.', 'cx-sidrena' ), $one['naziv'] );
+			} else {
+				$lines[] = sprintf( __( 'Service %s is not in the price list because it has no date and no bazna cijena. Enter the day you started offering it (10.9.2026. for any day before) and its price on that day.', 'cx-sidrena' ), $one['naziv'] );
+			}
+		}
+	}
+	?>
+	<?php foreach ( $lines as $line ) : ?>
+		<p class="cx-status__line">
+			<?php ?>
+			<?php echo CX_Sidrena_Feed_Files::instance()->text_html( $line, true ); ?>
+			<a href="<?php echo esc_url( $settings_url . '#cx-items' ); ?>"><?php echo esc_html__( 'Open Settings', 'cx-sidrena' ); ?></a>
+		</p>
+	<?php endforeach; ?>
+
+	<?php $upit_products = CX_Sidrena_Upit::instance()->count_products(); ?>
+	<?php if ( $upit_products > 0 ) : ?>
+		<?php ?>
+		<p class="cx-status__line">
+			<?php  ?>
+			<?php echo esc_html( sprintf( __( 'Products without a displayed price, in Services with price by agreement: %d.', 'cx-sidrena' ), $upit_products ) ); ?>
+			<a href="<?php echo esc_url( $settings_url . '#cx-upit' ); ?>"><?php echo esc_html__( 'Open Settings', 'cx-sidrena' ); ?></a>
+		</p>
+	<?php endif; ?>
+
+	<?php foreach ( CX_Sidrena_Poslovnice::instance()->problems() as $place ) : ?>
+		<?php
+		$red  = in_array( $place['type'], array( 'same_code_webshop', 'same_code_pair' ), true );
+		$tell = 'same_code_pair' === $place['type'] && $place['locked'];
+		?>
+		<p class="cx-status__line<?php echo $red ? ' cx-status__line--red' : ''; ?>">
+			<?php
+			switch ( $place['type'] ) {
+				case 'no_address':
+					$text = sprintf( __( "Outlet %s has no address, so that part of its price list's file name is empty. Enter the address.", 'cx-sidrena' ), $place['naziv'] );
+					break;
+				case 'no_kind':
+					$text = sprintf( __( "Outlet %s has no type, so that part of its price list's file name is empty. Enter the type, e.g. prodavaonica.", 'cx-sidrena' ), $place['naziv'] );
+					break;
+				case 'no_both':
+					$text = sprintf( __( "Outlet %s has no address and no type, so those parts of its price list's file name are empty. Enter both.", 'cx-sidrena' ), $place['naziv'] );
+					break;
+				case 'same_code_webshop':
+					$text = $place['locked']
+						? sprintf( __( "Outlet %1\$s has the label %2\$s, which the webshop also has, so their price lists share one archive and one storage number. %1\$s has already published a price list, so its label no longer changes: give the webshop another label in Outlets. The address of the webshop's price list stays the same.", 'cx-sidrena' ), $place['naziv'], $place['oznaka'] )
+						: sprintf( __( 'Outlet %1$s has the label %2$s, which the webshop also has, so their price lists share one archive and one storage number. %1$s has not published a price list yet: give it another label in Outlets. The webshop keeps %2$s.', 'cx-sidrena' ), $place['naziv'], $place['oznaka'] );
+					break;
+				case 'same_code_pair':
+					$text = $place['locked']
+						? sprintf( __( 'Outlets %1$s and %2$s have the labels %3$s and %4$s, which differ only in letter case, so their price lists share one archive and one storage number. Both have already published price lists, so their labels no longer change here. Tell us and we will correct it.', 'cx-sidrena' ), $place['naziv'], $place['naziv2'], $place['oznaka'], $place['oznaka2'] )
+						: sprintf( __( 'Outlets %1$s and %2$s have the labels %3$s and %4$s, which differ only in letter case, so their price lists share one archive and one storage number. %2$s has not published a price list yet: give it another label in Outlets.', 'cx-sidrena' ), $place['naziv'], $place['naziv2'], $place['oznaka'], $place['oznaka2'] );
+					break;
+				default:
+					$text = sprintf( __( 'Place of sale %s has no products, so it has no price list.', 'cx-sidrena' ), $place['naziv'] );
+			}
+			echo CX_Sidrena_Feed_Files::instance()->text_html( $text, true );
+			?>
+			<?php if ( $tell ) : ?>
+				<a href="<?php echo esc_url( CX_Sidrena_Admin_Status::report_links()['bug']['url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'Tell us', 'cx-sidrena' ); ?></a>
+			<?php else : ?>
+				<a href="<?php echo esc_url( $settings_url . '#cx-outlets' ); ?>"><?php echo esc_html__( 'Open Settings', 'cx-sidrena' ); ?></a>
+			<?php endif; ?>
+		</p>
+	<?php endforeach; ?>
+
+	<?php if ( $n30_off ) : ?>
+		<p class="cx-status__line cx-status__line--n30">
+			<?php echo esc_html__( 'Customers do not see the lowest price in 30 days on products on sale: showing it is turned off.', 'cx-sidrena' ); ?>
+			<a href="<?php echo esc_url( $settings_url . '#cx-n30' ); ?>"><?php echo esc_html__( 'Open Settings', 'cx-sidrena' ); ?></a>
+		</p>
+	<?php endif; ?>
+
 	<?php if ( $status->own_badge_theme() ) : ?>
 		<p class="cx-status__line">
-			<?php echo esc_html__( 'Your theme shows its own discount percentage. CX Sidrena cannot check it. It may be calculated from the regular price.', 'cx-sidrena' ); ?>
+			<?php echo esc_html__( 'Your theme shows its own discount percentage. CX Sidrena cannot check how it is calculated.', 'cx-sidrena' ); ?>
 			<a href="<?php echo esc_url( $settings_url . '#cx-badge' ); ?>"><?php echo esc_html__( 'Hide it', 'cx-sidrena' ); ?></a>
 			· <a href="<?php echo esc_url( CX_Sidrena_Admin_Status::report_links()['bug']['url'] ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'Tell us', 'cx-sidrena' ); ?></a>
 		</p>
@@ -182,7 +272,7 @@ $fmt_time  = function ( $ts ) {
 		</a>
 		<div class="cx-status__tile">
 			<span class="cx-status__num"><?php echo esc_html( (string) $scan['on_sale'] ); ?></span>
-			<span class="cx-status__desc"><?php echo esc_html__( 'On sale now, with the lowest price in 30 days', 'cx-sidrena' ); ?></span>
+			<span class="cx-status__desc"><?php echo $n30_off ? esc_html__( 'On sale now', 'cx-sidrena' ) : esc_html__( 'On sale now, with the lowest price in 30 days', 'cx-sidrena' ); ?></span>
 		</div>
 		<div class="cx-status__tile">
 			<?php if ( $scan['with'] < 1 && ! $feed ) : ?>
@@ -196,23 +286,26 @@ $fmt_time  = function ( $ts ) {
 				if ( $first > 0 && ( ! $next || $first < $next ) ) {
 					$next = $first;
 				}
+				if ( $export->waiting_for_legal_id() ) {
+					$next = 0;
+				}
 				?>
 				<span class="cx-status__num">—</span>
 				<span class="cx-status__desc">
 					<?php echo esc_html__( 'Price list', 'cx-sidrena' ); ?>: <?php echo esc_html__( 'Not created yet.', 'cx-sidrena' ); ?>
 					<?php if ( $next ) : ?>
 						<?php  ?>
-						<?php echo esc_html( sprintf( __( 'Next: %s.', 'cx-sidrena' ), wp_date( 'j.n.Y. H:i', $next ) ) ); ?>
+						<?php echo esc_html( sprintf( __( 'Next: %s.', 'cx-sidrena' ), CX_Sidrena_Archive::legal_date( 'j.n.Y. H:i', $next ) ) ); ?>
 					<?php endif; ?>
 				</span>
 			<?php else : ?>
 				<span class="cx-status__num"><?php echo esc_html( $fmt_time( $feed ) ); ?></span>
 				<span class="cx-status__desc">
 					<?php echo esc_html__( 'Price list', 'cx-sidrena' ); ?>
-					<?php $next = $export->get_next_daily_timestamp(); ?>
+					<?php $next = $export->waiting_for_legal_id() ? 0 : $export->get_next_daily_timestamp(); ?>
 					<?php if ( $next ) : ?>
 						<?php  ?>
-						· <?php echo esc_html( sprintf( __( 'next: %s', 'cx-sidrena' ), wp_date( 'j.n.Y. H:i', $next ) ) ); ?>
+						· <?php echo esc_html( sprintf( __( 'next: %s', 'cx-sidrena' ), CX_Sidrena_Archive::legal_date( 'j.n.Y. H:i', $next ) ) ); ?>
 					<?php endif; ?>
 					· <a href="<?php echo esc_url( $export->get_public_url() ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( strtoupper( $export->export_format() ) ); ?></a>
 					· <a href="<?php echo esc_url( $export->get_cjenik_url() ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html__( 'Page', 'cx-sidrena' ); ?></a>

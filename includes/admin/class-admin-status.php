@@ -108,7 +108,7 @@ class CX_Sidrena_Admin_Status {
 			)
 		);
 
-		$out = array( 'total' => 0, 'with' => 0, 'missing' => array(), 'late' => array(), 'not_lower' => array(), 'on_sale' => 0, 'rows' => array() );
+		$out = array( 'total' => 0, 'with' => 0, 'missing' => array(), 'late' => array(), 'n30_reminder' => array(), 'on_sale' => 0, 'rows' => array() );
 		$by_rule = class_exists( 'CX_Sidrena_Dates' ) && method_exists( 'CX_Sidrena_Dates', 'date_for' );
 		$dated   = array();
 		foreach ( (array) $rows as $r ) {
@@ -150,18 +150,21 @@ class CX_Sidrena_Admin_Status {
 			}
 		}
 
-		if ( function_exists( 'wc_get_product_ids_on_sale' ) && class_exists( 'CX_Sidrena_Frontend' ) ) {
+		if ( function_exists( 'wc_get_product_ids_on_sale' ) && function_exists( 'cx_sidrena_n30_prior' ) ) {
+			$remind = class_exists( 'CX_Sidrena_Frontend' ) && CX_Sidrena_Frontend::lowest_line_on();
 			foreach ( wc_get_product_ids_on_sale() as $sid ) {
 				$sid = (int) $sid;
 				if ( ! isset( $out['rows'][ $sid ] ) ) {
 					continue;
 				}
 				$product = wc_get_product( $sid );
-				$state   = $product ? CX_Sidrena_Frontend::instance()->sale_state( $product ) : null;
-				if ( null !== $state && 'not_lower' === $state['kind'] ) {
-					$out['not_lower'][] = $sid;
-				} elseif ( $product && $product->is_on_sale() ) {
-					$out['on_sale']++;
+				if ( ! $product || ! $product->is_on_sale() ) {
+					continue;
+				}
+				$out['on_sale']++;
+				$low = $remind ? (string) cx_sidrena_n30_prior( $product ) : '';
+				if ( '' !== $low && (float) $product->get_sale_price() >= (float) $low ) {
+					$out['n30_reminder'][] = $sid;
 				}
 			}
 		}
@@ -264,7 +267,7 @@ class CX_Sidrena_Admin_Status {
 	public function problems() {
 		$s    = $this->scan();
 		$list = array();
-		foreach ( array( 'missing', 'two_cat', 'late', 'not_lower' ) as $kind ) {
+		foreach ( array( 'missing', 'two_cat', 'late', 'n30_reminder' ) as $kind ) {
 			foreach ( $s[ $kind ] as $id ) {
 				$list[] = array( 'id' => $id, 'problem' => $kind );
 			}
@@ -303,7 +306,7 @@ class CX_Sidrena_Admin_Status {
 			case 'late':
 				return __( 'Bazna cijena date is later than expected', 'cx-sidrena' );
 			default:
-				return __( 'Sale price is not lower than the lowest price in the last 30 days. Shown as a regular price.', 'cx-sidrena' );
+				return __( 'The sale price is not lower than the lowest price in the 30 days before the sale. Customers see it as a sale. If it is not a reduction, enter it as the regular price.', 'cx-sidrena' );
 		}
 	}
 
@@ -327,6 +330,9 @@ class CX_Sidrena_Admin_Status {
 	public function red_reason( $now = null ) {
 		$s = $this->scan();
 		if ( $s['with'] < 1 || 'yes' !== CX_Sidrena_Settings::instance()->get( 'daily_xml' ) || CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			return null;
+		}
+		if ( CX_Sidrena_Export::instance()->waiting_for_legal_id() ) {
 			return null;
 		}
 

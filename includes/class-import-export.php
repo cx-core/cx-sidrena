@@ -120,57 +120,75 @@ class CX_Sidrena_Import_Export {
 		}
 
 		foreach ( isset( $data['meta_data'] ) ? (array) $data['meta_data'] : array() as $m ) {
-			if ( isset( $m['key'], $m['value'] ) && in_array( $m['key'], array( CX_SIDRENA_META_PRICE, CX_SIDRENA_META_DATE ), true ) && '' === trim( (string) $m['value'] ) ) {
+			if ( isset( $m['key'], $m['value'] ) && self::is_ours( (string) $m['key'] ) && '' === trim( (string) $m['value'] ) ) {
 				self::keep_stored( $product, $m['key'] );
 			}
 		}
 
-		if ( isset( $data['sidrena_cijena_cjm'] ) ) {
-			$cjm = 'yes' === strtolower( trim( (string) $data['sidrena_cijena_cjm'] ) ) ? 'yes' : '';
-			if ( '' === $cjm ) {
-				$product->delete_meta_data( CX_SIDRENA_META_CJM );
-			} else {
+		$cjm = self::cell( $data, 'sidrena_cijena_cjm' );
+		if ( null !== $cjm ) {
+			if ( 'yes' === strtolower( $cjm ) ) {
 				$product->update_meta_data( CX_SIDRENA_META_CJM, 'yes' );
+			} else {
+				$product->delete_meta_data( CX_SIDRENA_META_CJM );
 			}
 		}
 
-		if ( isset( $data['sidrena_cijena_cjm_suffix'] ) ) {
-			$suffix = sanitize_text_field( (string) $data['sidrena_cijena_cjm_suffix'] );
-			if ( '' === $suffix ) {
-				$product->delete_meta_data( CX_SIDRENA_META_CJM_SUFFIX );
-			} else {
-				$product->update_meta_data( CX_SIDRENA_META_CJM_SUFFIX, $suffix );
-			}
+		$suffix = self::cell( $data, 'sidrena_cijena_cjm_suffix' );
+		if ( '' === $suffix ) {
+			$product->delete_meta_data( CX_SIDRENA_META_CJM_SUFFIX );
+		} elseif ( null !== $suffix ) {
+			$product->update_meta_data( CX_SIDRENA_META_CJM_SUFFIX, $suffix );
 		}
 
-		if ( isset( $data['sidrena_naziv_posebnog_oblika'] ) ) {
-			$name = sanitize_text_field( (string) $data['sidrena_naziv_posebnog_oblika'] );
-			if ( '' === $name ) {
-				$product->delete_meta_data( CX_SIDRENA_META_OBLIK );
-			} else {
-				$product->update_meta_data( CX_SIDRENA_META_OBLIK, $name );
-			}
+		$name = self::cell( $data, 'sidrena_naziv_posebnog_oblika' );
+		if ( '' === $name ) {
+			$product->delete_meta_data( CX_SIDRENA_META_OBLIK );
+		} elseif ( null !== $name ) {
+			$product->update_meta_data( CX_SIDRENA_META_OBLIK, $name );
 		}
 
-		if ( isset( $data['sidrena_jedinica_mjere'] ) ) {
-			$unit = sanitize_text_field( (string) $data['sidrena_jedinica_mjere'] );
-			if ( '' === $unit ) {
-				$product->delete_meta_data( CX_SIDRENA_META_JEDINICA );
-			} else {
-				$product->update_meta_data( CX_SIDRENA_META_JEDINICA, $unit );
-			}
+		$unit = self::cell( $data, 'sidrena_jedinica_mjere' );
+		if ( '' === $unit ) {
+			$product->delete_meta_data( CX_SIDRENA_META_JEDINICA );
+		} elseif ( null !== $unit ) {
+			$product->update_meta_data( CX_SIDRENA_META_JEDINICA, $unit );
 		}
 
-		if ( isset( $data['sidrena_cijena_jedinice_mjere'] ) ) {
-			$unit_price = $meta->normalize_price( $data['sidrena_cijena_jedinice_mjere'] );
-			if ( '' === $unit_price ) {
-				$product->delete_meta_data( CX_SIDRENA_META_JEDINICA_CIJENA );
-			} else {
-				$product->update_meta_data( CX_SIDRENA_META_JEDINICA_CIJENA, $unit_price );
+		$unit_price = self::cell( $data, 'sidrena_cijena_jedinice_mjere' );
+		if ( '' === $unit_price ) {
+			$product->delete_meta_data( CX_SIDRENA_META_JEDINICA_CIJENA );
+		} elseif ( null !== $unit_price ) {
+			$read = CX_Sidrena_Money::read_amount( $unit_price );
+			if ( '' === $read['error'] && '' !== $read['value'] ) {
+				$product->update_meta_data( CX_SIDRENA_META_JEDINICA_CIJENA, $read['value'] );
 			}
 		}
 
 		return $product;
+	}
+
+	private static function cell( $data, $key ) {
+		if ( ! isset( $data[ $key ] ) ) {
+			return null;
+		}
+
+		$value = sanitize_text_field( (string) $data[ $key ] );
+		if ( '' === $value ) {
+			return null;
+		}
+
+		return '-' === $value ? '' : $value;
+	}
+
+	private static function is_ours( $key ) {
+		foreach ( array( '_sidrena_', '_bazna_', '_cx_sidrena_' ) as $prefix ) {
+			if ( 0 === strpos( $key, $prefix ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private static function keep_stored( $product, $key ) {

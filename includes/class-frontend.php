@@ -40,6 +40,8 @@ class CX_Sidrena_Frontend {
 
 		add_filter( 'woocommerce_get_price_html', array( $this, 'price_block' ), 9999, 2 );
 		CX_Sidrena_Badge::instance();
+		add_filter( 'woocommerce_available_variation', array( $this, 'add_unit_data' ), 12, 3 );
+		add_filter( 'woocommerce_available_variation', array( $this, 'add_n30_data' ), 11, 3 );
 
 		if ( CX_Sidrena_Settings::instance()->is_auto_display_enabled() ) {
 			add_filter( 'render_block_woocommerce/product-price', array( $this, 'append_to_price_block' ), 20, 3 );
@@ -164,37 +166,74 @@ class CX_Sidrena_Frontend {
 	}
 
 	private function lowest_part( $html, $product, $own_row = false ) {
+		return CX_Sidrena_Compat::merge_price_html( $this->sale_part( $html, $product, $own_row ), $this->unit_line( $product, $own_row ), false );
+	}
+
+	private function sale_part( $html, $product, $own_row = false ) {
 		$state = $this->sale_state( $product );
-		if ( null === $state || 'range' === $state['kind'] ) {
+		if ( null === $state || 'sale' !== $state['kind'] || ! self::lowest_line_on() || '' === $state['low'] ) {
 			return $html;
 		}
 
-		$sale = wc_get_price_to_display( $product, array( 'price' => $state['sale'] ) );
-		if ( 'not_lower' === $state['kind'] ) {
-			return $this->price_anew( $html, wc_price( $sale ) . $product->get_price_suffix(), $own_row );
-		}
-
-		if ( abs( (float) $state['prior'] - (float) $state['regular'] ) > 0.0001 ) {
-			$prior = wc_get_price_to_display( $product, array( 'price' => $state['prior'] ) );
-			$html  = $this->price_anew( $html, wc_format_sale_price( $prior, $sale ) . $product->get_price_suffix(), $own_row );
-		}
-
-		return $html . $this->caption_html( $product->is_type( 'variable' ), $own_row );
+		return $html . $this->lowest_line( $product, $state, $own_row );
 	}
 
-	private function price_anew( $html, $amounts, $own_row ) {
-		$kept = $own_row ? CX_Sidrena_Compat::replace_price_element_content( $html, $amounts ) : null;
-
-		return null !== $kept ? $kept : $amounts;
+	public static function lowest_line_on() {
+		return function_exists( 'cx_sidrena_n30_display_enabled' ) && cx_sidrena_n30_display_enabled() && ! CX_Sidrena_Compat::lowest_price_plugin_active();
 	}
 
-	private function caption_html( $on_parent, $own_row = false ) {
-		return '<span class="bazna-najniza30' . ( $on_parent ? ' bazna-najniza30--variable' : '' ) . ( $own_row ? ' ' . self::OWN_ROW : '' ) . '" style="display:block">'
-			. esc_html__( 'Lowest price in the 30 days before the discount', 'cx-sidrena' ) . '</span>';
+	private function lowest_line( $product, $state, $own_row = false ) {
+		$amount = wc_price( wc_get_price_to_display( $product, array( 'price' => $state['low'] ) ) );
+		if ( abs( (float) $state['high'] - (float) $state['low'] ) > 0.0001 ) {
+			$amount .= ' – ' . wc_price( wc_get_price_to_display( $product, array( 'price' => $state['high'] ) ) );
+		}
+		$text = sprintf(
+			esc_html__( 'Lowest price in the 30 days before the discount: %s', 'cx-sidrena' ),
+			$amount
+		);
+
+		return '<span class="bazna-najniza30' . ( $product->is_type( 'variable' ) ? ' bazna-najniza30--variable' : '' ) . ( $own_row ? ' ' . self::OWN_ROW : '' ) . '" style="display:block">'
+			. $text . '</span>';
+	}
+
+	public function unit_line( $product, $own_row = false ) {
+		if ( ! $product instanceof WC_Product || ! $this->unit_on_page( $product ) ) {
+			return '';
+		}
+
+		$meta = CX_Sidrena_Product_Meta::instance();
+		$unit = $meta->unit_price( $product );
+		if ( null === $unit || ! $unit['page'] ) {
+			return '';
+		}
+
+		return '<span class="cx-sidrena-jm' . ( $own_row ? ' ' . self::OWN_ROW : '' ) . '">'
+			. '<span class="cx-sidrena-sr">' . esc_html__( 'Unit price:', 'cx-sidrena' ) . ' </span>'
+			. $meta->unit_price_html( $unit ) . '</span>';
+	}
+
+	private function unit_on_page( $product ) {
+		if ( $product->is_type( 'variation' ) && wp_doing_ajax() && isset( $_GET['wc-ajax'] ) && 'get_variation' === $_GET['wc-ajax'] ) {
+			return true;
+		}
+
+		return is_singular( 'product' ) && $this->is_queried_product( $product );
+	}
+
+	public function add_unit_data( $data, $product, $variation ) {
+		$data['cx_jm_html'] = $variation instanceof WC_Product ? $this->unit_line( $variation ) : '';
+
+		return $data;
+	}
+
+	public function add_n30_data( $data, $product, $variation ) {
+		$data['cx_n30_html'] = $variation instanceof WC_Product ? $this->sale_part( '', $variation ) : '';
+
+		return $data;
 	}
 
 	public function sale_state( $product ) {
-		if ( ! $product instanceof WC_Product || ! function_exists( 'cx_sidrena_n30_prior' ) || ! cx_sidrena_n30_display_enabled() ) {
+		if ( ! $product instanceof WC_Product || ! function_exists( 'cx_sidrena_n30_prior' ) || ! $product->is_on_sale() ) {
 			return null;
 		}
 
@@ -203,7 +242,7 @@ class CX_Sidrena_Frontend {
 		}
 
 		if ( $product->is_type( 'grouped' ) ) {
-			return $product->is_on_sale() ? array( 'kind' => 'range', 'prior' => '', 'regular' => '', 'sale' => '' ) : null;
+			return self::lowest_line_on() ? self::range_state() : null;
 		}
 
 		if ( '' === (string) $product->get_price() ) {
@@ -214,53 +253,59 @@ class CX_Sidrena_Frontend {
 			return $this->variable_sale_state( $product );
 		}
 
-		$prior = cx_sidrena_n30_prior( $product );
-		if ( null === $prior || '' === $prior ) {
-			return null;
-		}
-
-		$sale = (string) $product->get_sale_price();
+		$low = (string) cx_sidrena_n30_prior( $product );
 
 		return array(
-			'kind'    => (float) $prior > (float) $sale ? 'sale' : 'not_lower',
-			'prior'   => (string) $prior,
+			'kind'    => 'sale',
 			'regular' => (string) $product->get_regular_price(),
-			'sale'    => $sale,
+			'sale'    => (string) $product->get_sale_price(),
+			'low'     => $low,
+			'high'    => $low,
 		);
 	}
 
-	private function variable_sale_state( $product ) {
-		if ( ! $product->is_on_sale() ) {
-			return null;
-		}
+	private static function range_state() {
+		return array( 'kind' => 'range', 'regular' => '', 'sale' => '', 'low' => '', 'high' => '' );
+	}
 
-		$priors = array();
-		$one    = null;
+	private function variable_sale_state( $product ) {
+		$lows = array();
+		$one  = null;
 		foreach ( $product->get_visible_children() as $variation_id ) {
 			$variation = wc_get_product( $variation_id );
 			if ( $variation && $variation->is_on_sale() && $variation->is_purchasable() ) {
-				$priors[] = (float) cx_sidrena_n30_prior( $variation );
-				$one      = array( (string) $variation->get_regular_price(), (string) $variation->get_sale_price() );
+				$lows[] = (string) cx_sidrena_n30_prior( $variation );
+				$one    = array( (string) $variation->get_regular_price(), (string) $variation->get_sale_price() );
 			}
 		}
 
-		if ( ! $priors ) {
+		if ( ! $lows ) {
 			return null;
 		}
 
 		$prices = $product->get_variation_prices( true );
 		$single = $prices['price'] && min( $prices['price'] ) === max( $prices['price'] ) && min( $prices['regular_price'] ) === max( $prices['regular_price'] );
 		if ( ! $single ) {
-			return array( 'kind' => 'range', 'prior' => '', 'regular' => '', 'sale' => '' );
+			return self::lowest_line_on() ? self::range_state() : null;
 		}
 
-		$prior = (string) min( $priors );
+		$low  = $lows[0];
+		$high = $lows[0];
+		foreach ( $lows as $l ) {
+			if ( (float) $l < (float) $low ) {
+				$low = $l;
+			}
+			if ( (float) $l > (float) $high ) {
+				$high = $l;
+			}
+		}
 
 		return array(
-			'kind'    => (float) $prior > (float) $one[1] ? 'sale' : 'not_lower',
-			'prior'   => $prior,
+			'kind'    => 'sale',
 			'regular' => $one[0],
 			'sale'    => $one[1],
+			'low'     => $low,
+			'high'    => $high,
 		);
 	}
 
@@ -389,7 +434,7 @@ class CX_Sidrena_Frontend {
 			}
 
 			$row = CX_Sidrena_Catalog::instance()->get( $product );
-			return $row ? $this->get_html_for_catalog_row( $row ) : '';
+			return ( $row && CX_Sidrena_Catalog::instance()->is_public_row( $row ) ) ? $this->get_html_for_catalog_row( $row ) : '';
 		}
 
 		$resolved = $this->current_product();
@@ -546,7 +591,7 @@ class CX_Sidrena_Frontend {
 		$raw_id = isset( $atts['id'] ) ? trim( (string) $atts['id'] ) : '';
 		if ( preg_match( '/^d(\d+)$/i', $raw_id, $match ) ) {
 			$row = CX_Sidrena_Catalog::instance()->get( $match[1] );
-			if ( ! $row ) {
+			if ( ! $row || ! CX_Sidrena_Catalog::instance()->is_public_row( $row ) ) {
 				return '';
 			}
 
@@ -579,7 +624,7 @@ class CX_Sidrena_Frontend {
 		}
 
 		$row = CX_Sidrena_Catalog::instance()->get( $item_id );
-		if ( ! $row ) {
+		if ( ! $row || ! CX_Sidrena_Catalog::instance()->is_public_row( $row ) ) {
 			return '';
 		}
 

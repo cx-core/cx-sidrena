@@ -26,7 +26,7 @@ class CX_Sidrena_Export {
 	const RETRY_OPTION     = 'cx_sidrena_rebuild_fails';
 	const RETRY_DELAYS     = array( 300, 900, 3600 );
 	const AWAIT_BAZNA      = 'cx_sidrena_await_bazna';
-	const FEED_LAYOUT      = '88';
+	const FEED_LAYOUT      = '030';
 
 	private static $instance = null;
 
@@ -238,6 +238,7 @@ class CX_Sidrena_Export {
 		$flags = array(
 			'sidrena_b2b_only'          => 'b2b',
 			'sidrena_no_bazna'          => 'nobazna',
+			'sidrena_no_legal_id'       => 'nooib',
 			'sidrena_xml_busy'          => 'busy',
 			'sidrena_poslovnice_empty'  => '2',
 			'sidrena_xml_uploads'       => '0',
@@ -357,7 +358,7 @@ class CX_Sidrena_Export {
 			return;
 		}
 
-		if ( in_array( $result->get_error_code(), array( 'sidrena_b2b_only', 'sidrena_no_bazna', 'sidrena_poslovnice_empty', 'sidrena_xml_busy' ), true ) ) {
+		if ( in_array( $result->get_error_code(), array( 'sidrena_b2b_only', 'sidrena_no_bazna', 'sidrena_no_legal_id', 'sidrena_poslovnice_empty', 'sidrena_xml_busy' ), true ) ) {
 			return;
 		}
 
@@ -384,6 +385,10 @@ class CX_Sidrena_Export {
 			}
 
 			if ( file_exists( $this->get_public_path( $this->export_format(), $oznaka ) ) ) {
+				return true;
+			}
+
+			if ( CX_Sidrena_Feed_Routes::instance()->outlet_has_nothing( $oznaka ) ) {
 				return true;
 			}
 
@@ -429,6 +434,12 @@ class CX_Sidrena_Export {
 	public function regenerate_public_xml() {
 		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
 			return $this->b2b_no_price_list();
+		}
+
+		if ( $this->waiting_for_legal_id() ) {
+			$result = $this->no_legal_id();
+			$this->after_build( $result );
+			return $result;
 		}
 
 		if ( ! $this->acquire_rebuild_lock() ) {
@@ -478,6 +489,7 @@ class CX_Sidrena_Export {
 			if ( is_wp_error( $result ) ) {
 				return $result;
 			}
+			CX_Sidrena_Feed_Files::instance()->remove_other_places_live( array() );
 
 			update_option( self::PUBLIC_OPTION, $result + array( 'layout' => self::FEED_LAYOUT ) );
 			delete_option( self::AWAIT_BAZNA );
@@ -514,16 +526,30 @@ class CX_Sidrena_Export {
 			$total  += (int) $web['count'];
 			$latest  = max( $latest, (int) $web['generated'] );
 
+			$built = array();
 			foreach ( CX_Sidrena_Poslovnice::instance()->with_products() as $outlet ) {
 				$rows   = isset( $scoped[ $outlet['oznaka'] ] ) ? $scoped[ $outlet['oznaka'] ] : null;
 				$result = $this->write_outlet_feed( $outlet, $stored, $rows );
 				if ( is_wp_error( $result ) ) {
 					return $result;
 				}
-				$stored[ $outlet['oznaka'] ] = $result;
-				$total                      += (int) $result['count'];
-				$latest                      = max( $latest, (int) $result['generated'] );
+				$built[ $outlet['oznaka'] ] = $result;
+				$total                     += (int) $result['count'];
+				$latest                     = max( $latest, (int) $result['generated'] );
 			}
+			$pages = array();
+			foreach ( CX_Sidrena_Poslovnice::instance()->with_pages() as $outlet ) {
+				if ( isset( $built[ $outlet['oznaka'] ] ) ) {
+					continue;
+				}
+				$html = CX_Sidrena_Feed_Files::instance()->write_cjenik_html( array(), $outlet['oznaka'] );
+				if ( is_wp_error( $html ) ) {
+					return $html;
+				}
+				$pages[] = $outlet['oznaka'];
+			}
+			$stored = $built;
+			CX_Sidrena_Feed_Files::instance()->remove_other_places_live( array_keys( $built ), $pages );
 
 			$meta = array(
 				'generated' => $latest > 0 ? $latest : time(),
@@ -548,6 +574,10 @@ class CX_Sidrena_Export {
 	private function regenerate_one_outlet( $oznaka ) {
 		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
 			return $this->b2b_no_price_list();
+		}
+
+		if ( $this->waiting_for_legal_id() ) {
+			return $this->no_legal_id();
 		}
 
 		$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
@@ -633,6 +663,20 @@ class CX_Sidrena_Export {
 		return false !== get_option( self::AWAIT_BAZNA, false );
 	}
 
+	public function waiting_for_legal_id() {
+		$settings = CX_Sidrena_Settings::instance();
+
+		return ! $settings->is_b2b_only() && '' === $settings->legal_id();
+	}
+
+	private function no_legal_id() {
+		return new WP_Error( 'sidrena_no_legal_id', self::no_legal_id_message() );
+	}
+
+	public static function no_legal_id_message() {
+		return __( 'The price list was not generated because the OIB, MBO or MIBPG is missing.', 'cx-sidrena' );
+	}
+
 	public static function no_bazna_message() {
 		return __( 'The price list has not been published yet because no bazna cijena has been entered. The obligation to publish applies from 17.11.2026.', 'cx-sidrena' );
 	}
@@ -678,7 +722,8 @@ class CX_Sidrena_Export {
 
 	private function write_outlet_feed( $outlet, $stored, $rows = null ) {
 		if ( null === $rows ) {
-			$rows = $this->collect_rows( false, true, isset( $outlet['products'] ) ? $outlet['products'] : array(), $outlet['oznaka'] );
+			$ids  = 'svi' === CX_Sidrena_Poslovnice::instance()->dodjela( $outlet ) ? null : ( isset( $outlet['products'] ) ? $outlet['products'] : array() );
+			$rows = $this->collect_rows( false, true, $ids, $outlet['oznaka'] );
 		}
 		return CX_Sidrena_Feed_Files::instance()->write_feed_file( $rows, $outlet['oznaka'], $outlet );
 	}

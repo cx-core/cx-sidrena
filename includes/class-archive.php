@@ -6,7 +6,7 @@ class CX_Sidrena_Archive {
 
 	const LEGAL_TIMEZONE = 'Europe/Zagreb';
 
-	const PUBLIC_DAYS = 30;
+	const PUBLIC_DAYS = 15;
 
 	const KEPT_PREFIX = 'cuvano-';
 
@@ -43,6 +43,13 @@ class CX_Sidrena_Archive {
 		return wp_date( $format, null === $timestamp ? time() : (int) $timestamp, self::legal_timezone() );
 	}
 
+	public static function legal_when( $timestamp, $now = null ) {
+		if ( self::legal_date( 'Y-m-d', $timestamp ) === self::legal_date( 'Y-m-d', $now ) ) {
+			return sprintf( __( 'today at %s', 'cx-sidrena' ), self::legal_date( 'H:i', $timestamp ) );
+		}
+		return sprintf( __( 'on %1$s at %2$s', 'cx-sidrena' ), self::legal_date( 'j.n.Y.', $timestamp ), self::legal_date( 'H:i', $timestamp ) );
+	}
+
 	public function legal_filename( $format = '', $timestamp = 0, $pohrana = 0, $outlet = null, $vrsta = 'proizvod' ) {
 		$settings = CX_Sidrena_Settings::instance();
 		$format   = '' === $format ? CX_Sidrena_Feed_Files::instance()->export_format() : CX_Sidrena_Feed_Files::instance()->sanitize_ext( $format );
@@ -51,7 +58,7 @@ class CX_Sidrena_Archive {
 		$dt->setTimezone( $tz );
 
 		if ( is_array( $outlet ) ) {
-			$oblik  = $settings->sanitize_file_part( isset( $outlet['oblik'] ) ? $outlet['oblik'] : '', 'webshop' );
+			$oblik  = $settings->sanitize_file_part( isset( $outlet['oblik'] ) ? $outlet['oblik'] : '', '' );
 			$adresa = $settings->sanitize_file_part( isset( $outlet['adresa'] ) ? $outlet['adresa'] : '', '' );
 			$oznaka = $settings->normalize_oznaka( isset( $outlet['oznaka'] ) ? $outlet['oznaka'] : '' );
 		} else {
@@ -61,7 +68,7 @@ class CX_Sidrena_Archive {
 		}
 		$seq = $pohrana > 0 ? (int) $pohrana : $this->next_pohrana( $this->scope_oznaka( $outlet ), $outlet );
 
-		if ( '' === $adresa ) {
+		if ( '' === $adresa && ! is_array( $outlet ) ) {
 			$adresa = $settings->sanitize_file_part( $settings->default_file_address(), 'webshop' );
 		}
 		if ( '' === $oznaka ) {
@@ -172,7 +179,7 @@ class CX_Sidrena_Archive {
 		if ( '' === $live ) {
 			$live = $ff->get_public_path( $format, is_array( $outlet ) && isset( $outlet['oznaka'] ) ? $outlet['oznaka'] : '', $vrsta );
 		}
-		$newest = $this->newest_file( $oznaka, $vrsta );
+		$newest = $this->newest_of_list( $outlet, $vrsta, $timestamp );
 
 		if ( null !== $newest && $this->is_current( $newest, $body, $format, $outlet, $timestamp, $vrsta ) ) {
 			if ( ! file_exists( $live ) || hash_file( 'sha256', $live ) !== hash_file( 'sha256', $newest['path'] ) ) {
@@ -275,6 +282,41 @@ class CX_Sidrena_Archive {
 		foreach ( $this->get_archive_files() as $file ) {
 			$p = $this->parse_name( $file['name'] );
 			if ( null !== $p && $p['oznaka'] === $oznaka && $p['vrsta'] === $vrsta ) {
+				return $file;
+			}
+		}
+
+		return null;
+	}
+
+	private function newest_of_list( $outlet, $vrsta, $timestamp ) {
+		$oznaka = $this->scope_oznaka( $outlet );
+		$other  = false;
+		if ( is_array( $outlet ) ) {
+			if ( $oznaka === $this->scope_oznaka( null ) ) {
+				$other = null;
+			}
+		} else {
+			$place = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
+			if ( is_array( $place ) ) {
+				$other = $place;
+			}
+		}
+		if ( false === $other ) {
+			return $this->newest_file( $oznaka, $vrsta );
+		}
+
+		$pair   = function ( $scope ) use ( $timestamp, $vrsta ) {
+			$p = $this->parse_name( $this->legal_filename( '', $timestamp, 1, $scope, $vrsta ) );
+			return null === $p ? '' : $p['oblik'] . "\0" . $p['adresa'];
+		};
+		$theirs = $pair( $other );
+		if ( $theirs === $pair( $outlet ) ) {
+			return $this->newest_file( $oznaka, $vrsta );
+		}
+		foreach ( $this->get_archive_files() as $file ) {
+			$p = $this->parse_name( $file['name'] );
+			if ( null !== $p && $p['oznaka'] === $oznaka && $p['vrsta'] === $vrsta && $p['oblik'] . "\0" . $p['adresa'] !== $theirs ) {
 				return $file;
 			}
 		}
@@ -418,32 +460,91 @@ class CX_Sidrena_Archive {
 			);
 		}
 
-		usort(
-			$files,
-			function ( $a, $b ) {
-				$cmp = $b['stamp'] <=> $a['stamp'];
-				if ( 0 !== $cmp ) {
-					return $cmp;
-				}
-				$cmp = $this->archive_pohrana_from_name( $b['name'] ) <=> $this->archive_pohrana_from_name( $a['name'] );
-				if ( 0 !== $cmp ) {
-					return $cmp;
-				}
-
-				return strcmp( $b['name'], $a['name'] );
-			}
-		);
+		usort( $files, array( $this, 'compare_newest_first' ) );
 
 		return $files;
 	}
 
-	public function archive_group_key( $name ) {
-		$p = $this->parse_name( $name );
-		if ( null === $p || '' === $p['oznaka'] ) {
-			return 'legacy';
+	public function compare_newest_first( $a, $b ) {
+		$cmp = (int) $b['stamp'] <=> (int) $a['stamp'];
+		if ( 0 !== $cmp ) {
+			return $cmp;
+		}
+		$cmp = $this->archive_pohrana_from_name( $b['name'] ) <=> $this->archive_pohrana_from_name( $a['name'] );
+		if ( 0 !== $cmp ) {
+			return $cmp;
 		}
 
-		return 'oznaka:' . $p['oznaka'] . ( 'usluga' === $p['vrsta'] ? ':usluge' : '' );
+		return strcmp( $b['name'], $a['name'] );
+	}
+
+	public function archive_group_key( $name, $ctx = null ) {
+		return $this->owner_group_key( $this->file_owner( $name, $ctx ) );
+	}
+
+	private function owner_group_key( $o ) {
+		if ( 'legacy' === $o['owner'] ) {
+			return 'legacy';
+		}
+		$key = 'webshop' === $o['owner'] ? 'webshop' : ( 'place' === $o['owner'] ? 'place:' : 'oznaka:' ) . $o['code'];
+
+		return $key . ( 'usluga' === $o['vrsta'] ? ':usluge' : '' );
+	}
+
+	public function owner_context() {
+		$settings = CX_Sidrena_Settings::instance();
+		$default  = $settings->sanitize_file_part( $settings->default_file_address(), 'webshop' );
+		$pairs    = static function ( $oblik, $adresa ) use ( $default ) {
+			$out = array( $oblik . "\0" . $adresa => true );
+			foreach ( array( $oblik, 'webshop' ) as $o ) {
+				foreach ( array( $adresa, $default ) as $a ) {
+					if ( '' !== $o && '' !== $a ) {
+						$out[ $o . "\0" . $a ] = true;
+					}
+				}
+			}
+			return $out;
+		};
+
+		$places = array();
+		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $row ) {
+			$places[ (string) $row['oznaka'] ] = $pairs(
+				$settings->sanitize_file_part( isset( $row['oblik'] ) ? $row['oblik'] : '', '' ),
+				$settings->sanitize_file_part( isset( $row['adresa'] ) ? $row['adresa'] : '', '' )
+			);
+		}
+		$adresa = $settings->sanitize_file_part( $settings->get( 'file_adresa', '' ), '' );
+
+		return array(
+			'web'       => $this->scope_oznaka( null ),
+			'web_pairs' => $pairs( $settings->sanitize_file_part( $settings->get( 'file_oblik', 'webshop' ), 'webshop' ), '' !== $adresa ? $adresa : $default ),
+			'places'    => $places,
+		);
+	}
+
+	public function file_owner( $name, $ctx = null ) {
+		$p    = $this->parse_name( $name );
+		$code = null === $p ? '' : CX_Sidrena_Settings::instance()->normalize_oznaka( (string) $p['oznaka'] );
+		if ( '' === $code ) {
+			return array( 'owner' => 'legacy', 'code' => '', 'vrsta' => 'proizvod' );
+		}
+		$ctx  = null === $ctx ? $this->owner_context() : $ctx;
+		$out  = array( 'owner' => 'oznaka', 'code' => $code, 'vrsta' => $p['vrsta'] );
+		if ( ! isset( $ctx['places'][ $code ] ) ) {
+			$out['owner'] = $code === $ctx['web'] ? 'webshop' : 'oznaka';
+			return $out;
+		}
+
+		$pair  = $p['oblik'] . "\0" . $p['adresa'];
+		$web   = isset( $ctx['web_pairs'][ $pair ] );
+		$place = isset( $ctx['places'][ $code ][ $pair ] );
+		if ( $web && $place ) {
+			$out['owner'] = $code === $ctx['web'] || '001' === $code ? 'oznaka' : 'place';
+		} else {
+			$out['owner'] = $web ? 'webshop' : 'place';
+		}
+
+		return $out;
 	}
 
 	public function archive_oznaka_from_name( $name ) {
@@ -552,21 +653,37 @@ class CX_Sidrena_Archive {
 		return CX_Sidrena_Settings::instance()->normalize_oznaka( $this->archive_oznaka_from_name( $name ) );
 	}
 
-	public function public_files( $files = null ) {
-		$files  = null === $files ? $this->get_archive_files() : $files;
-		$newest = array();
-		$all    = 0;
-		foreach ( $files as $file ) {
-			$key            = $this->archive_group_key( $file['name'] );
-			$newest[ $key ] = max( isset( $newest[ $key ] ) ? $newest[ $key ] : 0, (int) $file['stamp'] );
-			$all            = max( $all, (int) $file['stamp'] );
+	public function public_files( $files = null, $now = null ) {
+		$files = null === $files ? $this->get_archive_files() : $files;
+		$now   = null === $now ? time() : (int) $now;
+		$ctx   = $this->owner_context();
+		$order = array_keys( $files );
+		usort(
+			$order,
+			function ( $a, $b ) use ( $files ) {
+				return $this->compare_newest_first( $files[ $a ], $files[ $b ] );
+			}
+		);
+
+		$next = array();
+		$keep = array();
+		foreach ( $order as $i ) {
+			$file    = $files[ $i ];
+			$o       = $this->file_owner( $file['name'], $ctx );
+			$key     = $this->owner_group_key( $o );
+			$by_code = 'legacy' === $key ? $key : $this->owner_group_key( array( 'owner' => 'oznaka' ) + $o );
+			$list    = 'legacy' === $key ? '*' : ( 'oznaka' === $o['owner'] ? $by_code : $key );
+			if ( ! isset( $next[ $list ] ) || $now < $this->public_until( $next[ $list ] ) ) {
+				$keep[ $i ] = true;
+			}
+			foreach ( array_unique( array( $key, $by_code, '*' ) ) as $k ) {
+				$next[ $k ] = (int) $file['stamp'];
+			}
 		}
 
 		$out = array();
-		foreach ( $files as $file ) {
-			$key    = $this->archive_group_key( $file['name'] );
-			$anchor = 'legacy' === $key ? $all : $newest[ $key ];
-			if ( (int) $file['stamp'] >= $this->window_start( $anchor ) ) {
+		foreach ( $files as $i => $file ) {
+			if ( isset( $keep[ $i ] ) ) {
 				$out[] = $file;
 			}
 		}
@@ -584,11 +701,11 @@ class CX_Sidrena_Archive {
 		return false;
 	}
 
-	private function window_start( $anchor ) {
-		$day = new DateTime( '@' . (int) $anchor );
+	private function public_until( $replaced ) {
+		$day = new DateTime( '@' . (int) $replaced );
 		$day->setTimezone( self::legal_timezone() );
 		$day->setTime( 0, 0, 0 );
-		$day->modify( '-' . self::PUBLIC_DAYS . ' days' );
+		$day->modify( '+' . ( self::PUBLIC_DAYS + 1 ) . ' days' );
 
 		return $day->getTimestamp();
 	}
@@ -834,10 +951,16 @@ class CX_Sidrena_Archive {
 		$files  = $this->public_files();
 		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
 		if ( '' !== $oznaka ) {
+			$ctx     = $this->owner_context();
+			$both    = $oznaka === $ctx['web'] && isset( $ctx['places'][ $oznaka ] );
+			$want    = $oznaka === $ctx['web'] ? 'webshop' : ( isset( $ctx['places'][ $oznaka ] ) ? 'place' : 'oznaka' );
 			$matched = array();
 			foreach ( $files as $file ) {
-				$name = isset( $file['name'] ) ? (string) $file['name'] : '';
-				if ( $this->archive_file_oznaka( $name ) === $oznaka ) {
+				$o = $this->file_owner( isset( $file['name'] ) ? (string) $file['name'] : '', $ctx );
+				if ( 'legacy' === $o['owner'] ) {
+					continue;
+				}
+				if ( $both ? $o['code'] === $oznaka : ( $o['owner'] === $want && ( 'webshop' === $want || $o['code'] === $oznaka ) ) ) {
 					$matched[] = $file;
 				}
 			}

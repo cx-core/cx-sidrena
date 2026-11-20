@@ -4,6 +4,12 @@ defined( 'ABSPATH' ) || exit;
 
 class CX_Sidrena_Product_Fields {
 
+	const META_SERVICE = '_cx_sidrena_usluga';
+
+	const SERVICE_FORM = 'cx_sidrena_usluga_form';
+
+	const SERVICE_TYPES = array( 'simple', 'variable' );
+
 	private static $instance = null;
 
 	public static function instance() {
@@ -47,31 +53,129 @@ class CX_Sidrena_Product_Fields {
 			)
 		);
 
-		woocommerce_wp_text_input(
-			array(
-				'id'          => 'sidrena_jedinica_mjere',
-				'name'        => 'sidrena_jedinica_mjere',
-				'label'       => __( 'Unit of measure', 'cx-sidrena' ),
-				'placeholder' => 'kg',
-				'desc_tip'    => true,
-				'description' => __( 'Unit in the public price list, e.g. kg, l, or pcs. Empty if the product has no unit price.', 'cx-sidrena' ),
-				'value'       => $meta->get_jedinica( $product_id ),
-			)
-		);
+		$this->render_neto( (int) $product_id, null );
 
-		woocommerce_wp_text_input(
-			array(
-				'id'            => 'sidrena_cijena_jedinice_mjere',
-				'name'          => 'sidrena_cijena_jedinice_mjere',
-				'label'         => __( 'Unit price', 'cx-sidrena' ) . ' (' . get_woocommerce_currency_symbol() . ')',
-				'desc_tip'      => true,
-				'description'   => __( 'Same format as the regular price. Published alongside the retail price. Empty if not applicable.', 'cx-sidrena' ),
-				'value'         => $meta->get_jedinica_cijena( $product_id ),
-				'data_type'     => 'price',
-			)
-		);
+		$old = self::old_pair( (int) $product_id );
+		if ( 'hidden' !== $old ) {
+			$off = 'read-only' === $old ? array( 'disabled' => 'disabled' ) : array();
+			woocommerce_wp_text_input(
+				array(
+					'id'                => 'sidrena_jedinica_mjere',
+					'name'              => 'sidrena_jedinica_mjere',
+					'label'             => __( 'Unit of measure', 'cx-sidrena' ),
+					'placeholder'       => 'kg',
+					'desc_tip'          => true,
+					'description'       => __( 'Unit in the public price list, e.g. kg, l, or pcs. Empty if the product has no unit price.', 'cx-sidrena' ),
+					'value'             => $meta->get_jedinica( $product_id ),
+					'custom_attributes' => $off,
+				)
+			);
+
+			woocommerce_wp_text_input(
+				array(
+					'id'                => 'sidrena_cijena_jedinice_mjere',
+					'name'              => 'sidrena_cijena_jedinice_mjere',
+					'label'             => __( 'Unit price', 'cx-sidrena' ) . ' (' . get_woocommerce_currency_symbol() . ')',
+					'desc_tip'          => true,
+					'description'       => __( 'Same format as the regular price. Published alongside the retail price. Empty if not applicable.', 'cx-sidrena' ),
+					'value'             => $meta->get_jedinica_cijena( $product_id ),
+					'data_type'         => 'price',
+					'custom_attributes' => $off,
+				)
+			);
+
+			if ( 'read-only' === $old ) {
+				echo '<p class="form-field cx-neto-old"><span class="description">' . esc_html__( 'Not used while Net quantity is filled in. Kept, and used again if you clear Net quantity.', 'cx-sidrena' ) . '</span></p>';
+			}
+		}
 
 		echo '</div>';
+	}
+
+	private static function old_pair( $id ) {
+		$meta = CX_Sidrena_Product_Meta::instance();
+		if ( null === $meta->readable_neto( $id ) ) {
+			return 'editable';
+		}
+
+		return ( '' === trim( $meta->get_jedinica( $id ) ) && '' === trim( $meta->get_jedinica_cijena( $id ) ) ) ? 'hidden' : 'read-only';
+	}
+
+	public function render_neto( $id, $loop ) {
+		$meta   = CX_Sidrena_Product_Meta::instance();
+		$stored = $meta->get_neto( $id );
+		$unit   = $meta->normalize_neto_unit( $stored['jm'] );
+		$value  = '' !== trim( $stored['neto'] ) ? wc_format_localized_decimal( trim( $stored['neto'] ) ) : '';
+		$name   = null === $loop ? 'cx_neto' : 'cx_neto_var[' . (int) $loop . ']';
+		$dom    = 'cx-neto-' . ( null === $loop ? 'p' : 'v' . (int) $loop );
+		$row    = null === $loop ? 'form-field' : 'form-row form-row-full';
+		$status = $this->neto_status( $id );
+		$units  = array(
+			''   => '—',
+			'g'  => 'g',
+			'kg' => 'kg',
+			'ml' => 'ml',
+			'l'  => 'l',
+		);
+		$goods  = array(
+			__( "A price per kg or l is required for food and animal feed, detergents, paints and varnishes (not artists' paints), oils and fluids for engines and motor vehicles, distilled water, and products for the care, washing and cleaning of face, body, hair, teeth and mouth.", 'cx-sidrena' ),
+			__( 'For food in a liquid, enter the drained weight. For glazed food, enter the weight without the glaze.', 'cx-sidrena' ),
+			__( 'Leave it empty for gift packs and sets, pet treats, cakes, alcoholic drinks up to 100 ml, frozen desserts up to 500 ml, and fruit and vegetables sold by the piece or by the bunch.', 'cx-sidrena' ),
+			__( 'Under 50 g or 50 ml, or when the price per kg or l equals the product\'s price, the product page does not show it. The price list still has it.', 'cx-sidrena' ),
+		);
+		?>
+		<div class="cx-neto" id="<?php echo esc_attr( $dom ); ?>" data-stale="<?php echo esc_attr__( 'The new unit price shows after you save.', 'cx-sidrena' ); ?>">
+			<p class="<?php echo esc_attr( $row ); ?> cx-neto__field">
+				<label for="<?php echo esc_attr( $dom . '-q' ); ?>"><?php echo esc_html__( 'Net quantity', 'cx-sidrena' ); ?></label>
+				<input type="text" inputmode="decimal" class="cx-neto__q" id="<?php echo esc_attr( $dom . '-q' ); ?>" name="<?php echo esc_attr( $name . '[q]' ); ?>" value="<?php echo esc_attr( $value ); ?>" placeholder="200" autocomplete="off" />
+				<select class="cx-neto__u" name="<?php echo esc_attr( $name . '[u]' ); ?>" aria-label="<?php echo esc_attr__( 'Unit of the net quantity', 'cx-sidrena' ); ?>">
+					<?php foreach ( $units as $key => $label ) : ?>
+						<option value="<?php echo esc_attr( $key ); ?>"<?php selected( $unit, $key ); ?>><?php echo esc_html( $label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</p>
+			<div class="cx-neto__help">
+				<p class="description cx-neto__desc"><?php echo esc_html__( 'For goods that must show a price per kg or l. Leave it empty for anything else.', 'cx-sidrena' ); ?></p>
+				<details class="cx-neto__more">
+					<summary><?php echo esc_html__( 'Which goods, and when to leave it empty', 'cx-sidrena' ); ?></summary>
+					<?php foreach ( $goods as $text ) : ?>
+						<p><?php echo esc_html( $text ); ?></p>
+					<?php endforeach; ?>
+				</details>
+				<?php if ( '' !== $status ) : ?>
+					<p class="description cx-neto-status"><?php echo wp_kses_post( $status ); ?></p>
+				<?php endif; ?>
+			</div>
+		</div>
+		<?php
+	}
+
+	private function neto_status( $id ) {
+		$meta    = CX_Sidrena_Product_Meta::instance();
+		$product = wc_get_product( $id );
+		if ( ! $product || null === $meta->readable_neto( $id ) ) {
+			return '';
+		}
+
+		$unit = $meta->unit_price( $product );
+		if ( null === $unit ) {
+			return esc_html__( 'The unit price is worked out once the product has a price.', 'cx-sidrena' );
+		}
+
+		$amount = $meta->unit_price_html( $unit );
+		if ( $unit['page'] ) {
+			$text = sprintf( esc_html__( 'Unit price: %s. Shown on the product page and in the price list.', 'cx-sidrena' ), $amount );
+		} elseif ( (float) $unit['neto'] < 0.05 ) {
+			$text = sprintf( esc_html__( 'Unit price: %s, in the price list only. The product page does not show it under 50 g or 50 ml.', 'cx-sidrena' ), $amount );
+		} else {
+			$text = sprintf( esc_html__( "Unit price: %s, in the price list only. It equals the product's price, so the product page does not show it.", 'cx-sidrena' ), $amount );
+		}
+
+		if ( $product->is_on_sale() && '' !== (string) $product->get_sale_price() ) {
+			$text .= ' ' . esc_html__( 'During the sale it is worked out from the sale price.', 'cx-sidrena' );
+		}
+
+		return $text;
 	}
 
 	public function render_bazna( $id, $loop ) {
@@ -193,15 +297,66 @@ class CX_Sidrena_Product_Fields {
 				<label><?php echo esc_html__( 'Name of special form of sale', 'cx-sidrena' ); ?></label>
 				<input type="text" class="short" name="sidrena_naziv_posebnog_oblika[<?php echo esc_attr( (string) $loop ); ?>]" value="<?php echo esc_attr( $meta->get_oblik( $id ) ); ?>" placeholder="akcija" />
 			</p>
-			<p class="form-row form-row-last">
-				<label><?php echo esc_html__( 'Unit of measure', 'cx-sidrena' ); ?></label>
-				<input type="text" class="short" name="sidrena_jedinica_mjere[<?php echo esc_attr( (string) $loop ); ?>]" value="<?php echo esc_attr( $meta->get_jedinica( $id ) ); ?>" placeholder="kg" />
-			</p>
+			<?php
+			$this->render_neto( (int) $id, (int) $loop );
+			$old = self::old_pair( (int) $id );
+			$off = 'read-only' === $old ? ' disabled' : '';
+			?>
+			<?php if ( 'hidden' !== $old ) : ?>
 			<p class="form-row form-row-first">
-				<label><?php echo esc_html__( 'Unit price', 'cx-sidrena' ) . ' (' . esc_html( get_woocommerce_currency_symbol() ) . ')'; ?></label>
-				<input type="text" class="short wc_input_price" name="sidrena_cijena_jedinice_mjere[<?php echo esc_attr( (string) $loop ); ?>]" value="<?php echo esc_attr( wc_format_localized_price( $meta->get_jedinica_cijena( $id ) ) ); ?>" />
+				<label><?php echo esc_html__( 'Unit of measure', 'cx-sidrena' ); ?></label>
+				<input type="text" class="short" name="sidrena_jedinica_mjere[<?php echo esc_attr( (string) $loop ); ?>]" value="<?php echo esc_attr( $meta->get_jedinica( $id ) ); ?>" placeholder="kg"<?php echo $off; ?> />
 			</p>
+			<p class="form-row form-row-last">
+				<label><?php echo esc_html__( 'Unit price', 'cx-sidrena' ) . ' (' . esc_html( get_woocommerce_currency_symbol() ) . ')'; ?></label>
+				<input type="text" class="short wc_input_price" name="sidrena_cijena_jedinice_mjere[<?php echo esc_attr( (string) $loop ); ?>]" value="<?php echo esc_attr( wc_format_localized_price( $meta->get_jedinica_cijena( $id ) ) ); ?>"<?php echo $off; ?> />
+			</p>
+				<?php if ( '' !== $off ) : ?>
+			<p class="form-row form-row-full description cx-neto-old"><?php echo esc_html__( 'Not used while Net quantity is filled in. Kept, and used again if you clear Net quantity.', 'cx-sidrena' ); ?></p>
+				<?php endif; ?>
+			<?php endif; ?>
 		</div>
 		<?php
+	}
+
+	public static function is_service( $product ) {
+		$size = $product->is_type( 'variation' );
+		$id   = $size ? (int) $product->get_parent_id() : (int) $product->get_id();
+		if ( $id <= 0 || 'yes' !== get_post_meta( $id, self::META_SERVICE, true ) ) {
+			return false;
+		}
+		$type = $size ? WC_Product_Factory::get_product_type( $id ) : $product->get_type();
+
+		return in_array( $type, self::SERVICE_TYPES, true );
+	}
+
+	public function service_type_option( $options ) {
+		$options = is_array( $options ) ? $options : array();
+
+		$options[ ltrim( self::META_SERVICE, '_' ) ] = array(
+			'id'            => self::META_SERVICE,
+			'wrapper_class' => 'show_if_simple show_if_variable',
+			'label'         => __( 'Service', 'cx-sidrena' ),
+			'description'   => __( 'Tick this if the product is a service (e.g. fitting, repair). It then goes into the services price list, not the goods price list.', 'cx-sidrena' ),
+			'default'       => 'no',
+		);
+
+		return $options;
+	}
+
+	public function render_service_marker() {
+		echo '<input type="hidden" name="' . esc_attr( self::SERVICE_FORM ) . '" value="1" />';
+	}
+
+	public function save_service_mark( $product ) {
+		if ( empty( $_POST[ self::SERVICE_FORM ] ) || ! is_a( $product, 'WC_Product' ) || ! $product->is_type( self::SERVICE_TYPES ) ) {
+			return;
+		}
+
+		if ( isset( $_POST[ self::META_SERVICE ] ) ) {
+			$product->update_meta_data( self::META_SERVICE, 'yes' );
+		} else {
+			$product->delete_meta_data( self::META_SERVICE );
+		}
 	}
 }
