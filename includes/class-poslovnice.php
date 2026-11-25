@@ -518,6 +518,84 @@ class CX_Sidrena_Poslovnice {
 		);
 	}
 
+	public function first_with_own_rows() {
+		$codes   = array();
+		$catalog = CX_Sidrena_Catalog::instance();
+		foreach ( $catalog->all() as $row ) {
+			$codes[ $catalog->row_poslovnica( $row ) ] = true;
+		}
+		$upit = CX_Sidrena_Upit::instance();
+		foreach ( $upit->all() as $row ) {
+			$codes[ $upit->row_poslovnica( $row ) ] = true;
+		}
+		foreach ( $this->read_fresh()['rows'] as $row ) {
+			if ( '' !== (string) $row['oznaka'] && isset( $codes[ (string) $row['oznaka'] ] ) ) {
+				return $row;
+			}
+		}
+
+		return null;
+	}
+
+	public function carries_web_products( $row ) {
+		return 'svi' === $this->dodjela( $row ) || ! empty( $row['products'] );
+	}
+
+	public function import_fingerprint( $oznaka ) {
+		$fresh = $this->read_fresh();
+		foreach ( $fresh['rows'] as $row ) {
+			if ( self::code_key( $row['oznaka'] ) === self::code_key( $oznaka ) ) {
+				$products = array_map( 'strval', (array) $row['products'] );
+				sort( $products );
+				return array(
+					'fingerprint' => hash( 'sha256', (string) wp_json_encode( array( (string) $row['id'], (string) $row['oznaka'], $this->dodjela( $row ), $products ) ) ),
+					'raw'         => $fresh['raw'],
+					'row'         => $row,
+				);
+			}
+		}
+
+		return array(
+			'fingerprint' => null,
+			'raw'         => $fresh['raw'],
+			'row'         => null,
+		);
+	}
+
+	public function switch_to_own_rows( $oznaka, $raw ) {
+		$fresh = $this->read_fresh();
+		if ( null === $raw || $fresh['raw'] !== $raw ) {
+			return false;
+		}
+		$rows  = $fresh['rows'];
+		$found = false;
+		foreach ( $rows as $i => $row ) {
+			if ( self::code_key( $row['oznaka'] ) === self::code_key( $oznaka ) ) {
+				$rows[ $i ]['dodjela']  = 'odabrani';
+				$rows[ $i ]['products'] = array();
+				$found                  = true;
+			}
+		}
+		if ( ! $found || ! $this->write_if_unchanged( $rows, $raw ) ) {
+			return false;
+		}
+		$this->cached_all = null;
+
+		return maybe_serialize( $rows );
+	}
+
+	public function undo_switch( $before, $after ) {
+		global $wpdb;
+
+		$done = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $before, self::OPTION_KEY, $after ) );
+		wp_cache_delete( self::OPTION_KEY, 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		$this->cached_all = null;
+
+		return 1 === (int) $done;
+	}
+
 	private function read_fresh() {
 		global $wpdb;
 

@@ -59,6 +59,7 @@ class CX_Sidrena_Settings {
 			),
 			'line_color'      => '',
 			'feed_dostupnost' => 'no',
+			'isti_cjenik'     => 'no',
 		);
 	}
 
@@ -168,6 +169,7 @@ class CX_Sidrena_Settings {
 			'i18n'           => $this->sanitize_i18n( isset( $settings['i18n'] ) ? $settings['i18n'] : array() ),
 			'line_color'     => self::sanitize_line_color( isset( $settings['line_color'] ) ? $settings['line_color'] : '' ),
 			'feed_dostupnost' => ( isset( $settings['feed_dostupnost'] ) && 'yes' === $settings['feed_dostupnost'] ) ? 'yes' : 'no',
+			'isti_cjenik'     => ( isset( $settings['isti_cjenik'] ) && 'yes' === $settings['isti_cjenik'] ) ? 'yes' : 'no',
 		);
 
 		if ( '' === $clean['default_date'] ) {
@@ -238,6 +240,17 @@ class CX_Sidrena_Settings {
 		}
 
 		return array() !== CX_Sidrena_Poslovnice::instance()->all();
+	}
+
+	public function is_isti_cjenik() {
+		return 'yes' === $this->get( 'isti_cjenik', 'no' ) && $this->is_multi_poslovnica();
+	}
+
+	public static function isti_cjenik_refusal( $oznaka ) {
+		$place = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
+		$naziv = is_array( $place ) && '' !== (string) $place['naziv'] ? (string) $place['naziv'] : (string) $oznaka;
+
+		return sprintf( __( "Not saved: the same price list for all places of sale is turned on, so %s can't have items of its own. To give it its own prices, turn that off in Settings, under Places of sale.", 'cx-sidrena' ), $naziv );
 	}
 
 	public function is_public_cjenik_enabled() {

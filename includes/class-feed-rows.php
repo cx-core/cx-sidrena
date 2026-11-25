@@ -340,6 +340,8 @@ class CX_Sidrena_Feed_Rows {
 			$row['maloprodajna_cijena']    = $this->format_feed_amount( $meta->get_price_to_display( $product, $this->active_raw_price( $product ) ) );
 			$row['naziv_posebnog_oblika']  = $meta->public_oblik_name( $product );
 			$row['sidrena_cijena']         = $this->format_feed_amount( $meta->get_price_to_display( $product, $sidrena ) );
+		} else {
+			$row['woo_id'] = (string) $product->get_id();
 		}
 
 		$rows[] = $row;
@@ -373,6 +375,17 @@ class CX_Sidrena_Feed_Rows {
 		$sku = (string) $product->get_sku();
 		if ( '' !== $sku ) {
 			return $sku;
+		}
+
+		$code  = 'ID-' . (int) $product->get_id();
+		$taken = $this->id_codes_taken();
+
+		return isset( $taken[ strtolower( $code ) ] ) ? '' : $code;
+	}
+
+	public function admin_sifra( $product ) {
+		if ( ! $product instanceof WC_Product_Variation || '' !== (string) $product->get_sku( 'edit' ) ) {
+			return $this->sifra( $product );
 		}
 
 		$code  = 'ID-' . (int) $product->get_id();

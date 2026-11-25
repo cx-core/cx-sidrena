@@ -41,6 +41,20 @@ class CX_Sidrena_Admin_Save {
 		}
 		$webshop = isset( $_POST['sidrena_cijena_file_oznaka'] ) ? (string) wp_unslash( $_POST['sidrena_cijena_file_oznaka'] ) : (string) CX_Sidrena_Settings::instance()->get( 'file_oznaka', '001' );
 
+		$settings = CX_Sidrena_Settings::instance();
+		$isti_was = $settings->is_isti_cjenik();
+		$isti     = (string) $settings->get( 'isti_cjenik', 'no' );
+		if ( isset( $_POST['sidrena_cijena_isti_cjenik_shown'] ) ) {
+			$isti = isset( $_POST['sidrena_cijena_isti_cjenik'] ) && 'yes' === $_POST['sidrena_cijena_isti_cjenik'] ? 'yes' : 'no';
+		}
+		if ( 'yes' === $isti && 'yes' !== $settings->get( 'isti_cjenik', 'no' ) ) {
+			$own = CX_Sidrena_Poslovnice::instance()->first_with_own_rows();
+			if ( null !== $own ) {
+				wp_safe_redirect( self::settings_url( 'cx-outlets', array( 'updated' => false, 'cx_outlet_error' => rawurlencode( 'isti:' . $own['oznaka'] ) ) ) );
+				exit;
+			}
+		}
+
 		$result = CX_Sidrena_Poslovnice::instance()->save_from_form( $posted, $loaded, $webshop );
 		if ( is_wp_error( $result ) ) {
 			wp_safe_redirect( self::settings_url( 'cx-outlets', array( 'updated' => false, 'cx_outlet_error' => rawurlencode( $result->get_error_message() ) ) ) );
@@ -63,9 +77,17 @@ class CX_Sidrena_Admin_Save {
 			CX_Sidrena_Catalog::instance()->move_poslovnica( (string) $from, (string) $to );
 			CX_Sidrena_Upit::instance()->move_poslovnica( (string) $from, (string) $to );
 		}
+		if ( class_exists( 'CX_Sidrena_Bulk_Import' ) ) {
+			CX_Sidrena_Bulk_Import::forget_gone_places( $result['deleted'], $result['renamed'] );
+		}
 
+		$isti = array() === $saved ? 'no' : $isti;
+		if ( $isti !== (string) $settings->get( 'isti_cjenik', 'no' ) && ! isset( $_POST['sidrena_cijena_file_oblik'] ) ) {
+			$settings->save( array( 'isti_cjenik' => $isti ) );
+		}
 		if ( isset( $_POST['sidrena_cijena_file_oblik'] ) ) {
 			$file = array(
+				'isti_cjenik' => $isti,
 				'file_oblik'  => wp_unslash( $_POST['sidrena_cijena_file_oblik'] ),
 				'file_oznaka' => isset( $_POST['sidrena_cijena_file_oznaka'] ) ? wp_unslash( $_POST['sidrena_cijena_file_oznaka'] ) : '001',
 			);
@@ -76,6 +98,9 @@ class CX_Sidrena_Admin_Save {
 				$file['file_adresa'] = wp_unslash( $_POST['sidrena_cijena_file_adresa'] );
 			}
 			CX_Sidrena_Settings::instance()->save( $file );
+		}
+		if ( $isti_was !== $settings->is_isti_cjenik() ) {
+			CX_Sidrena_Archive::instance()->mark_switch( ! $isti_was );
 		}
 
 		if ( class_exists( 'CX_Sidrena_Export' ) ) {
@@ -278,6 +303,17 @@ class CX_Sidrena_Admin_Save {
 		return false;
 	}
 
+	private static function place_code_in( $rows, $code ) {
+		foreach ( $rows as $row ) {
+			$oznaka = is_array( $row ) ? (string) call_user_func( $code, $row ) : '';
+			if ( '' !== $oznaka && is_array( CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka ) ) ) {
+				return $oznaka;
+			}
+		}
+
+		return '';
+	}
+
 	public function handle_catalog_save() {
 		if ( ! isset( $_POST['sidrena_cijena_action'] ) || 'save_catalog' !== $_POST['sidrena_cijena_action'] ) {
 			return;
@@ -305,6 +341,15 @@ class CX_Sidrena_Admin_Save {
 		if ( $refused ) {
 			wp_safe_redirect( self::settings_url( 'cx-items', array( 'updated' => false, 'cx_items_error' => 'unloaded' ) ) );
 			exit;
+		}
+
+		if ( CX_Sidrena_Settings::instance()->is_isti_cjenik() ) {
+			$code = self::place_code_in( $sent_catalog, array( CX_Sidrena_Catalog::instance(), 'row_poslovnica' ) );
+			$code = '' !== $code ? $code : self::place_code_in( $sent_upit, array( CX_Sidrena_Upit::instance(), 'row_poslovnica' ) );
+			if ( '' !== $code ) {
+				wp_safe_redirect( self::settings_url( 'cx-items', array( 'updated' => false, 'cx_items_error' => rawurlencode( 'isti:' . $code ) ) ) );
+				exit;
+			}
 		}
 
 		CX_Sidrena_Catalog::instance()->save( $sent_catalog, true );

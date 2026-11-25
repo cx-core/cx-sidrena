@@ -25,6 +25,10 @@ class CX_Sidrena_Bulk_Import {
 	private function __construct() {
 		add_action( 'wp_ajax_sidrena_cijena_import_parse', array( $this, 'ajax_parse' ) );
 		add_action( 'wp_ajax_sidrena_cijena_import_run', array( $this, 'ajax_run' ) );
+		add_action( 'wp_ajax_sidrena_cijena_import_list', array( $this, 'ajax_list' ) );
+		add_action( 'wp_ajax_sidrena_cijena_import_confirm', array( $this, 'ajax_confirm' ) );
+		add_action( 'wp_ajax_sidrena_cijena_import_history', array( $this, 'ajax_history' ) );
+		add_action( 'wp_ajax_sidrena_cijena_import_template', array( $this, 'ajax_template' ) );
 
 		if ( is_admin() ) {
 			add_action( 'admin_init', array( $this, 'purge_legacy_upload_imports' ) );
@@ -41,7 +45,7 @@ class CX_Sidrena_Bulk_Import {
 
 	public function ajax_parse() {
 		check_ajax_referer( 'sidrena_cijena_import', 'nonce' );
-		$this->refuse_with_woocommerce();
+		$woo = CX_Sidrena_Plugin::woocommerce_active();
 
 		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission to import.', 'cx-sidrena' ) ), 403 );
@@ -49,6 +53,20 @@ class CX_Sidrena_Bulk_Import {
 
 		if ( empty( $_FILES['file'] ) || ! isset( $_FILES['file']['tmp_name'] ) ) {
 			wp_send_json_error( array( 'message' => __( 'Select a CSV or XML file.', 'cx-sidrena' ) ) );
+		}
+
+		$cilj  = '';
+		$redak = null;
+		$kept  = null;
+		if ( $woo ) {
+			$cilj = isset( $_POST['cilj'] ) ? sanitize_text_field( wp_unslash( $_POST['cilj'] ) ) : '';
+			if ( isset( $_POST['redak'] ) && '' !== trim( (string) wp_unslash( $_POST['redak'] ) ) ) {
+				$raw_row = trim( (string) wp_unslash( $_POST['redak'] ) );
+				if ( ! preg_match( '/^\d{1,7}$/', $raw_row ) ) {
+					$this->parse_fail( __( 'The file is not valid.', 'cx-sidrena' ), 'bad_row' );
+				}
+				$redak = (int) $raw_row;
+			}
 		}
 
 		$file = $_FILES['file'];
@@ -60,7 +78,12 @@ class CX_Sidrena_Bulk_Import {
 		$ext  = strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
 
 		if ( ! in_array( $ext, array( 'csv', 'xml', 'txt' ), true ) ) {
-			wp_send_json_error( array( 'message' => __( 'Only CSV and XML are allowed.', 'cx-sidrena' ) ) );
+			if ( $woo && 'ods' === $ext ) {
+				$this->parse_fail( $this->excel_message( 'ods' ), 'ods' );
+			}
+			if ( ! $woo || ! in_array( $ext, array( 'xls', 'xlsx' ), true ) ) {
+				$this->parse_fail( $woo ? $this->excel_message( 'other' ) : __( 'Only CSV and XML are allowed.', 'cx-sidrena' ), 'other' );
+			}
 		}
 
 		$tmp = isset( $file['tmp_name'] ) ? (string) $file['tmp_name'] : '';
@@ -75,16 +98,55 @@ class CX_Sidrena_Bulk_Import {
 
 		$contents = file_get_contents( $tmp );
 		if ( false === $contents || '' === trim( $contents ) ) {
-			wp_send_json_error( array( 'message' => __( 'The file is empty.', 'cx-sidrena' ) ) );
+			$this->parse_fail( __( 'The file is empty.', 'cx-sidrena' ), 'empty' );
 		}
+		$sha256 = hash( 'sha256', $contents );
 
-		$parser   = CX_Sidrena_Import_Parse::instance();
-		$contents = $parser->normalize_encoding( $contents );
-		$parsed   = ( 'xml' === $ext ) ? $parser->parse_xml( $contents ) : $parser->parse_csv( $contents );
-
-		if ( is_wp_error( $parsed ) ) {
-			wp_send_json_error( array( 'message' => $parsed->get_error_message() ) );
+		$parser = CX_Sidrena_Import_Parse::instance();
+		$sheets = null;
+		$box = $woo ? CX_Sidrena_Import_Excel::container( $contents ) : '';
+		if ( '' === $box && $woo && in_array( $ext, array( 'xls', 'xlsx' ), true ) && preg_match( '/^(\xEF\xBB\xBF)?\s*</', $contents ) ) {
+			$this->parse_fail( $this->excel_message( 'xls' ), 'xls' );
 		}
+		if ( '' !== $box ) {
+			$read = CX_Sidrena_Import_Excel::instance()->read( $contents, self::MAX_ROWS );
+			if ( is_wp_error( $read ) ) {
+				$code = $read->get_error_code();
+				$this->parse_fail( 'empty' === $code ? __( 'The file is empty.', 'cx-sidrena' ) : $this->excel_message( $code ), $code );
+			}
+			$grid   = $read['rows'];
+			$sheets = $read['sheets'];
+			unset( $read );
+			$target = $this->shape_key( $cilj );
+			$kept   = null === $redak ? $this->kept_shape( $target ) : null;
+			$parsed = $parser->parse_grid( $grid, $redak, $this->known_name(), $kept );
+			if ( is_wp_error( $parsed ) ) {
+				$this->parse_fail( $parsed->get_error_message(), 'bad_row' === $parsed->get_error_code() ? 'bad_row' : 'empty' );
+			}
+		} else {
+			$contents = $parser->normalize_encoding( $contents );
+			if ( $woo && ! $this->is_utf8( $contents ) ) {
+				$this->parse_fail( __( "Letters such as č, ć and ž can't be read in this file. Save it as CSV UTF-8 and upload it again.", 'cx-sidrena' ), 'encoding' );
+			}
+			if ( 'xml' === $ext ) {
+				$parsed = $parser->parse_xml( $contents );
+			} elseif ( $woo ) {
+				$target = $this->shape_key( $cilj );
+				$kept   = null === $redak ? $this->kept_shape( $target ) : null;
+				$parsed = $parser->parse_csv_table( $contents, $redak, $this->known_name(), $kept );
+				if ( is_wp_error( $parsed ) && 'bad_row' === $parsed->get_error_code() ) {
+					$this->parse_fail( $parsed->get_error_message(), 'bad_row' );
+				}
+			} else {
+				$parsed = $parser->parse_csv( $contents );
+			}
+
+			if ( is_wp_error( $parsed ) ) {
+				$lines = array_filter( preg_split( '/\r\n|\r|\n/', $contents ), 'trim' );
+				$this->parse_fail( $parsed->get_error_message(), 'csv' === $parsed->get_error_code() && count( $lines ) <= 1 ? 'empty' : 'other' );
+			}
+		}
+		unset( $contents );
 
 		$this->no_db_cache();
 		$this->purge_old_jobs();
@@ -94,43 +156,334 @@ class CX_Sidrena_Bulk_Import {
 		if ( '' === $token ) {
 			wp_send_json_error( array( 'message' => __( 'The file could not be kept for the import in the database. Nothing was imported.', 'cx-sidrena' ) ) );
 		}
+		if ( $woo ) {
+			$job  = $this->job_get( $token );
+			$more = array( 'sha256' => $sha256 );
+			if ( isset( $parsed['header'] ) ) {
+				$more += array(
+					'redak' => (int) $parsed['header']['row'],
+					'lines' => $parsed['lines'],
+				);
+			}
+			if ( ! is_array( $job ) || ! $this->job_put( $token, $more + $job ) ) {
+				$this->delete_job( $token );
+				$this->parse_fail( __( 'The file could not be kept for the import in the database. Nothing was imported.', 'cx-sidrena' ), 'other' );
+			}
+		}
 
+		$answer = array();
+		if ( null !== $sheets ) {
+			$answer['sheets'] = $sheets;
+		}
+		$guessed = array( 'sku' => $parser->guess_sku_field( $parsed['fields'] ) );
+		foreach ( self::name_aliases() as $key => $names ) {
+			$guessed[ $key ] = $parser->guess_named_field( $parsed['fields'], $names );
+		}
+		$guessed = $this->till_guesses( $parsed['fields'], $woo, $guessed );
+		$more    = array();
+		if ( isset( $parsed['header'] ) ) {
+			if ( 'applied' === $parsed['saved'] && is_array( $kept ) ) {
+				$guessed = $this->kept_guesses( $guessed, $kept['map'], $parsed['fields'] );
+			}
+			$more = $this->table_answer( $parsed, $guessed );
+		}
 		wp_send_json_success(
-			array(
+			$answer + array(
 				'token'    => $token,
 				'fields'   => $parsed['fields'],
 				'total'    => count( $parsed['rows'] ),
 				'preview'  => array_slice( $parsed['rows'], 0, 4 ),
 				'filename' => $name,
-				'guessed'  => array(
-					'sku'             => $parser->guess_sku_field( $parsed['fields'] ),
-					'name'            => $parser->guess_named_field( $parsed['fields'], array( 'naziv', 'name', 'title', 'proizvod', 'product', 'product_name', 'usluga' ) ),
-					'url'             => $parser->guess_named_field( $parsed['fields'], array( 'url', 'link', 'permalink', 'href' ) ),
-					'regular'         => $parser->guess_named_field( $parsed['fields'], array( 'cijena_redovna', 'maloprodajna_cijena', 'maloprodajna', 'regular_price', 'regular', 'price', 'cijena', 'cijena_s_pdvom', 'cijena_s_pdv_om' ) ),
-					'sale'            => $parser->guess_named_field( $parsed['fields'], array( 'cijena_akcijska', 'sale_price', 'sale', 'akcijska' ) ),
-					'sidrena'         => $parser->guess_named_field( $parsed['fields'], array( 'sidrena_cijena', 'sidrena', 'bazna_cijena', 'anchor_price' ) ),
-					'datum'           => $parser->guess_named_field( $parsed['fields'], array( 'sidrena_datum', 'sidrena_cijena_datum', 'datum', 'sidrena_datum', 'datum_sidrene' ) ),
-					'vrsta'           => $parser->guess_named_field( $parsed['fields'], array( 'vrsta', 'tip', 'type', 'usluga_proizvod' ) ),
-					'poslovnica'      => $parser->guess_named_field( $parsed['fields'], array( 'poslovnica', 'oznaka', 'outlet' ) ),
-					'jedinica'        => $parser->guess_named_field( $parsed['fields'], array( 'jedinica_mjere', 'jedinica', 'unit', 'unit_of_measure', 'mjerna_jedinica' ) ),
-					'jedinica_cijena' => $parser->guess_named_field( $parsed['fields'], array( 'cijena_jedinice_mjere', 'cijena_jedinice', 'cijena_za_jedinicu', 'cijena_za_jedinicu_mjere', 'unit_price' ) ),
-					'marka'           => $parser->guess_named_field( $parsed['fields'], array( 'marka', 'brand', 'proizvodjac', 'manufacturer' ) ),
-					'oblik'           => $parser->guess_named_field( $parsed['fields'], array( 'naziv_posebnog_oblika', 'oblik', 'naziv_posebnog_oblika_prodaje' ) ),
-					'cjm'             => $parser->guess_named_field( $parsed['fields'], array( 'cjm', 'sidrena_cijena_cjm' ) ),
-					'cjm_suffix'      => $parser->guess_named_field( $parsed['fields'], array( 'cjm_suffix', 'cjm_dodatak', 'sidrena_cijena_cjm_suffix' ) ),
-					'dostupnost'      => $parser->guess_named_field( $parsed['fields'], array( 'dostupnost', 'availability', 'stock_status', 'zaliha' ) ),
-					'id'              => $parser->guess_named_field( $parsed['fields'], array( 'id' ) ),
-				),
-			)
+				'guessed'  => $guessed,
+			) + $more
 		);
+	}
+
+	private static function name_aliases() {
+		return array(
+			'name'            => array( 'naziv', 'name', 'title', 'proizvod', 'product', 'product_name', 'usluga' ),
+			'url'             => array( 'url', 'link', 'permalink', 'href' ),
+			'regular'         => array( 'cijena_redovna', 'maloprodajna_cijena', 'maloprodajna', 'regular_price', 'regular', 'price', 'cijena', 'cijena_s_pdvom', 'cijena_s_pdv_om' ),
+			'sale'            => array( 'cijena_akcijska', 'sale_price', 'sale', 'akcijska' ),
+			'sidrena'         => array( 'sidrena_cijena', 'sidrena', 'bazna_cijena', 'anchor_price' ),
+			'datum'           => array( 'sidrena_datum', 'sidrena_cijena_datum', 'datum', 'sidrena_datum', 'datum_sidrene' ),
+			'vrsta'           => array( 'vrsta', 'tip', 'type', 'usluga_proizvod' ),
+			'poslovnica'      => array( 'poslovnica', 'oznaka', 'outlet' ),
+			'jedinica'        => array( 'jedinica_mjere', 'jedinica', 'unit', 'unit_of_measure', 'mjerna_jedinica' ),
+			'jedinica_cijena' => array( 'cijena_jedinice_mjere', 'cijena_jedinice', 'cijena_za_jedinicu', 'cijena_za_jedinicu_mjere', 'unit_price' ),
+			'marka'           => array( 'marka', 'brand', 'proizvodjac', 'manufacturer' ),
+			'oblik'           => array( 'naziv_posebnog_oblika', 'oblik', 'naziv_posebnog_oblika_prodaje' ),
+			'cjm'             => array( 'cjm', 'sidrena_cijena_cjm' ),
+			'cjm_suffix'      => array( 'cjm_suffix', 'cjm_dodatak', 'sidrena_cijena_cjm_suffix' ),
+			'dostupnost'      => array( 'dostupnost', 'availability', 'stock_status', 'zaliha' ),
+			'id'              => array( 'id' ),
+		);
+	}
+
+	private static function till_aliases() {
+		return array(
+			'name'     => array( 'naziv_artikla', 'naziv_usluge', 'artikl', 'opis', 'naziv_proizvoda' ),
+			'regular'  => array( 'mpc', 'mpc_s_pdv', 'mp_cijena', 'cijena_s_pdv', 'prodajna_cijena', 'vpc_s_pdv' ),
+			'sidrena'  => array( 'bazna', 'bazna_mpc' ),
+			'datum'    => array( 'datum_bazne', 'datum_bazne_cijene' ),
+			'jedinica' => array( 'jmj', 'jm', 'jed_mj', 'mjera' ),
+			'sale'     => array( 'akcijska_cijena', 'akcijska_mpc', 'mpc_akcija' ),
+			'sku'      => array( 'sifra_proizvoda' ),
+			'marka'    => array( 'marka_proizvoda' ),
+		);
+	}
+
+	private function known_name() {
+		$all = array( 'sku', 'sifra', 'sifra_artikla', 'article', 'artikl', 'product_sku', 'productsku' );
+		foreach ( array( self::name_aliases(), self::till_aliases() ) as $lists ) {
+			foreach ( $lists as $names ) {
+				$all = array_merge( $all, $names );
+			}
+		}
+		$all = array_fill_keys( $all, true );
+
+		return static function ( $cell ) use ( $all ) {
+			$norm = str_replace( array( ' ', '-', '.' ), '_', strtolower( remove_accents( (string) $cell ) ) );
+			return isset( $all[ $norm ] );
+		};
+	}
+
+	private function table_answer( $parsed, $guessed ) {
+		$parser = CX_Sidrena_Import_Parse::instance();
+		$fields = $parsed['fields'];
+		$width  = count( $fields );
+		$row    = (int) $parsed['header']['row'];
+		$code   = array_values( array_filter( array( $guessed['sku'], $guessed['id'] ) ) );
+		$price  = array_values( array_filter( array( $guessed['regular'], $guessed['sale'], $guessed['sidrena'], $guessed['jedinica_cijena'] ) ) );
+		$assoc  = static function ( $cells ) use ( $fields ) {
+			$out = array();
+			foreach ( $fields as $i => $f ) {
+				$out[ $f ] = isset( $cells[ $i ] ) ? (string) $cells[ $i ] : '';
+			}
+			return $out;
+		};
+
+		$head  = array();
+		$names = array_fill( 0, $width, '' );
+		foreach ( $parsed['head'] as $h ) {
+			$n     = (int) $h[0];
+			$cells = null === $h[1] ? array_fill( 0, $width, '' ) : array_values( $h[1] );
+			if ( null === $h[1] ) {
+				$kind = 'empty';
+			} elseif ( $n < $row ) {
+				$kind = 'above';
+			} elseif ( $n === $row ) {
+				$kind  = 'names';
+				$names = $cells;
+			} else {
+				$kind = '' !== $parser->heading_of( $assoc( $cells ), $code, $price ) ? 'section' : 'data';
+			}
+			$head[] = array(
+				'row'   => $n,
+				'kind'  => $kind,
+				'cells' => $cells,
+			);
+		}
+
+		$examples = array_fill( 0, $width, array() );
+		$filled   = array();
+		$taken    = 0;
+		$services = '';
+		foreach ( $parsed['rows'] as $r ) {
+			$heading = $parser->heading_of( $r, $code, $price );
+			if ( '' !== $heading ) {
+				if ( '' === $services && $parser->is_services_heading( $heading ) ) {
+					$services = $heading;
+				}
+			} elseif ( $taken < 5 ) {
+				foreach ( $fields as $i => $f ) {
+					$examples[ $i ][] = (string) $r[ $f ];
+				}
+				++$taken;
+			}
+			foreach ( $fields as $i => $f ) {
+				if ( ! isset( $filled[ $i ] ) && '' !== (string) $r[ $f ] ) {
+					$filled[ $i ] = true;
+				}
+			}
+		}
+		$columns = array();
+		foreach ( $fields as $i => $f ) {
+			$columns[] = array(
+				'n'        => $i + 1,
+				'field'    => $f,
+				'name'     => (string) $names[ $i ],
+				'examples' => $examples[ $i ],
+				'empty'    => '' === (string) $names[ $i ] && ! isset( $filled[ $i ] ),
+			);
+		}
+		$options = array();
+		foreach ( $parsed['options'] as $o ) {
+			$options[] = array(
+				'row'   => (int) $o[0],
+				'cells' => array_values( $o[1] ),
+			);
+		}
+
+		return array(
+			'header'           => $parsed['header'],
+			'saved'            => $parsed['saved'],
+			'head_rows'        => $head,
+			'header_options'   => $options,
+			'columns'          => $columns,
+			'services_heading' => $services,
+		);
+	}
+
+	private function kept_guesses( $guessed, $map, $fields ) {
+		$out = array_fill_keys( array_keys( $guessed ), '' );
+		foreach ( (array) $map as $key => $field ) {
+			if ( array_key_exists( $key, $out ) && in_array( (string) $field, $fields, true ) ) {
+				$out[ $key ] = (string) $field;
+			}
+		}
+
+		return $out;
+	}
+
+	const SHAPE_OPTION = 'cx_sidrena_uvoz_oblik';
+
+	private function shape_key( $cilj ) {
+		if ( '' === (string) $cilj ) {
+			return '';
+		}
+		if ( 'webshop' === strtolower( (string) $cilj ) ) {
+			return 'webshop';
+		}
+		$place = $this->place_by_code( $cilj );
+
+		return null === $place ? '' : (string) $place['id'];
+	}
+
+	private function kept_shape( $key ) {
+		if ( '' === $key ) {
+			return null;
+		}
+		$all = get_option( self::SHAPE_OPTION, array() );
+		$one = is_array( $all ) && isset( $all[ $key ] ) && is_array( $all[ $key ] ) ? $all[ $key ] : null;
+		if ( null === $one || ! isset( $one['redak'], $one['fields'], $one['map'] ) || ! is_array( $one['fields'] ) ) {
+			return null;
+		}
+		if ( 'webshop' !== $key ) {
+			$place = null;
+			foreach ( CX_Sidrena_Poslovnice::instance()->all() as $p ) {
+				if ( (string) $p['id'] === $key ) {
+					$place = $p;
+				}
+			}
+			if ( null === $place || ! isset( $one['oznaka'] ) || CX_Sidrena_Poslovnice::code_key( $place['oznaka'] ) !== CX_Sidrena_Poslovnice::code_key( (string) $one['oznaka'] ) ) {
+				return null;
+			}
+		}
+
+		return array(
+			'redak'  => (int) $one['redak'],
+			'fields' => array_values( array_map( 'strval', $one['fields'] ) ),
+			'map'    => (array) $one['map'],
+		);
+	}
+
+	public static function forget_gone_places( $deleted = array(), $renamed = array() ) {
+		self::forget_gone_histories( $deleted, $renamed );
+		$all = get_option( self::SHAPE_OPTION, null );
+		if ( ! is_array( $all ) ) {
+			return;
+		}
+		$gone = array();
+		foreach ( (array) $deleted as $code ) {
+			$gone[ CX_Sidrena_Poslovnice::code_key( (string) $code ) ] = true;
+		}
+		$moved = array();
+		foreach ( (array) $renamed as $from => $to ) {
+			$moved[ CX_Sidrena_Poslovnice::code_key( (string) $from ) ] = (string) $to;
+		}
+		$ids = array();
+		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $p ) {
+			$ids[ (string) $p['id'] ] = true;
+		}
+		$out = array();
+		foreach ( $all as $key => $one ) {
+			if ( 'webshop' === (string) $key ) {
+				$out[ $key ] = $one;
+				continue;
+			}
+			$code = is_array( $one ) && isset( $one['oznaka'] ) ? CX_Sidrena_Poslovnice::code_key( (string) $one['oznaka'] ) : '';
+			if ( ! isset( $ids[ (string) $key ] ) || isset( $gone[ $code ] ) ) {
+				continue;
+			}
+			if ( isset( $moved[ $code ] ) ) {
+				$one['oznaka'] = $moved[ $code ];
+			}
+			$out[ $key ] = $one;
+		}
+		if ( $out !== $all ) {
+			update_option( self::SHAPE_OPTION, $out, false );
+		}
+	}
+
+	private static function forget_gone_histories( $deleted, $renamed ) {
+		global $wpdb;
+		$gone = array();
+		foreach ( (array) $deleted as $code ) {
+			$gone[ CX_Sidrena_Poslovnice::code_key( (string) $code ) ] = true;
+		}
+		$moved = array();
+		foreach ( (array) $renamed as $from => $to ) {
+			$moved[ CX_Sidrena_Poslovnice::code_key( (string) $from ) ] = (string) $to;
+		}
+		$ids = array();
+		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $p ) {
+			$ids[ (string) $p['id'] ] = true;
+		}
+		$names = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( self::HISTORY ) . '%' ) );
+		foreach ( (array) $names as $name ) {
+			$one  = get_option( $name, null );
+			$code = is_array( $one ) && isset( $one['oznaka'] ) ? CX_Sidrena_Poslovnice::code_key( (string) $one['oznaka'] ) : '';
+			if ( ! isset( $ids[ substr( (string) $name, strlen( self::HISTORY ) ) ] ) || isset( $gone[ $code ] ) ) {
+				delete_option( $name );
+			} elseif ( isset( $moved[ $code ] ) ) {
+				$one['oznaka'] = $moved[ $code ];
+				update_option( $name, $one, false );
+			}
+		}
+		$kept = get_option( self::TARGETS_OPTION, null );
+		if ( ! is_array( $kept ) ) {
+			return;
+		}
+		$out = $kept;
+		foreach ( $kept as $k => $entry ) {
+			if ( ! is_array( $entry ) || ! isset( $entry['kind'], $entry['place_id'] ) || 'mjesto' !== $entry['kind'] || ! empty( $entry['gone'] ) ) {
+				continue;
+			}
+			$code = isset( $entry['oznaka'] ) ? CX_Sidrena_Poslovnice::code_key( (string) $entry['oznaka'] ) : '';
+			if ( ! isset( $ids[ (string) $entry['place_id'] ] ) || isset( $gone[ $code ] ) ) {
+				$out[ $k ]['gone'] = true;
+			}
+		}
+		if ( $out !== $kept ) {
+			update_option( self::TARGETS_OPTION, $out, false );
+		}
 	}
 
 	public function ajax_run() {
 		check_ajax_referer( 'sidrena_cijena_import', 'nonce' );
-		$this->refuse_with_woocommerce();
+		if ( CX_Sidrena_Plugin::woocommerce_active() ) {
+			$this->ajax_run_woo();
+			return;
+		}
 
 		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission to import.', 'cx-sidrena' ) ), 403 );
+		}
+
+		$isti_place = isset( $_POST['import_poslovnica'] ) ? sanitize_text_field( wp_unslash( $_POST['import_poslovnica'] ) ) : '';
+		if ( '' !== $isti_place && 'webshop' !== $isti_place && CX_Sidrena_Settings::instance()->is_isti_cjenik() && null !== CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $isti_place ) ) {
+			wp_send_json_error( array( 'message' => CX_Sidrena_Settings::isti_cjenik_refusal( $isti_place ) ) );
 		}
 
 		$token  = isset( $_POST['token'] ) ? sanitize_key( wp_unslash( $_POST['token'] ) ) : '';
@@ -205,186 +558,7 @@ class CX_Sidrena_Bulk_Import {
 		$from_xml  = isset( $job['kind'] ) && 'xml' === $job['kind'];
 		$processed = $offset;
 
-		if ( $woo ) {
-			$meta            = CX_Sidrena_Product_Meta::instance();
-			$catalog         = CX_Sidrena_Catalog::instance();
-			$catalog_started = false;
-			foreach ( $slice as $row ) {
-				++$processed;
-				if ( ! is_array( $row ) ) {
-					++$skipped;
-					continue;
-				}
-
-				$sku        = ( '' !== $sku_field && isset( $row[ $sku_field ] ) ) ? trim( (string) $row[ $sku_field ] ) : '';
-				$id_raw     = ( '' !== $id_field && isset( $row[ $id_field ] ) ) ? trim( (string) $row[ $id_field ] ) : '';
-				$id_target  = $this->import_id_target( $id_raw, true );
-				$product_id = ( '' !== $sku ) ? (int) wc_get_product_id_by_sku( $sku ) : 0;
-				$vrsta_raw  = $this->mapped_text( $row, $vrsta );
-				$is_service = null !== $vrsta_raw && 'usluga' === $catalog->normalize_vrsta( $vrsta_raw );
-				if ( ( ! $product_id || $is_service ) && ! $is_service && $id_target['woo'] > 0 && function_exists( 'wc_get_product' ) && wc_get_product( $id_target['woo'] ) ) {
-					$product_id = $id_target['woo'];
-				}
-				if ( ! $product_id || $is_service ) {
-					$catalog_id = $id_target['catalog'];
-					$name_value = trim( (string) ( $name && isset( $row[ $name ] ) ? $row[ $name ] : '' ) );
-					if ( '' === $sku && '' === $name_value && '' === $catalog_id ) {
-						++$skipped;
-						continue;
-					}
-					if ( $retail_is_display && $this->special_form_unnamed( $row, $flag_field, $oblik ) ) {
-						++$special;
-						continue;
-					}
-					if ( ! $catalog_started ) {
-						$catalog->begin_batch();
-						$catalog_started = true;
-					}
-					$item = $this->catalog_item_from_map( $row, $sku_field, $name, $url, $regular, $sale, $sidrena, $dostupnost, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, $vrsta, $datum, $poslovnica );
-					if ( '' !== $catalog_id ) {
-						$item['id'] = $catalog_id;
-					}
-					$result = $catalog->upsert_working_row( $item );
-					if ( 'updated' === $result ) {
-						++$updated;
-					} elseif ( 'created' === $result ) {
-						++$created;
-					} elseif ( 'other' === $result ) {
-						++$other;
-					} else {
-						++$skipped;
-					}
-					continue;
-				}
-
-				$product = wc_get_product( $product_id );
-				if ( ! $product ) {
-					++$missing;
-					continue;
-				}
-
-				$changed       = false;
-				$product_dirty = false;
-				$oblik_value   = $this->mapped_text( $row, $oblik );
-
-				if ( $retail_is_display ) {
-					$price = $this->import_price( isset( $row[ $regular ] ) ? $row[ $regular ] : '' );
-					if ( '' !== $price ) {
-						$target_sale = null !== $oblik_value;
-						$current     = $target_sale ? (string) $product->get_sale_price() : (string) $product->get_regular_price();
-						$stored      = $meta->display_price_to_stored( $product, $price, $current );
-						if ( $current !== (string) $stored ) {
-							if ( $target_sale ) {
-								$product->set_sale_price( $stored );
-							} else {
-								$product->set_regular_price( $stored );
-							}
-							$changed       = true;
-							$product_dirty = true;
-						}
-					}
-				} else {
-					if ( $regular ) {
-						$price = $this->import_price( isset( $row[ $regular ] ) ? $row[ $regular ] : '' );
-						if ( '' !== $price ) {
-							$product->set_regular_price( $price );
-							$changed       = true;
-							$product_dirty = true;
-						}
-					}
-
-					if ( $sale ) {
-						$price = $this->import_price( isset( $row[ $sale ] ) ? $row[ $sale ] : '' );
-						if ( '' !== $price ) {
-							$product->set_sale_price( $price );
-							$changed       = true;
-							$product_dirty = true;
-						}
-					}
-				}
-
-				if ( $sidrena ) {
-					$price = $this->import_price( isset( $row[ $sidrena ] ) ? $row[ $sidrena ] : '' );
-					if ( '' !== $price ) {
-						if ( $sidrena_is_display ) {
-							$current = (string) $meta->get_price( $product_id );
-							$price   = $meta->display_price_to_stored( $product, $price, $current );
-							if ( $current !== (string) $price ) {
-								$meta->set_price( $product_id, $price );
-								$changed = true;
-							}
-						} else {
-							$meta->set_price( $product_id, $price );
-							$changed = true;
-						}
-					}
-				}
-
-				$date_value = $this->mapped_text( $row, $datum );
-				if ( null !== $date_value ) {
-					$meta->set_date( $product_id, $date_value );
-					$changed = true;
-				}
-
-				$unit = $this->mapped_text( $row, $jedinica );
-				if ( null !== $unit ) {
-					$meta->set_jedinica( $product_id, $unit );
-					$changed = true;
-				}
-
-				if ( $jedinica_cijena ) {
-					$unit_price = $this->import_price( isset( $row[ $jedinica_cijena ] ) ? $row[ $jedinica_cijena ] : '' );
-					if ( '' !== $unit_price ) {
-						$meta->set_jedinica_cijena( $product_id, $unit_price );
-						$changed = true;
-					}
-				}
-
-				if ( null !== $oblik_value ) {
-					$meta->set_oblik( $product_id, $oblik_value );
-					$changed = true;
-				}
-
-				$marka_value = $this->mapped_text( $row, $marka );
-				if ( null !== $marka_value && CX_Sidrena_Settings::instance()->assign_product_marka( $product, $marka_value ) ) {
-					$changed = true;
-				}
-
-				$cjm_value = $this->mapped_text( $row, $cjm );
-				if ( null !== $cjm_value ) {
-					$meta->set_cjm_enabled( $product_id, $this->is_cjm_on( $cjm_value ) );
-					$changed = true;
-				}
-
-				$suffix_value = $this->mapped_text( $row, $cjm_suffix );
-				if ( null !== $suffix_value ) {
-					$meta->set_cjm_suffix( $product_id, $suffix_value );
-					$changed = true;
-				}
-
-				$stock_value = $this->mapped_text( $row, $dostupnost );
-				if ( null !== $stock_value ) {
-					$flag = CX_Sidrena_Catalog::instance()->normalize_dostupnost( $stock_value );
-					$product->set_stock_status( 'nedostupno' === $flag ? 'outofstock' : 'instock' );
-					$changed       = true;
-					$product_dirty = true;
-				}
-
-				if ( $product_dirty ) {
-					$product->save();
-				}
-
-				if ( $changed ) {
-					++$updated;
-				} else {
-					++$skipped;
-				}
-			}
-
-			if ( $catalog_started ) {
-				$catalog->commit_batch( $processed >= $total );
-			}
-		} else {
+		if ( ! $woo ) {
 			$catalog = CX_Sidrena_Catalog::instance();
 			$working = 0 === $offset ? array( 'catalog' => $this->catalog_sha(), 'rows' => null ) : $this->job_get( $token . '_w' );
 			if ( ! is_array( $working ) || ! isset( $working['catalog'] ) || ( 0 !== $offset && ! is_array( $working['rows'] ) ) ) {
@@ -826,6 +1000,964 @@ class CX_Sidrena_Bulk_Import {
 		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", CX_Sidrena_Catalog::OPTION_KEY ) );
 
 		return hash( 'sha256', is_string( $raw ) ? $raw : '' );
+	}
+
+	const TARGETS_OPTION = 'cx_sidrena_uvoz_cilj';
+
+	const TARGETS_KEEP = 200;
+
+	const LIST_PAGE = 50;
+
+	const HISTORY = 'cx_sidrena_mjesto_sifre_';
+
+	private function place_history( $place ) {
+		$one = '' === (string) $place['id'] ? null : get_option( self::HISTORY . $place['id'], null );
+		if ( ! is_array( $one ) || ! isset( $one['oznaka'], $one['sifre'] ) || ! is_array( $one['sifre'] )
+			|| CX_Sidrena_Poslovnice::code_key( (string) $one['oznaka'] ) !== CX_Sidrena_Poslovnice::code_key( (string) $place['oznaka'] ) ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $one['sifre'] as $sku => $kept ) {
+			$parts               = explode( '|', (string) $kept, 2 );
+			$out[ (string) $sku ] = array( 'b' => $parts[0], 'd' => isset( $parts[1] ) ? $parts[1] : '' );
+		}
+
+		return $out;
+	}
+
+	private function is_later( $place ) {
+		if ( null !== $this->place_history( $place ) ) {
+			return true;
+		}
+		$kept = get_option( self::TARGETS_OPTION, array() );
+		foreach ( is_array( $kept ) ? $kept : array() as $entry ) {
+			if ( is_array( $entry ) && isset( $entry['kind'], $entry['place_id'], $entry['oznaka'] ) && 'mjesto' === $entry['kind'] && empty( $entry['gone'] )
+				&& '' !== (string) $place['id'] && (string) $entry['place_id'] === (string) $place['id']
+				&& CX_Sidrena_Poslovnice::code_key( (string) $entry['oznaka'] ) === CX_Sidrena_Poslovnice::code_key( (string) $place['oznaka'] ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static function code_norm( $sku ) {
+		$s = preg_replace( '/[\s\p{Z}.]+/u', '', (string) $sku );
+		$s = null === $s ? str_replace( array( '.', ' ' ), '', (string) $sku ) : $s;
+		$s = function_exists( 'mb_strtolower' ) ? mb_strtolower( $s, 'UTF-8' ) : strtolower( $s );
+
+		return ltrim( $s, '0' );
+	}
+
+	private function keep_history( $place, $before, $after ) {
+		$catalog = CX_Sidrena_Catalog::instance();
+		$sifre   = array();
+		foreach ( (array) $this->place_history( $place ) as $sku => $kept ) {
+			$sifre[ $sku ] = $kept['b'] . '|' . $kept['d'];
+		}
+		foreach ( array( $before, $after ) as $rows ) {
+			foreach ( (array) $rows as $row ) {
+				if ( ! is_array( $row ) || $catalog->row_poslovnica( $row ) !== (string) $place['oznaka'] ) {
+					continue;
+				}
+				$sku   = isset( $row['sku'] ) ? (string) $row['sku'] : '';
+				$bazna = isset( $row['sidrena_cijena'] ) ? trim( (string) $row['sidrena_cijena'] ) : '';
+				if ( '' !== $sku && '' !== $bazna ) {
+					$sifre[ $sku ] = $bazna . '|' . $catalog->display_date( $row );
+				}
+			}
+		}
+		update_option( self::HISTORY . $place['id'], array( 'oznaka' => (string) $place['oznaka'], 'sifre' => $sifre ), false );
+	}
+
+	private function parse_fail( $message, $code ) {
+		$data = array( 'message' => $message );
+		if ( CX_Sidrena_Plugin::woocommerce_active() ) {
+			$data['code'] = $code;
+		}
+		wp_send_json_error( $data );
+	}
+
+	private function excel_message( $code ) {
+		if ( 'ods' === $code ) {
+			return __( "This is an OpenDocument (.ods) file, which can't be read here. Save it as Excel (.xlsx) or CSV and upload that file.", 'cx-sidrena' );
+		}
+		if ( 'other' === $code ) {
+			return __( 'Upload an Excel, CSV or XML file.', 'cx-sidrena' );
+		}
+
+		return __( "This Excel file can't be read. Open it in Excel, save it as CSV UTF-8 and upload that file.", 'cx-sidrena' );
+	}
+
+	private function is_utf8( $text ) {
+		if ( function_exists( 'wp_is_valid_utf8' ) ) {
+			return wp_is_valid_utf8( $text );
+		}
+		if ( function_exists( 'mb_check_encoding' ) ) {
+			return mb_check_encoding( $text, 'UTF-8' );
+		}
+
+		return 1 === preg_match( '//u', $text );
+	}
+
+	private function till_guesses( $fields, $woo, $guessed ) {
+		if ( ! $woo ) {
+			return $guessed;
+		}
+		$parser = CX_Sidrena_Import_Parse::instance();
+		foreach ( self::till_aliases() as $key => $names ) {
+			if ( isset( $guessed[ $key ] ) && '' === $guessed[ $key ] ) {
+				$guessed[ $key ] = $parser->guess_named_field( $fields, $names );
+			}
+		}
+
+		return $guessed;
+	}
+
+	private function woo_guard() {
+		check_ajax_referer( 'sidrena_cijena_import', 'nonce' );
+		if ( ! CX_Sidrena_Plugin::woocommerce_active() ) {
+			wp_send_json_error( array( 'message' => __( 'This import needs WooCommerce.', 'cx-sidrena' ) ) );
+		}
+		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to import.', 'cx-sidrena' ) ), 403 );
+		}
+		$this->no_db_cache();
+	}
+
+	private function fail( $code, $message, $more = array() ) {
+		wp_send_json_error( array( 'code' => $code, 'message' => $message ) + $more );
+	}
+
+	private function place_by_code( $cilj ) {
+		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $place ) {
+			if ( '' !== (string) $place['oznaka'] && CX_Sidrena_Poslovnice::code_key( $place['oznaka'] ) === CX_Sidrena_Poslovnice::code_key( $cilj ) ) {
+				return $place;
+			}
+		}
+
+		return null;
+	}
+
+	public static function consent_text( $kind, $naziv = '' ) {
+		if ( 'mjesto' === $kind ) {
+			return sprintf( __( 'I confirm, on behalf of the shop owner, that this file is the price list of %s, and that each bazna cijena in it is the retail price applied there on the date given with it: 10 September 2026, or the day the goods or service were first offered, if that was later.', 'cx-sidrena' ), $naziv );
+		}
+
+		return __( "I confirm, on behalf of the shop owner, that this file is the webshop's price list of services, and that each bazna cijena in it is the retail price applied on the date given with it: 10 September 2026, or the day the service was first offered, if that was later.", 'cx-sidrena' );
+	}
+
+	private function web_rows( $place ) {
+		$meta = CX_Sidrena_Archive::instance()->get_outlet_meta( (string) $place['oznaka'] );
+		if ( ! isset( $meta['vrste'] ) || ! is_array( $meta['vrste'] ) ) {
+			return null;
+		}
+		$in_file = isset( $meta['vrste']['proizvod']['count'] ) ? (int) $meta['vrste']['proizvod']['count'] : 0;
+		$catalog = CX_Sidrena_Catalog::instance();
+		$own     = 0;
+		foreach ( $catalog->all() as $row ) {
+			if ( $catalog->row_poslovnica( $row ) === (string) $place['oznaka'] && 'usluga' !== $catalog->row_vrsta( $row ) ) {
+				++$own;
+			}
+		}
+
+		return max( 0, $in_file - $own );
+	}
+
+	public function targets() {
+		$places  = CX_Sidrena_Poslovnice::instance();
+		$catalog = CX_Sidrena_Catalog::instance();
+		$kept    = get_option( self::TARGETS_OPTION, array() );
+		$kept    = is_array( $kept ) ? $kept : array();
+		$count   = array();
+		$web     = 0;
+		foreach ( $catalog->all() as $row ) {
+			if ( ! $catalog->is_public_row( $row ) ) {
+				continue;
+			}
+			$code = $catalog->row_poslovnica( $row );
+			$count[ $code ] = ( isset( $count[ $code ] ) ? $count[ $code ] : 0 ) + 1;
+			if ( '' === $code && 'usluga' === $catalog->row_vrsta( $row ) ) {
+				++$web;
+			}
+		}
+		$out = array();
+		foreach ( $places->all() as $place ) {
+			$last = null;
+			foreach ( $kept as $entry ) {
+				if ( is_array( $entry ) && 'mjesto' === ( isset( $entry['kind'] ) ? $entry['kind'] : '' ) && isset( $entry['place_id'] ) && (string) $entry['place_id'] === (string) $place['id']
+					&& ( null === $last || (int) $entry['at'] > (int) $last['at'] ) ) {
+					$last = $entry;
+				}
+			}
+			$dodjela = 'svi' === $places->dodjela( $place ) ? 'svi' : ( $places->carries_web_products( $place ) ? 'odabrani' : 'nijedan' );
+			$out[]   = array(
+				'oznaka'   => (string) $place['oznaka'],
+				'naziv'    => '' !== (string) $place['naziv'] ? (string) $place['naziv'] : (string) $place['oznaka'],
+				'dodjela'  => $dodjela,
+				'products' => count( (array) $place['products'] ),
+				'web_rows' => 'nijedan' === $dodjela ? 0 : $this->web_rows( $place ),
+				'imported' => null === $last ? null : array(
+					'at'    => (int) $last['at'],
+					'items' => isset( $count[ (string) $place['oznaka'] ] ) ? $count[ (string) $place['oznaka'] ] : 0,
+				),
+				'later'        => $this->is_later( $place ),
+				'default_date' => CX_Sidrena_Money::normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) ),
+			);
+		}
+
+		return array(
+			'places'           => $out,
+			'webshop_services' => $web,
+			'isti_cjenik'      => CX_Sidrena_Settings::instance()->is_isti_cjenik(),
+		);
+	}
+
+	private function find_in_target( $rows, $oznaka, $sku, $did ) {
+		$catalog = CX_Sidrena_Catalog::instance();
+		if ( '' !== $did ) {
+			foreach ( $rows as $existing ) {
+				if ( isset( $existing['id'] ) && (string) $existing['id'] === $did && $catalog->row_poslovnica( $existing ) !== $oznaka ) {
+					return array( 'other' => true, 'index' => null );
+				}
+			}
+		}
+		if ( '' !== $sku ) {
+			foreach ( $rows as $i => $existing ) {
+				if ( isset( $existing['sku'] ) && (string) $existing['sku'] === $sku && $catalog->row_poslovnica( $existing ) === $oznaka ) {
+					return array( 'other' => false, 'index' => $i );
+				}
+			}
+		}
+		if ( '' !== $did ) {
+			foreach ( $rows as $i => $existing ) {
+				if ( isset( $existing['id'] ) && (string) $existing['id'] === $did ) {
+					return array( 'other' => false, 'index' => $i );
+				}
+			}
+		}
+
+		return array( 'other' => false, 'index' => null );
+	}
+
+	private function shown_values( $row ) {
+		if ( ! is_array( $row ) ) {
+			return null;
+		}
+		$catalog = CX_Sidrena_Catalog::instance();
+
+		return array(
+			'cijena'   => isset( $row['cijena_redovna'] ) ? (string) $row['cijena_redovna'] : '',
+			'akcijska' => isset( $row['cijena_akcijska'] ) ? (string) $row['cijena_akcijska'] : '',
+			'bazna'    => isset( $row['sidrena_cijena'] ) ? (string) $row['sidrena_cijena'] : '',
+			'datum'    => $catalog->display_date( $row ),
+		);
+	}
+
+	private function row_print( $row ) {
+		$keys = array( 'naziv', 'sku', 'marka', 'cijena_redovna', 'cijena_akcijska', 'sidrena_cijena', 'sidrena_datum', 'vrsta', 'jedinica_mjere', 'cijena_jedinice_mjere', 'naziv_posebnog_oblika', 'cjm', 'cjm_suffix', 'dostupnost', 'poslovnica', 'url' );
+		$out  = array();
+		foreach ( $keys as $key ) {
+			$out[ $key ] = isset( $row[ $key ] ) ? (string) $row[ $key ] : '';
+		}
+
+		return (string) wp_json_encode( $out );
+	}
+
+	private function ajax_run_woo() {
+		$cilj = isset( $_POST['cilj'] ) ? sanitize_text_field( wp_unslash( $_POST['cilj'] ) ) : '';
+		if ( '' === $cilj ) {
+			$this->refuse_with_woocommerce();
+		}
+		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to import.', 'cx-sidrena' ) ), 403 );
+		}
+
+		$token  = isset( $_POST['token'] ) ? sanitize_key( wp_unslash( $_POST['token'] ) ) : '';
+		$offset = isset( $_POST['offset'] ) ? absint( wp_unslash( $_POST['offset'] ) ) : 0;
+		$map    = isset( $_POST['map'] ) && is_array( $_POST['map'] ) ? wp_unslash( $_POST['map'] ) : array();
+
+		$this->no_db_cache();
+		$job = $this->load_job( $token );
+		if ( null === $job ) {
+			$this->fail( 'expired', __( 'This import was not found or has expired (an import is kept for an hour after the file is read). Nothing was imported. Upload the file again.', 'cx-sidrena' ) );
+		}
+
+		$place = null;
+		if ( 'webshop' === strtolower( $cilj ) ) {
+			$kind   = 'usluge';
+			$oznaka = '';
+		} else {
+			$place = $this->place_by_code( $cilj );
+			if ( null === $place ) {
+				$this->fail( 'no_place', __( 'The selected outlet does not exist.', 'cx-sidrena' ) );
+			}
+			$kind   = 'mjesto';
+			$oznaka = (string) $place['oznaka'];
+		}
+
+		$fields    = $job['fields'];
+		$sku_field = $this->mapped_field( $map, 'sku', $fields );
+		$id_field  = $this->mapped_field( $map, 'id', $fields );
+		$name      = $this->mapped_field( $map, 'name', $fields );
+		$regular   = $this->mapped_field( $map, 'regular', $fields );
+		if ( '' === $sku_field && '' === $id_field ) {
+			$this->fail( 'no_columns', __( 'Select the column for SKU or ID.', 'cx-sidrena' ) );
+		}
+		if ( '' === $name || '' === $regular ) {
+			$this->fail( 'no_columns', __( 'Choose a column for Name and for Regular price.', 'cx-sidrena' ) );
+		}
+		$sale               = $this->mapped_field( $map, 'sale', $fields );
+		$sidrena            = $this->mapped_field( $map, 'sidrena', $fields );
+		$url                = $this->mapped_field( $map, 'url', $fields );
+		$dostupnost         = $this->mapped_field( $map, 'dostupnost', $fields );
+		$datum              = $this->mapped_field( $map, 'datum', $fields );
+		$jedinica           = $this->mapped_field( $map, 'jedinica', $fields );
+		$jedinica_cijena    = $this->mapped_field( $map, 'jedinica_cijena', $fields );
+		$marka              = $this->mapped_field( $map, 'marka', $fields );
+		$oblik              = $this->mapped_field( $map, 'oblik', $fields );
+		$cjm                = $this->mapped_field( $map, 'cjm', $fields );
+		$cjm_suffix         = $this->mapped_field( $map, 'cjm_suffix', $fields );
+		$vrsta_field        = $this->mapped_field( $map, 'vrsta', $fields );
+		$retail_is_display  = $this->is_display_retail_column( $regular );
+		$flag_field         = $this->special_form_flag_field( $fields );
+		$amounts            = array_filter( array( $regular, $sale, $sidrena, $jedinica_cijena ) );
+		$from_xml           = isset( $job['kind'] ) && 'xml' === $job['kind'];
+		$lines              = isset( $job['lines'] ) && is_array( $job['lines'] ) && ! $from_xml ? $job['lines'] : null;
+		$headings           = null !== $lines;
+		$code_fields        = array_values( array_filter( array( $sku_field, $id_field ) ) );
+		$map_kept           = array_filter(
+			array(
+				'sku'             => $sku_field,
+				'id'              => $id_field,
+				'name'            => $name,
+				'regular'         => $regular,
+				'sale'            => $sale,
+				'sidrena'         => $sidrena,
+				'url'             => $url,
+				'dostupnost'      => $dostupnost,
+				'datum'           => $datum,
+				'jedinica'        => $jedinica,
+				'jedinica_cijena' => $jedinica_cijena,
+				'marka'           => $marka,
+				'oblik'           => $oblik,
+				'cjm'             => $cjm,
+				'cjm_suffix'      => $cjm_suffix,
+				'vrsta'           => $vrsta_field,
+			)
+		);
+		$map_print          = hash( 'sha256', (string) wp_json_encode( array( $cilj, $sku_field, $id_field, $name, $regular, $sale, $sidrena, $url, $dostupnost, $datum, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, $vrsta_field ) ) );
+		$catalog            = CX_Sidrena_Catalog::instance();
+		$places             = CX_Sidrena_Poslovnice::instance();
+
+		if ( 0 === $offset ) {
+			$print = 'mjesto' === $kind ? $places->import_fingerprint( $oznaka ) : null;
+			if ( null !== $print && null === $print['row'] ) {
+				$this->fail( 'no_place', __( 'The selected outlet does not exist.', 'cx-sidrena' ) );
+			}
+			if ( 'mjesto' === $kind && CX_Sidrena_Settings::instance()->is_isti_cjenik() ) {
+				$this->fail( 'isti_cjenik', CX_Sidrena_Settings::isti_cjenik_refusal( $oznaka ) );
+			}
+			$state = array(
+				'kind'     => $kind,
+				'oznaka'   => $oznaka,
+				'place_id' => null === $place ? '' : (string) $place['id'],
+				'naziv'    => null === $place ? '' : ( '' !== (string) $place['naziv'] ? (string) $place['naziv'] : $oznaka ),
+				'switch'   => null !== $place && $places->carries_web_products( $print['row'] ),
+				'dodjela'  => null === $place ? '' : $places->dodjela( $print['row'] ),
+				'web_rows' => null === $place ? null : $this->web_rows( $place ),
+				'map'      => $map_print,
+				'catalog'  => $this->catalog_sha(),
+				'place'    => null === $print ? null : $print['fingerprint'],
+				'raw'      => null === $print ? null : $print['raw'],
+				'file'     => isset( $job['filename'] ) ? (string) $job['filename'] : '',
+				'sha256'   => isset( $job['sha256'] ) ? (string) $job['sha256'] : '',
+				'rows'     => $catalog->all(),
+				'touched'  => array(),
+				'seen'     => array(),
+				'res'      => array(),
+				'goods'    => 0,
+				'services' => 0,
+				'next'     => 0,
+				'done'     => false,
+				'sections' => array( 'count' => 0, 'names' => array() ),
+				'in_usl'   => false,
+				'has_usl'  => $headings && '' === $vrsta_field && $this->file_has_services( $token, $job, $code_fields, $amounts ),
+				'shape'    => isset( $job['redak'] ) && ! $from_xml ? array(
+					'redak'  => (int) $job['redak'],
+					'fields' => array_values( (array) $job['fields'] ),
+					'map'    => $map_kept,
+				) : null,
+				'today'    => wp_date( 'Y-m-d' ),
+				'today_d'  => wp_date( 'd.m.Y.' ),
+				'later'    => null !== $place && $this->is_later( $place ),
+				'hist'     => array(),
+				'norm'     => array(),
+			);
+			if ( $state['later'] ) {
+				$state['hist'] = (array) $this->place_history( $place );
+				foreach ( $state['rows'] as $row ) {
+					$sku = isset( $row['sku'] ) ? (string) $row['sku'] : '';
+					$n   = self::code_norm( $sku );
+					if ( '' !== $n && ! isset( $state['norm'][ $n ] ) && $catalog->row_poslovnica( $row ) === $oznaka ) {
+						$state['norm'][ $n ] = $sku;
+					}
+				}
+				foreach ( array_keys( $state['hist'] ) as $sku ) {
+					$n = self::code_norm( (string) $sku );
+					if ( '' !== $n && ! isset( $state['norm'][ $n ] ) ) {
+						$state['norm'][ $n ] = (string) $sku;
+					}
+				}
+			}
+		} else {
+			$state = $this->job_get( $token . '_u' );
+			if ( ! is_array( $state ) || $state['map'] !== $map_print || (int) $state['next'] !== $offset || ! empty( $state['done'] ) ) {
+				$this->delete_job( $token );
+				$this->fail( 'missing', __( 'Part of this import is missing on the server. Nothing was imported. Upload the file again.', 'cx-sidrena' ) );
+			}
+		}
+
+		$total = (int) $job['total'];
+		$slice = $this->job_rows( $token, $job, $offset, self::BATCH_SIZE );
+		if ( null === $slice ) {
+			$this->delete_job( $token );
+			$this->fail( 'missing', __( 'Part of this import is missing on the server. Nothing was imported. Upload the file again.', 'cx-sidrena' ) );
+		}
+
+		$processed = $offset;
+		$parser    = CX_Sidrena_Import_Parse::instance();
+		$catalog->begin_batch( $state['rows'] );
+		foreach ( $slice as $row ) {
+			++$processed;
+			$line = null !== $lines ? CX_Sidrena_Import_Parse::line_of( $lines, $processed - 1 ) : ( $from_xml ? $processed : $processed + 1 );
+			if ( ! is_array( $row ) ) {
+				$state['res'][] = array( 'line' => $line, 'naziv' => '', 'sifra' => '', 'vrsta' => 'roba', 'list' => 'skipped', 'code' => 'no_name', 'detail' => '' );
+				continue;
+			}
+			$heading = $headings ? $parser->heading_of( $row, $code_fields, $amounts ) : '';
+			if ( '' !== $heading ) {
+				++$state['sections']['count'];
+				if ( count( $state['sections']['names'] ) < 20 ) {
+					$state['sections']['names'][] = $heading;
+				}
+				$state['in_usl'] = $parser->is_services_heading( $heading );
+				continue;
+			}
+			$vrsta_raw = $this->mapped_text( $row, $vrsta_field );
+			if ( '' === $vrsta_field && ! empty( $state['has_usl'] ) ) {
+				$vrsta = empty( $state['in_usl'] ) ? 'proizvod' : 'usluga';
+			} else {
+				$vrsta = null === $vrsta_raw ? ( 'usluge' === $kind ? 'usluga' : 'proizvod' ) : $catalog->normalize_vrsta( $vrsta_raw );
+			}
+			if ( 'usluga' === $vrsta ) {
+				++$state['services'];
+			} else {
+				++$state['goods'];
+			}
+			$sku   = CX_Sidrena_Money::plain_text( null === $this->mapped_text( $row, $sku_field ) ? '' : $this->mapped_text( $row, $sku_field ) );
+			$idraw = null === $this->mapped_text( $row, $id_field ) ? '' : $this->mapped_text( $row, $id_field );
+			$did   = preg_match( '/^d(\d+)$/i', $idraw, $m ) ? $m[1] : '';
+			$entry = array(
+				'line'   => $line,
+				'naziv'  => sanitize_text_field( null === $this->mapped_text( $row, $name ) ? '' : $this->mapped_text( $row, $name ) ),
+				'sifra'  => '' !== $sku ? $sku : ( '' !== $did ? 'd' . $did : '' ),
+				'vrsta'  => 'usluga' === $vrsta ? 'usluga' : 'roba',
+			);
+			$skip  = static function ( $code, $detail = '' ) use ( &$state, $entry ) {
+				$state['res'][] = $entry + array( 'list' => 'skipped', 'code' => $code, 'detail' => (string) $detail );
+			};
+
+			if ( 'usluge' === $kind && 'usluga' !== $vrsta ) {
+				$skip( 'goods_to_webshop' );
+				continue;
+			}
+			if ( '' === $sku && '' === $did ) {
+				$skip( 'no_code' );
+				continue;
+			}
+			$found = $this->find_in_target( $catalog->batch_rows(), $oznaka, $sku, $did );
+			if ( $found['other'] ) {
+				$skip( 'other_place', $this->owner_of_id( $catalog->batch_rows(), $did ) );
+				continue;
+			}
+			$before = null === $found['index'] ? null : $catalog->batch_rows()[ $found['index'] ];
+			if ( 'usluge' === $kind && null !== $before && 'usluga' !== $catalog->row_vrsta( $before ) ) {
+				$skip( 'goods_to_webshop' );
+				continue;
+			}
+			$keys   = array_filter( array( '' !== $sku ? 's:' . $sku : '', '' !== $did ? 'd:' . $did : '', null !== $before ? 'r:' . $before['id'] : '' ) );
+			$first  = null;
+			foreach ( $keys as $key ) {
+				if ( isset( $state['seen'][ $key ] ) ) {
+					$first = $state['seen'][ $key ];
+					break;
+				}
+			}
+			if ( null !== $first ) {
+				$skip( 'duplicate_code', $first );
+				continue;
+			}
+			foreach ( $keys as $key ) {
+				$state['seen'][ $key ] = $line;
+			}
+			if ( null !== $before ) {
+				$state['touched'][ (string) $before['id'] ] = true;
+			}
+			$unread = $this->unread_amounts( $row, $amounts );
+			if ( $unread ) {
+				$skip( 'unclear_amount', reset( $unread ) );
+				continue;
+			}
+			if ( $retail_is_display && $this->special_form_unnamed( $row, $flag_field, $oblik ) ) {
+				$skip( 'special_form' );
+				continue;
+			}
+
+			$item               = $this->catalog_item_from_map( $row, $sku_field, $name, $url, $regular, $sale, $sidrena, $dostupnost, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, '', $datum, '' );
+			$item['sku']        = $sku;
+			if ( '' === $sku && null !== $before && '' !== (string) $before['sku']
+				&& $this->find_in_target( $catalog->batch_rows(), $oznaka, (string) $before['sku'], '' )['index'] === $found['index'] ) {
+				$item['sku'] = (string) $before['sku'];
+			}
+			$item['vrsta']      = $vrsta;
+			$item['poslovnica'] = $oznaka;
+			if ( '' !== $did ) {
+				$item['id'] = $did;
+			}
+			$returned = null;
+			$od_danas = false;
+			if ( null === $before && '' !== $sku && ! empty( $state['later'] ) ) {
+				$has_date  = isset( $item['sidrena_datum'] ) && '' !== trim( (string) $item['sidrena_datum'] );
+				$has_bazna = '' !== (string) $item['sidrena_cijena'];
+				if ( isset( $state['hist'][ $sku ] ) ) {
+					if ( ! $has_date ) {
+						$old = $state['hist'][ $sku ];
+						if ( ! $has_bazna || CX_Sidrena_Money::same_amount( $item['sidrena_cijena'], $old['b'] ) ) {
+							$item['sidrena_cijena'] = $old['b'];
+							$item['sidrena_datum']  = $old['d'];
+							$returned               = 'earlier';
+						} else {
+							$item['sidrena_datum'] = $state['today_d'];
+							$returned              = 'today';
+						}
+					}
+				} else {
+					$n = self::code_norm( $sku );
+					if ( '' !== $n && isset( $state['norm'][ $n ] ) ) {
+						if ( ! $has_date || ! $has_bazna ) {
+							$state['res'][] = $entry + array( 'list' => 'like_code', 'code' => 'like_code', 'detail' => (string) $state['norm'][ $n ] );
+							continue;
+						}
+					} elseif ( ! $has_date ) {
+						if ( ! $has_bazna ) {
+							$item['sidrena_cijena'] = $item['cijena_redovna'];
+						}
+						$item['sidrena_datum'] = $state['today_d'];
+						$od_danas              = '' !== (string) $item['sidrena_cijena'];
+					}
+				}
+			}
+			$result = $catalog->upsert_working_row( $item );
+			if ( 'other' === $result ) {
+				$skip( 'other_place', $this->owner_of_id( $catalog->batch_rows(), $did ) );
+				continue;
+			}
+			if ( 'created' !== $result && 'updated' !== $result ) {
+				$skip( '' === trim( (string) $item['naziv'] ) ? 'no_name' : ( '' === (string) $item['cijena_redovna'] ? 'no_price' : 'no_bazna' ) );
+				continue;
+			}
+			$after = $catalog->last_upsert_row();
+			$entry += array(
+				'old'           => $this->shown_values( $before ),
+				'new'           => $this->shown_values( $after ),
+				'datum_default' => 'usluga' !== $vrsta && '' === trim( (string) $after['sidrena_datum'] ),
+			);
+			$entry['returned'] = $returned;
+			if ( ! $catalog->is_public_row( $after ) ) {
+				$why            = $catalog->service_state( $after )['reason'];
+				$state['res'][] = $entry + array( 'list' => 'waits', 'code' => 'no_bazna' === $why ? 'no_bazna' : 'no_date' );
+			} elseif ( null === $before ) {
+				$state['res'][] = $entry + array( 'list' => $od_danas ? 'od_danas' : 'new', 'code' => '' );
+			} else {
+				$state['res'][] = $entry + array( 'list' => $this->row_print( $before ) === $this->row_print( $after ) ? 'same' : 'changed', 'code' => '' );
+			}
+		}
+		$state['rows'] = $catalog->batch_rows();
+		$catalog->drop_batch();
+		$state['next'] = $processed;
+
+		$done = $processed >= $total;
+		if ( $done ) {
+			$keep = array();
+			foreach ( $state['rows'] as $row ) {
+				$id = isset( $row['id'] ) ? (string) $row['id'] : '';
+				if ( '' !== $id && empty( $state['touched'][ $id ] ) && $catalog->row_poslovnica( $row ) === $oznaka
+					&& ( 'mjesto' === $kind || 'usluga' === $catalog->row_vrsta( $row ) ) ) {
+					$state['res'][] = array(
+						'line'  => 0,
+						'naziv' => (string) $row['naziv'],
+						'sifra' => '' !== (string) $row['sku'] ? (string) $row['sku'] : 'd' . $id,
+						'vrsta' => 'usluga' === $catalog->row_vrsta( $row ) ? 'usluga' : 'roba',
+						'old'   => $this->shown_values( $row ),
+						'new'   => null,
+						'list'  => 'removed',
+						'code'  => 'removed',
+					);
+					continue;
+				}
+				$keep[] = $row;
+			}
+			$state['rows'] = $keep;
+			$state['done'] = true;
+		}
+		if ( ! $this->job_put( $token . '_u', $state ) ) {
+			$this->delete_job( $token );
+			$this->fail( 'missing', __( 'The import could not keep its progress in the database. Nothing was imported. Upload the file again.', 'cx-sidrena' ) );
+		}
+
+		$answer = array(
+			'offset'  => $processed,
+			'total'   => $total,
+			'percent' => $total ? (int) round( ( $processed / $total ) * 100 ) : 100,
+			'done'    => $done,
+		);
+		if ( $done ) {
+			$back = 0;
+			foreach ( $state['res'] as $r ) {
+				if ( isset( $r['returned'] ) && 'earlier' === $r['returned'] ) {
+					++$back;
+				}
+			}
+			$answer += $this->summary( $state ) + array(
+				'sections'     => isset( $state['sections'] ) ? $state['sections'] : array( 'count' => 0, 'names' => array() ),
+				'returned_earlier' => $back,
+				'today'            => isset( $state['today'] ) ? $state['today'] : wp_date( 'Y-m-d' ),
+				'consent'      => self::consent_text( $kind, $state['naziv'] ),
+				'place_switch' => $state['switch'] ? array( 'dodjela' => $state['dodjela'], 'web_rows' => $state['web_rows'] ) : null,
+			);
+		}
+		wp_send_json_success( $answer );
+	}
+
+	private function file_has_services( $token, $job, $code_fields, $amounts ) {
+		$parser = CX_Sidrena_Import_Parse::instance();
+		foreach ( array_keys( (array) $job['parts'] ) as $n ) {
+			foreach ( (array) $this->job_get( $token . '_' . $n ) as $row ) {
+				if ( is_array( $row ) && $parser->is_services_heading( $parser->heading_of( $row, $code_fields, $amounts ) ) ) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	private function owner_of_id( $rows, $id ) {
+		$catalog = CX_Sidrena_Catalog::instance();
+		foreach ( $rows as $row ) {
+			if ( isset( $row['id'] ) && (string) $row['id'] === $id ) {
+				$code = $catalog->row_poslovnica( $row );
+				if ( '' === $code ) {
+					return __( 'Webshop', 'cx-sidrena' );
+				}
+				$place = $this->place_by_code( $code );
+				return null !== $place && '' !== (string) $place['naziv'] ? (string) $place['naziv'] : $code;
+			}
+		}
+
+		return '';
+	}
+
+	private function summary( $state ) {
+		$counts  = array( 'new' => 0, 'changed' => 0, 'same' => 0, 'waits' => 0, 'skipped' => 0, 'removed' => 0, 'od_danas' => 0, 'like_code' => 0 );
+		$reasons = array();
+		foreach ( $state['res'] as $r ) {
+			++$counts[ $r['list'] ];
+			if ( '' !== (string) $r['code'] && 'removed' !== $r['code'] ) {
+				$reasons[ $r['code'] ] = ( isset( $reasons[ $r['code'] ] ) ? $reasons[ $r['code'] ] : 0 ) + 1;
+			}
+		}
+
+		return array(
+			'counts'   => $counts,
+			'goods'    => (int) $state['goods'],
+			'services' => (int) $state['services'],
+			'reasons'  => $reasons,
+		);
+	}
+
+	public function ajax_list() {
+		$this->woo_guard();
+		$token = isset( $_POST['token'] ) ? sanitize_key( wp_unslash( $_POST['token'] ) ) : '';
+		$list  = isset( $_POST['list'] ) ? sanitize_key( wp_unslash( $_POST['list'] ) ) : '';
+		$page  = isset( $_POST['page'] ) ? max( 1, absint( wp_unslash( $_POST['page'] ) ) ) : 1;
+		$state = null === $this->load_job( $token ) ? null : $this->job_get( $token . '_u' );
+		if ( ! is_array( $state ) ) {
+			$this->fail( 'expired', __( 'This import was not found or has expired (an import is kept for an hour after the file is read). Nothing was imported. Upload the file again.', 'cx-sidrena' ) );
+		}
+		if ( empty( $state['done'] ) ) {
+			$this->fail( 'not_ready', __( 'The file has not been read to the end yet.', 'cx-sidrena' ) );
+		}
+		$rows = array();
+		foreach ( $state['res'] as $r ) {
+			if ( $r['list'] === $list ) {
+				$rows[] = array(
+					'line'   => (int) $r['line'],
+					'naziv'  => (string) $r['naziv'],
+					'sifra'  => (string) $r['sifra'],
+					'vrsta'  => (string) $r['vrsta'],
+					'old'    => isset( $r['old'] ) ? $r['old'] : null,
+					'new'    => isset( $r['new'] ) ? $r['new'] : null,
+					'datum'  => isset( $r['new'] ) && is_array( $r['new'] ) ? array( 'value' => $r['new']['datum'], 'default' => ! empty( $r['datum_default'] ) ) : null,
+					'reason' => '' === (string) $r['code'] ? null : array( 'code' => (string) $r['code'], 'detail' => isset( $r['detail'] ) ? (string) $r['detail'] : '' ),
+					'returned' => isset( $r['returned'] ) ? $r['returned'] : null,
+				);
+			}
+		}
+		$pages = max( 1, (int) ceil( count( $rows ) / self::LIST_PAGE ) );
+		wp_send_json_success(
+			array(
+				'rows'  => array_slice( $rows, ( min( $page, $pages ) - 1 ) * self::LIST_PAGE, self::LIST_PAGE ),
+				'pages' => $pages,
+				'total' => count( $rows ),
+			)
+		);
+	}
+
+	private function confirmed_result( $token ) {
+		$kept = get_option( self::TARGETS_OPTION, array() );
+		foreach ( is_array( $kept ) ? $kept : array() as $entry ) {
+			if ( is_array( $entry ) && isset( $entry['token'] ) && hash_equals( (string) $entry['token'], hash( 'sha256', (string) $token ) ) ) {
+				return $entry['result'];
+			}
+		}
+
+		return null;
+	}
+
+	public function ajax_confirm() {
+		$this->woo_guard();
+		$token = isset( $_POST['token'] ) ? sanitize_key( wp_unslash( $_POST['token'] ) ) : '';
+		$get   = static function ( $k ) {
+			return isset( $_POST[ $k ] ) ? sanitize_text_field( wp_unslash( $_POST[ $k ] ) ) : '';
+		};
+		$state = null === $this->load_job( $token ) ? null : $this->job_get( $token . '_u' );
+		if ( ! is_array( $state ) ) {
+			$done = $this->confirmed_result( $token );
+			if ( null !== $done ) {
+				$this->fail( 'already_confirmed', __( 'This import is already confirmed.', 'cx-sidrena' ), $done + array( 'targets' => $this->screen_targets() ) );
+			}
+			$this->fail( 'expired', __( 'This import was not found or has expired (an import is kept for an hour after the file is read). Nothing was imported. Upload the file again.', 'cx-sidrena' ) );
+		}
+		if ( empty( $state['done'] ) ) {
+			$this->fail( 'not_ready', __( 'The file has not been read to the end yet.', 'cx-sidrena' ) );
+		}
+		if ( '1' !== $get( 'consent' ) ) {
+			$this->fail( 'no_consent', __( 'Tick the confirmation.', 'cx-sidrena' ) );
+		}
+		$ok = CX_Sidrena_Fill::confirmation(
+			array(
+				'confirmed_by' => $get( 'confirmed_by' ),
+				'confirmed_on' => $get( 'confirmed_on' ),
+				'consent'      => self::consent_text( $state['kind'], $state['naziv'] ),
+			)
+		);
+		if ( is_wp_error( $ok ) ) {
+			$this->fail( $ok->get_error_code(), $ok->get_error_message() );
+		}
+		$sum = $this->summary( $state );
+		$in  = $sum['counts']['new'] + $sum['counts']['changed'] + $sum['counts']['same'] + $sum['counts']['od_danas'];
+		if ( 0 === $in ) {
+			$this->fail( 'nothing', __( 'No row in this file can be imported. The reasons are in the table.', 'cx-sidrena' ) );
+		}
+
+		global $wpdb;
+		if ( 1 !== (int) $wpdb->delete( $wpdb->options, array( 'option_name' => self::JOB . $token . '_u' ) ) ) {
+			$done = $this->confirmed_result( $token );
+			if ( null !== $done ) {
+				$this->fail( 'already_confirmed', __( 'This import is already confirmed.', 'cx-sidrena' ), $done + array( 'targets' => $this->screen_targets() ) );
+			}
+			$this->fail( 'expired', __( 'This import was not found or has expired (an import is kept for an hour after the file is read). Nothing was imported. Upload the file again.', 'cx-sidrena' ) );
+		}
+
+		$changed = __( 'The price list changed after the preview, so nothing was written. Upload the file again.', 'cx-sidrena' );
+		$moved   = __( 'The places of sale changed after the preview, so nothing was written. Upload the file again.', 'cx-sidrena' );
+		$places  = CX_Sidrena_Poslovnice::instance();
+		if ( $this->catalog_sha() !== $state['catalog'] ) {
+			$this->delete_job( $token );
+			$this->fail( 'changed_since_preview', $changed );
+		}
+		$print = 'mjesto' === $state['kind'] ? $places->import_fingerprint( $state['oznaka'] ) : null;
+		if ( null !== $print && ( null === $print['fingerprint'] || $print['fingerprint'] !== $state['place'] ) ) {
+			$this->delete_job( $token );
+			$this->fail( 'place_changed_since_preview', $moved );
+		}
+		if ( 'mjesto' === $state['kind'] && CX_Sidrena_Settings::instance()->is_isti_cjenik() ) {
+			$this->delete_job( $token );
+			$this->fail( 'isti_cjenik', CX_Sidrena_Settings::isti_cjenik_refusal( $state['oznaka'] ) );
+		}
+		$conf = CX_Sidrena_History::start_confirmation(
+			array(
+				'kind'         => $state['kind'],
+				'confirmed_by' => $ok['by'],
+				'confirmed_on' => $ok['on'],
+				'consent'      => $ok['consent'],
+				'file_name'    => $state['file'],
+				'file_sha256'  => $state['sha256'],
+				'total'        => $in + $sum['counts']['waits'],
+			)
+		);
+		if ( is_wp_error( $conf ) ) {
+			$this->delete_job( $token );
+			$this->fail( 'db', $conf->get_error_message() );
+		}
+		$switched = false;
+		if ( null !== $print && $state['switch'] ) {
+			$after = $places->switch_to_own_rows( $state['oznaka'], $print['raw'] );
+			if ( false === $after ) {
+				CX_Sidrena_History::drop_unfinished_confirmation( $conf );
+				$this->delete_job( $token );
+				$this->fail( 'place_changed_since_preview', $moved );
+			}
+			$switched = true;
+		}
+		$rows_before = CX_Sidrena_Catalog::instance()->all();
+		$raw_before  = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", CX_Sidrena_Catalog::OPTION_KEY ) );
+		$clean      = CX_Sidrena_Catalog::instance()->save( $state['rows'], false );
+		$raw_after  = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", CX_Sidrena_Catalog::OPTION_KEY ) );
+		if ( $raw_after !== maybe_serialize( $clean ) ) {
+			$back = ! $switched || $places->undo_switch( $print['raw'], $after );
+			CX_Sidrena_History::drop_unfinished_confirmation( $conf );
+			$this->delete_job( $token );
+			$this->fail(
+				'db',
+				$back ? __( 'The price list could not be saved, so nothing was written.', 'cx-sidrena' )
+					: __( 'The price list could not be saved, and the place of sale could not be set back. Check it under Places of sale.', 'cx-sidrena' )
+			);
+		}
+		$result = array(
+			'import_id'      => (int) $conf,
+			'written'        => array( 'goods' => 0, 'services' => 0 ),
+			'waits'          => $sum['counts']['waits'],
+			'removed'        => $sum['counts']['removed'],
+			'skipped'        => $sum['counts']['skipped'] + $sum['counts']['like_code'],
+			'od_danas'       => $sum['counts']['od_danas'],
+			'place_switched' => $switched,
+			'url'            => CX_Sidrena_Feed_Files::instance()->get_cjenik_url( $state['oznaka'] ),
+		);
+		foreach ( $state['res'] as $r ) {
+			if ( in_array( $r['list'], array( 'new', 'changed', 'same', 'od_danas' ), true ) ) {
+				++$result['written'][ 'usluga' === $r['vrsta'] ? 'services' : 'goods' ];
+			}
+		}
+		CX_Sidrena_History::finish_confirmation(
+			$conf,
+			array(
+				'updated'   => $sum['counts']['new'] + $sum['counts']['changed'] + $sum['counts']['od_danas'],
+				'unchanged' => $sum['counts']['same'],
+				'invalid'   => $sum['counts']['skipped'] + $sum['counts']['like_code'],
+				'skipped'   => $sum['counts']['waits'],
+			)
+		);
+		$kept = get_option( self::TARGETS_OPTION, array() );
+		$kept = is_array( $kept ) ? $kept : array();
+		$kept[ (string) $conf ] = array(
+			'token'    => hash( 'sha256', $token ),
+			'kind'     => $state['kind'],
+			'place_id' => $state['place_id'],
+			'oznaka'   => $state['oznaka'],
+			'naziv'    => $state['naziv'],
+			'removed'  => $sum['counts']['removed'],
+			'place_switched' => $switched,
+			'at'       => time(),
+			'result'   => $result,
+		);
+		if ( count( $kept ) > self::TARGETS_KEEP ) {
+			ksort( $kept, SORT_NUMERIC );
+			$kept = array_slice( $kept, -self::TARGETS_KEEP, null, true );
+		}
+		update_option( self::TARGETS_OPTION, $kept, false );
+		if ( ! empty( $state['shape'] ) && is_array( $state['shape'] ) ) {
+			$key = 'usluge' === $state['kind'] ? 'webshop' : (string) $state['place_id'];
+			if ( '' !== $key ) {
+				$shapes         = get_option( self::SHAPE_OPTION, array() );
+				$shapes         = is_array( $shapes ) ? $shapes : array();
+				$shapes[ $key ] = $state['shape'] + array( 'oznaka' => (string) $state['oznaka'] );
+				update_option( self::SHAPE_OPTION, $shapes, false );
+			}
+		}
+		if ( 'mjesto' === $state['kind'] && '' !== (string) $state['place_id'] ) {
+			$this->keep_history( array( 'id' => $state['place_id'], 'oznaka' => $state['oznaka'] ), $rows_before, $clean );
+		}
+		$this->delete_job( $token );
+		if ( $switched || $raw_before !== $raw_after ) {
+			CX_Sidrena_Export::instance()->queue_public_xml();
+		}
+		wp_send_json_success( $result + array( 'targets' => $this->screen_targets() ) );
+	}
+
+	private function screen_targets() {
+		return CX_Sidrena_Admin::targets_for_screen( $this->targets() );
+	}
+
+	public function ajax_history() {
+		$this->woo_guard();
+		global $wpdb;
+		$page  = isset( $_POST['page'] ) ? max( 1, absint( wp_unslash( $_POST['page'] ) ) ) : 1;
+		$table = CX_Sidrena_History::confirmations_table();
+		$per   = 20;
+		$kinds = "kind IN ('import','mjesto','usluge')";
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE {$kinds} ORDER BY id DESC LIMIT %d OFFSET %d", $per, ( $page - 1 ) * $per ), ARRAY_A );
+		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE {$kinds}" );
+		$kept  = get_option( self::TARGETS_OPTION, array() );
+		$kept  = is_array( $kept ) ? $kept : array();
+		$out   = array();
+		foreach ( (array) $rows as $r ) {
+			$u      = get_userdata( (int) $r['user_id'] );
+			$on     = preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', (string) $r['confirmed_on'], $m ) ? "{$m[3]}.{$m[2]}.{$m[1]}." : '';
+			$target = isset( $kept[ (string) $r['id'] ] ) ? $kept[ (string) $r['id'] ] : null;
+			$out[]  = array(
+				'import_id'    => (int) $r['id'],
+				'kind'         => (string) $r['kind'],
+				'target'       => null === $target ? null : array( 'oznaka' => (string) $target['oznaka'], 'naziv' => (string) $target['naziv'] ),
+				'at'           => wp_date( 'd.m.Y. H:i', (int) $r['started_at'] ),
+				'user'         => $u ? $u->user_login : '',
+				'confirmed_by' => (string) $r['confirmed_by'],
+				'confirmed_on' => $on,
+				'updated'      => (int) $r['updated'],
+				'removed'      => null === $target ? 0 : (int) $target['removed'],
+				'file'         => (string) $r['file_name'],
+				'short'        => substr( (string) $r['file_sha256'], 0, 8 ),
+				'sha256'       => (string) $r['file_sha256'],
+				'finished'     => ! empty( $r['finished_at'] ),
+			);
+		}
+		wp_send_json_success(
+			array(
+				'rows'  => $out,
+				'pages' => max( 1, (int) ceil( $total / $per ) ),
+			)
+		);
+	}
+
+	public function ajax_template() {
+		$this->woo_guard();
+		$cilj  = isset( $_GET['cilj'] ) ? sanitize_text_field( wp_unslash( $_GET['cilj'] ) ) : '';
+		$web   = 'webshop' === strtolower( $cilj );
+		$files = CX_Sidrena_Feed_Files::instance();
+		$date  = CX_Sidrena_Catalog::instance()->normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) );
+		$date  = '' === $date ? '10.09.2026.' : $date;
+		$body  = $files->csv_line( array( 'naziv', 'sku', 'vrsta', 'marka', 'cijena_redovna', 'cijena_akcijska', 'naziv_posebnog_oblika', 'jedinica_mjere', 'cijena_jedinice_mjere', 'sidrena_cijena', 'sidrena_datum' ) );
+		if ( ! $web ) {
+			$body .= $files->csv_line( array( 'Primjer artikla', 'ART-001', 'proizvod', 'Marka', '10,00', '', '', 'kom', '', '10,00', $date ) );
+		}
+		$body .= $files->csv_line( array( 'Primjer usluge', 'USL-001', 'usluga', '', '25,00', '', '', '', '', '25,00', '10.09.2026.' ) );
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . ( $web ? 'predlozak-usluge.csv' : 'predlozak-cjenik-mjesta.csv' ) . '"' );
+		echo "\xEF\xBB\xBF" . $body;
+		exit;
 	}
 
 	private function get_import_dir() {

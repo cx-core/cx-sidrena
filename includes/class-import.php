@@ -90,6 +90,10 @@ final class CX_Sidrena_Import {
 			return new WP_Error( 'missing_column', __( 'Column missing: SKU.', 'cx-sidrena' ) );
 		}
 		$has_codes = (bool) array_intersect_key( $cols, self::CODE_FIELDS );
+		$listed = false;
+		foreach ( $records[0] as $h ) {
+			$listed = $listed || self::is_retail_column( $h );
+		}
 		if ( ! isset( $cols['bazna'] ) && ! $has_codes ) {
 			return new WP_Error( 'missing_column', __( 'Column missing: Bazna cijena (or Brand, EAN or Barcode).', 'cx-sidrena' ) );
 		}
@@ -121,7 +125,7 @@ final class CX_Sidrena_Import {
 			return new WP_Error( 'too_many_rows', sprintf( __( 'The file has more than %d rows. Split it into smaller files.', 'cx-sidrena' ), self::MAX_ROWS ) );
 		}
 
-		$lists = self::match( $data );
+		$lists = self::match( $data, $listed );
 
 		return array(
 			'v'          => 1,
@@ -133,6 +137,7 @@ final class CX_Sidrena_Import {
 			'has_lowest' => isset( $cols['lowest'] ),
 			'has_bazna'  => isset( $cols['bazna'] ),
 			'has_codes'  => $has_codes,
+			'amounts'    => $listed ? 'display' : 'stored',
 			'counts'     => self::counts( $lists ),
 			'lists'      => $lists,
 		);
@@ -247,6 +252,69 @@ final class CX_Sidrena_Import {
 		return round( (float) $a, $decimals ) === round( (float) $b, $decimals );
 	}
 
+	private static function same_stored( $a, $b ) {
+		$a = trim( (string) $a );
+		$b = trim( (string) $b );
+		if ( '' === $a || '' === $b || ! is_numeric( $a ) || ! is_numeric( $b ) ) {
+			return $a === $b;
+		}
+
+		return abs( (float) $a - (float) $b ) < 1e-9;
+	}
+
+	private static function is_retail_column( $h ) {
+		$h = str_replace( array( ' ', '-', '.' ), '_', strtolower( remove_accents( trim( (string) $h ) ) ) );
+
+		return in_array( $h, array( 'maloprodajna_cijena', 'maloprodajna' ), true );
+	}
+
+	private static function listed_bazna( $product, $file, $cur ) {
+		$meta = CX_Sidrena_Product_Meta::instance();
+		$now  = '' !== $cur ? $meta->get_price_to_display( $product, $cur ) : null;
+		if ( null !== $now && self::same_amount( $file, (string) $now ) ) {
+			return array( 'changes' => false, 'store' => $cur );
+		}
+		$store = (string) $meta->display_price_to_stored( $product, $file, $cur );
+		$back  = '' !== $store ? $meta->get_price_to_display( $product, $store ) : null;
+		if ( null === $back || ! self::same_amount( (string) $back, $file ) ) {
+			$money = static function ( $a ) {
+				return html_entity_decode( wp_strip_all_tags( wc_price( (float) $a ) ), ENT_QUOTES, 'UTF-8' );
+			};
+			return new WP_Error(
+				'bad_tax',
+				sprintf( __( 'The bazna cijena is not imported: the file has %1$s, but the price list would show %2$s, because your webshop\'s theme or another plugin changes the amounts it shows. If you don\'t know what changes them, tell us.', 'cx-sidrena' ), $money( $file ), $money( null === $back ? 0 : $back ) )
+			);
+		}
+		if ( self::same_stored( $store, $file ) ) {
+			$store = $file;
+		}
+
+		return array( 'changes' => true, 'store' => $store );
+	}
+
+	private static function adds_tax( $product ) {
+		return class_exists( 'WC_Tax' ) && function_exists( 'wc_prices_include_tax' ) && $product->is_taxable() && ! wc_prices_include_tax();
+	}
+
+	private static function shown( $product, $now, $new ) {
+		if ( ! self::adds_tax( $product ) ) {
+			return null;
+		}
+		$meta     = CX_Sidrena_Product_Meta::instance();
+		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) wc_get_price_decimals() : 2;
+		$show     = static function ( $v ) use ( $meta, $product, $decimals ) {
+			$a = is_array( $v ) && isset( $v['bazna'] ) && '' !== (string) $v['bazna'] ? $meta->get_price_to_display( $product, (string) $v['bazna'] ) : null;
+
+			return null === $a ? null : number_format( (float) $a, $decimals, '.', '' );
+		};
+		$out = array(
+			'now' => $show( $now ),
+			'new' => $show( $new ),
+		);
+
+		return null === $out['now'] && null === $out['new'] ? null : $out;
+	}
+
 	private static function matchable( $id ) {
 		return in_array( get_post_type( (int) $id ), array( 'product', 'product_variation' ), true )
 			&& ! in_array( get_post_status( (int) $id ), self::NOT_MATCHED, true );
@@ -258,7 +326,7 @@ final class CX_Sidrena_Import {
 		}
 		$product = function_exists( 'wc_get_product' ) ? wc_get_product( (int) $m[1] ) : null;
 
-		return $product && 'ID-' . (int) $m[1] === CX_Sidrena_Feed_Rows::instance()->sifra( $product ) ? (int) $m[1] : 0;
+		return $product && 'ID-' . (int) $m[1] === CX_Sidrena_Feed_Rows::instance()->admin_sifra( $product ) ? (int) $m[1] : 0;
 	}
 
 	private static function code_cells( array $r ) {
@@ -366,7 +434,7 @@ final class CX_Sidrena_Import {
 		return $out;
 	}
 
-	private static function match( array $data ) {
+	private static function match( array $data, $listed = false ) {
 		global $wpdb;
 		$lists = array_fill_keys( self::LISTS, array() );
 
@@ -505,7 +573,18 @@ final class CX_Sidrena_Import {
 			$name = $post->post_title;
 			$edit = (string) get_edit_post_link( 'product_variation' === $post->post_type && $post->post_parent ? $post->post_parent : $pid, 'raw' );
 
-			$bazna_changes = '' !== $bazna && ( '' === $cur || ! self::same_amount( $bazna, $cur ) );
+			$lprod = $listed && '' !== $bazna ? wc_get_product( $pid ) : null;
+			if ( $lprod ) {
+				$lb = self::listed_bazna( $lprod, $bazna, $cur );
+				if ( is_wp_error( $lb ) ) {
+					$lists['invalid'][] = self::bad( $r, $lb->get_error_code(), $lb->get_error_message() );
+					continue;
+				}
+				$bazna_changes = $lb['changes'];
+				$bazna         = $lb['store'];
+			} else {
+				$bazna_changes = '' !== $bazna && ( '' === $cur || ! self::same_amount( $bazna, $cur ) );
+			}
 			$date_changes = '' !== $fdate && ( null === $now || $fdate !== $now['date'] );
 			$low_changes  = '' !== $lowest && ! self::same_amount( $lowest, (string) $low_on );
 
@@ -528,9 +607,16 @@ final class CX_Sidrena_Import {
 			if ( $codes['shown'] ) {
 				$row['codes'] = $codes['shown'];
 			}
+			if ( $lprod && self::adds_tax( $lprod ) ) {
+				$row['_listed'] = true;
+			}
 			$price_changes = $bazna_changes || $date_changes || $low_changes;
 			if ( ! $price_changes && ! $codes['write'] ) {
 				$row['new'] = $now;
+				$shown = $lprod ? self::shown( $lprod, $now, $now ) : null;
+				if ( $shown ) {
+					$row['shown'] = $shown;
+				}
 				if ( $codes['kept'] ) {
 					$row['codes_kept'] = $codes['kept'];
 				}
@@ -543,6 +629,10 @@ final class CX_Sidrena_Import {
 			if ( ! $price_changes ) {
 				$row['new']        = $now;
 				$row['bazna_same'] = true;
+				$shown = $lprod ? self::shown( $lprod, $now, $now ) : null;
+				if ( $shown ) {
+					$row['shown'] = $shown;
+				}
 				$row['_date']      = null;
 				$row['_date_from'] = '';
 				$row['_bazna']     = '';
@@ -570,6 +660,10 @@ final class CX_Sidrena_Import {
 				$row['_date_from'] = $d['rule_from'];
 			}
 			$row['new']    = $new;
+			$shown = $lprod ? self::shown( $lprod, $now, $new ) : null;
+			if ( $shown ) {
+				$row['shown'] = $shown;
+			}
 			$row['_bazna'] = $bazna_changes || $date_changes ? $new_bazna : '';
 			$row['_lowest'] = $low_changes ? $lowest : '';
 			$lists['update'][] = $row;
@@ -888,7 +982,8 @@ final class CX_Sidrena_Import {
 			$want_bazna = '' !== $row['_bazna'] ? $row['_bazna'] : $row['_cur'];
 			$want_own   = null !== $date ? $date : $row['_own'];
 			$want_low   = '' !== $row['_lowest'] ? $row['_lowest'] : $row['_low'];
-			$price_done = self::same_amount( $cur, $want_bazna ) && $own === $want_own && self::same_amount( $low, $want_low );
+			$same_bazna = ! empty( $row['_listed'] ) ? self::same_stored( $cur, $want_bazna ) : self::same_amount( $cur, $want_bazna );
+			$price_done = $same_bazna && $own === $want_own && self::same_amount( $low, $want_low );
 			if ( $price_done ) {
 				$izvor = CX_Sidrena_History::izvor( $pid );
 				$mine  = (int) $izvor['ref'] === (int) $job['conf'] || ( '' === $row['_bazna'] && self::low_is_mine( $pid, $job ) );
@@ -909,7 +1004,8 @@ final class CX_Sidrena_Import {
 		}
 
 		if ( ! $price_done ) {
-			$as_seen = self::same_amount( $cur, $row['_cur'] ) && $own === $row['_own'] && self::same_amount( $low, $row['_low'] );
+			$as_seen = ( ! empty( $row['_listed'] ) ? self::same_stored( $cur, $row['_cur'] ) : self::same_amount( $cur, $row['_cur'] ) )
+				&& $own === $row['_own'] && self::same_amount( $low, $row['_low'] );
 			if ( ! $as_seen ) {
 				return array( 'result' => 'skipped', 'label' => $label, 'message' => __( 'Changed since the preview.', 'cx-sidrena' ) );
 			}

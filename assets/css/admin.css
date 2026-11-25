@@ -1528,6 +1528,7 @@ button.cx-status__tile.is-active { border-color: #2271b1; box-shadow: inset 0 -3
 .cx-display__frame { position: fixed; left: 0; top: 0; z-index: -1; height: 1000px; border: 0; opacity: 0; pointer-events: none; }
 .cx-display__where:not(:empty) { margin-right: 6px; font-weight: 600; }
 #cx-display-ok { border-left-color: #00a32a; }
+.cx-status__line--info { border-left-color: #72aee6; }
 .sidrena-cijena-settings .cx-status-wrap .button:disabled,
 .sidrena-cijena-settings .cx-import .button:disabled,
 .sidrena-cijena-settings .button:disabled,

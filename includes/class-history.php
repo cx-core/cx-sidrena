@@ -48,7 +48,7 @@ final class CX_Sidrena_History {
 
 	const KEEP_IZVOR = array( 'take_over', 'dates' );
 
-	const CONFIRMATION_KINDS = array( 'import', 'status', 'cli' );
+	const CONFIRMATION_KINDS = array( 'import', 'status', 'cli', 'mjesto', 'usluge' );
 
 	private static $context = array();
 
@@ -803,6 +803,16 @@ KEY started_at (started_at)
 		}
 
 		return (int) $wpdb->insert_id;
+	}
+
+	public static function drop_unfinished_confirmation( $id ) {
+		global $wpdb;
+
+		$suppress = $wpdb->suppress_errors( true );
+		$n        = $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::confirmations_table() . ' WHERE id = %d AND finished_at IS NULL', (int) $id ) );
+		$wpdb->suppress_errors( $suppress );
+
+		return 1 === (int) $n;
 	}
 
 	public static function finish_confirmation( $id, array $counts ) {

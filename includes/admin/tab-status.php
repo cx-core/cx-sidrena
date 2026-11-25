@@ -205,7 +205,14 @@ $fmt_time  = function ( $ts ) {
 		</p>
 	<?php endif; ?>
 
-	<?php foreach ( CX_Sidrena_Poslovnice::instance()->problems() as $place ) : ?>
+	<?php if ( CX_Sidrena_Settings::instance()->is_isti_cjenik() ) : ?>
+		<?php ?>
+		<p class="cx-status__line cx-status__line--info" id="cx-isti-status">
+			<?php echo esc_html__( 'The same price list for all places of sale is on: the webshop and every place of sale publish one price list.', 'cx-sidrena' ); ?>
+			<a href="<?php echo esc_url( $settings_url . '#cx-isti-cjenik' ); ?>"><?php echo esc_html__( 'Open Settings', 'cx-sidrena' ); ?></a>
+		</p>
+	<?php endif; ?>
+	<?php foreach ( CX_Sidrena_Settings::instance()->is_isti_cjenik() ? array() : CX_Sidrena_Poslovnice::instance()->problems() as $place ) : ?>
 		<?php
 		$red  = in_array( $place['type'], array( 'same_code_webshop', 'same_code_pair' ), true );
 		$tell = 'same_code_pair' === $place['type'] && $place['locked'];

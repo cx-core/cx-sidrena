@@ -108,7 +108,7 @@ class CX_Sidrena_Export {
 		$format       = ( isset( $_POST['sidrena_cijena_export_format'] ) && 'xml' === $_POST['sidrena_cijena_export_format'] ) ? 'xml' : 'csv';
 		$missing_only = ( 'export_missing' === $action );
 		$public       = ! $missing_only;
-		$rows         = $this->collect_rows( $missing_only, $public );
+		$rows         = $this->admin_codes( $this->collect_rows( $missing_only, $public ), $public ? 'id' : 'woo_id' );
 		$stamp        = gmdate( 'Y-m-d' );
 		$basename     = $missing_only ? 'sidrena-nedostaje-' . $stamp : 'sidrena-cjenik-' . $stamp;
 
@@ -117,6 +117,26 @@ class CX_Sidrena_Export {
 		} else {
 			CX_Sidrena_Feed_Files::instance()->send_csv( $basename . '.csv', $rows, $public );
 		}
+	}
+
+	private function admin_codes( $rows, $key ) {
+		if ( ! CX_Sidrena_Plugin::woocommerce_active() ) {
+			return $rows;
+		}
+
+		$feed = CX_Sidrena_Feed_Rows::instance();
+		foreach ( $rows as $i => $row ) {
+			$id = isset( $row[ $key ] ) ? (string) $row[ $key ] : '';
+			if ( '' === $id || ! ctype_digit( $id ) || 'product_variation' !== get_post_type( (int) $id ) || '' !== (string) get_post_meta( (int) $id, '_sku', true ) ) {
+				continue;
+			}
+			$product = wc_get_product( (int) $id );
+			if ( $product ) {
+				$rows[ $i ]['sku'] = $feed->admin_sifra( $product );
+			}
+		}
+
+		return $rows;
 	}
 
 	public function collect_rows( $missing_only = false, $public = false, $only_ids = null, $catalog_scope = null ) {
@@ -378,7 +398,7 @@ class CX_Sidrena_Export {
 			return true;
 		}
 
-		if ( CX_Sidrena_Settings::instance()->is_multi_poslovnica() ) {
+		if ( CX_Sidrena_Settings::instance()->is_multi_poslovnica() && ! CX_Sidrena_Settings::instance()->is_isti_cjenik() ) {
 			$oznaka = CX_Sidrena_Feed_Routes::instance()->requested_oznaka();
 			if ( '' === $oznaka ) {
 				return true;
@@ -470,6 +490,9 @@ class CX_Sidrena_Export {
 	}
 
 	private function build_public_feeds() {
+		if ( CX_Sidrena_Settings::instance()->is_isti_cjenik() ) {
+			return $this->build_all_places();
+		}
 		if ( CX_Sidrena_Settings::instance()->is_multi_poslovnica() ) {
 			return $this->regenerate_poslovnice_feeds();
 		}
@@ -492,6 +515,36 @@ class CX_Sidrena_Export {
 			CX_Sidrena_Feed_Files::instance()->remove_other_places_live( array() );
 
 			update_option( self::PUBLIC_OPTION, $result + array( 'layout' => self::FEED_LAYOUT ) );
+			delete_option( self::AWAIT_BAZNA );
+
+			return $result;
+		} catch ( Throwable $e ) {
+			return $this->feed_failure( $e );
+		}
+	}
+
+	private function build_all_places() {
+		if ( CX_Sidrena_Plugin::woocommerce_active() && ! function_exists( 'wc_get_products' ) ) {
+			return new WP_Error( 'sidrena_xml_wc', __( 'WooCommerce is not ready to generate the price list.', 'cx-sidrena' ) );
+		}
+
+		try {
+			$feed = CX_Sidrena_Feed_Rows::instance();
+			$rows = CX_Sidrena_Plugin::woocommerce_active()
+				? $this->collect_rows( false, true, null, '' )
+				: $feed->finish_public_rows( CX_Sidrena_Catalog::instance()->to_export_rows_for( false, true, '', array() ) );
+			$waiting = $this->wait_for_first_bazna( array( $rows ) );
+			if ( null !== $waiting ) {
+				return $waiting;
+			}
+
+			$result = CX_Sidrena_Feed_Files::instance()->write_feed_file( $rows, '', CX_Sidrena_Archive::ALL_PLACES );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			CX_Sidrena_Feed_Files::instance()->remove_other_places_live( array() );
+
+			update_option( self::PUBLIC_OPTION, $result + array( 'layout' => self::FEED_LAYOUT, 'za_sva' => true ) );
 			delete_option( self::AWAIT_BAZNA );
 
 			return $result;

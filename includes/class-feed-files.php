@@ -477,7 +477,7 @@ class CX_Sidrena_Feed_Files {
 		$this->ensure_dir_index( $dir );
 
 		if ( '' === (string) $oznaka ) {
-			$outlet = null;
+			$outlet = CX_Sidrena_Archive::ALL_PLACES === $outlet ? $outlet : null;
 		} elseif ( ! is_array( $outlet ) ) {
 			$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
 			if ( ! is_array( $outlet ) ) {
@@ -1047,7 +1047,7 @@ JS;
 			return '';
 		}
 
-		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
+		$oznaka = CX_Sidrena_Feed_Routes::instance()->served_oznaka( CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka ) );
 		if ( '' !== $oznaka ) {
 			$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
 			if ( ! is_array( $outlet ) ) {
