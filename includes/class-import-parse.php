@@ -39,12 +39,15 @@ class CX_Sidrena_Import_Parse {
 		$rows      = array();
 
 		for ( $i = 1, $max = count( $lines ); $i < $max; $i++ ) {
+			$cells = str_getcsv( $lines[ $i ], $delimiter, '"', '\\' );
 			if ( count( $rows ) >= CX_Sidrena_Bulk_Import::MAX_ROWS ) {
-				break;
+				if ( $this->filled( $cells ) ) {
+					return $this->too_many_rows();
+				}
+				continue;
 			}
 
-			$cells = str_getcsv( $lines[ $i ], $delimiter, '"', '\\' );
-			$row   = array();
+			$row = array();
 			foreach ( $headers as $index => $field ) {
 				$row[ $field ] = isset( $cells[ $index ] ) ? trim( (string) $cells[ $index ] ) : '';
 			}
@@ -308,7 +311,8 @@ class CX_Sidrena_Import_Parse {
 				continue;
 			}
 			if ( count( $rows ) >= CX_Sidrena_Bulk_Import::MAX_ROWS ) {
-				break;
+				$src = array();
+				return $this->too_many_rows();
 			}
 			$item = array();
 			foreach ( $fields as $index => $field ) {
@@ -415,6 +419,10 @@ class CX_Sidrena_Import_Parse {
 		return false;
 	}
 
+	private function too_many_rows() {
+		return new WP_Error( 'too_many_rows', CX_Sidrena_Bulk_Import::too_many_rows_message() );
+	}
+
 	private function filled( $cells ) {
 		$out = array();
 		foreach ( (array) $cells as $i => $c ) {
@@ -479,7 +487,12 @@ class CX_Sidrena_Import_Parse {
 
 		foreach ( $items as $item ) {
 			if ( count( $rows ) >= CX_Sidrena_Bulk_Import::MAX_ROWS ) {
-				break;
+				foreach ( $item->children() as $child ) {
+					if ( '' !== $child->getName() && '' !== trim( (string) $child ) ) {
+						return $this->too_many_rows();
+					}
+				}
+				continue;
 			}
 
 			$row = array();

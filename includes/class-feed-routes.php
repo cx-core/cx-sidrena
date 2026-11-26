@@ -226,6 +226,7 @@ class CX_Sidrena_Feed_Routes {
 
 		if ( '' !== $oznaka ) {
 			status_header( 404 );
+			CX_Sidrena_Page_Cache::no_cache();
 			header( 'Content-Type: text/plain; charset=utf-8' );
 			echo esc_html__( 'The outlet price list is not enabled.', 'cx-sidrena' );
 			exit;
@@ -360,6 +361,7 @@ class CX_Sidrena_Feed_Routes {
 	public function serve_b2b_not_published() {
 		status_header( 404 );
 		nocache_headers();
+		CX_Sidrena_Page_Cache::no_cache();
 		header( 'Content-Type: text/plain; charset=utf-8' );
 		echo esc_html__( 'This shop sells only to businesses and publishes no price list.', 'cx-sidrena' );
 		exit;
@@ -381,12 +383,14 @@ class CX_Sidrena_Feed_Routes {
 
 		status_header( 404 );
 		nocache_headers();
+		CX_Sidrena_Page_Cache::no_cache();
 		header( 'Content-Type: text/plain; charset=utf-8' );
 		echo esc_html__( 'There are no services in this price list.', 'cx-sidrena' );
 		exit;
 	}
 
 	public function serve_missing_public_feed( $ext ) {
+		CX_Sidrena_Page_Cache::no_cache();
 		if ( CX_Sidrena_Export::instance()->awaiting_bazna() || CX_Sidrena_Export::instance()->waiting_for_legal_id() ) {
 			status_header( 404 );
 			nocache_headers();
@@ -492,6 +496,7 @@ class CX_Sidrena_Feed_Routes {
 		$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
 		if ( ! is_array( $outlet ) ) {
 			status_header( 404 );
+			CX_Sidrena_Page_Cache::no_cache();
 			header( 'Content-Type: text/plain; charset=utf-8' );
 			echo esc_html__( 'The outlet has no published price list.', 'cx-sidrena' );
 			exit;
@@ -521,6 +526,7 @@ class CX_Sidrena_Feed_Routes {
 
 		status_header( 404 );
 		nocache_headers();
+		CX_Sidrena_Page_Cache::no_cache();
 		header( 'Content-Type: text/plain; charset=utf-8' );
 		echo esc_html__( 'This place of sale has no products in its price list yet.', 'cx-sidrena' );
 		exit;
@@ -664,6 +670,7 @@ class CX_Sidrena_Feed_Routes {
 
 		if ( '' === $name || ! file_exists( $path ) || ! CX_Sidrena_Archive::instance()->is_public( $name ) ) {
 			status_header( 404 );
+			CX_Sidrena_Page_Cache::no_cache();
 			header( 'Content-Type: text/plain; charset=utf-8' );
 			echo esc_html__( 'Archive price list not found.', 'cx-sidrena' );
 			exit;
@@ -680,6 +687,7 @@ class CX_Sidrena_Feed_Routes {
 		if ( function_exists( 'nocache_headers' ) ) {
 			nocache_headers();
 		}
+		CX_Sidrena_Page_Cache::no_cache();
 
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'X-Robots-Tag: noindex, follow' );
@@ -742,6 +750,10 @@ class CX_Sidrena_Feed_Routes {
 		$oznaka   = $settings->normalize_oznaka( $settings->get( 'file_oznaka', '001' ) );
 
 		return '' !== $oznaka ? $oznaka : '001';
+	}
+
+	public function webshop_label() {
+		return __( 'Online shop', 'cx-sidrena' );
 	}
 
 	private function render_archive_file_items( $files ) {
@@ -894,7 +906,7 @@ class CX_Sidrena_Feed_Routes {
 		$count     = (int) $snapshot['count'];
 		$shop      = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 		$title     = __( 'Price list', 'cx-sidrena' );
-		$scope     = is_array( $outlet ) ? $this->outlet_label( $outlet ) : ( $settings->is_multi_poslovnica() && ! $isti ? $this->webshop_oznaka() : '' );
+		$scope     = is_array( $outlet ) ? $this->outlet_label( $outlet ) : ( $settings->is_multi_poslovnica() && ! $isti ? $this->webshop_label() : '' );
 		$format    = CX_Sidrena_Feed_Files::instance()->export_format();
 		$feed_lbl  = 'csv' === $format ? __( 'Download CSV', 'cx-sidrena' ) : __( 'Download XML', 'cx-sidrena' );
 		$generated = CX_Sidrena_Export::instance()->get_public_meta();
@@ -908,6 +920,7 @@ class CX_Sidrena_Feed_Routes {
 
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'Cache-Control: public, max-age=300' );
+		CX_Sidrena_Page_Cache::no_cache();
 
 		echo '<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" />';
 		echo '<meta name="viewport" content="width=device-width, initial-scale=1" />';
@@ -953,6 +966,7 @@ class CX_Sidrena_Feed_Routes {
 		);
 		echo '</a></p>';
 		echo '</main>';
+		CX_Sidrena_Frontend::print_cjenik_search_script();
 		CX_Sidrena_Frontend::print_cjenik_fit_script();
 		echo '</body></html>';
 		exit;
@@ -976,7 +990,7 @@ class CX_Sidrena_Feed_Routes {
 		}
 
 		if ( '' === $oznaka ) {
-			$this->render_scope_downloads( '', $feed_lbl, ' - ' . $this->webshop_oznaka() );
+			$this->render_scope_downloads( '', $feed_lbl, ' - ' . $this->webshop_label() );
 			foreach ( CX_Sidrena_Poslovnice::instance()->with_products() as $outlet ) {
 				$this->render_scope_downloads( $outlet['oznaka'], $feed_lbl, ' - ' . $this->outlet_label( $outlet ) );
 			}
@@ -1019,7 +1033,7 @@ class CX_Sidrena_Feed_Routes {
 
 		$files = CX_Sidrena_Feed_Files::instance();
 		if ( '' !== $current ) {
-			echo '<a class="cjenik-btn cjenik-btn--ghost" href="' . esc_url( $files->get_cjenik_url() ) . '">' . esc_html( $this->webshop_oznaka() ) . '</a>';
+			echo '<a class="cjenik-btn cjenik-btn--ghost" href="' . esc_url( $files->get_cjenik_url() ) . '">' . esc_html( $this->webshop_label() ) . '</a>';
 		}
 
 		foreach ( CX_Sidrena_Poslovnice::instance()->with_pages() as $outlet ) {
@@ -1040,6 +1054,7 @@ class CX_Sidrena_Feed_Routes {
 		} else {
 			header( 'Cache-Control: public, max-age=300' );
 		}
+		CX_Sidrena_Page_Cache::no_cache();
 
 		echo '<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" />';
 		echo '<meta name="viewport" content="width=device-width, initial-scale=1" />';
@@ -1068,6 +1083,7 @@ class CX_Sidrena_Feed_Routes {
 
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'Cache-Control: no-store' );
+		CX_Sidrena_Page_Cache::no_cache();
 
 		echo '<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" />';
 		echo '<meta name="viewport" content="width=device-width, initial-scale=1" />';

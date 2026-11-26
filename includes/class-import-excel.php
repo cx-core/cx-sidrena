@@ -80,6 +80,7 @@ class CX_Sidrena_Import_Excel {
 		if ( empty( $out['rows'] ) ) {
 			return new WP_Error( 'empty', 'empty' );
 		}
+		$out['more'] = count( $out['rows'] ) > $max_rows;
 
 		return $out;
 	}

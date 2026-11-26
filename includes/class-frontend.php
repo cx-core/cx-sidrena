@@ -499,6 +499,7 @@ class CX_Sidrena_Frontend {
 		);
 
 		$this->enqueue_cjenik_embed_style();
+		self::enqueue_cjenik_search_script();
 		self::enqueue_cjenik_fit_script();
 
 		return CX_Sidrena_Export::instance()->get_cjenik_embed_html( (string) $atts['oznaka'] );
@@ -514,6 +515,7 @@ class CX_Sidrena_Frontend {
 		);
 
 		$this->enqueue_archive_embed_style();
+		CX_Sidrena_Page_Cache::shortcode_shown( false );
 
 		return CX_Sidrena_Export::instance()->get_archive_embed_html( (string) $atts['oznaka'] );
 	}
@@ -543,6 +545,20 @@ class CX_Sidrena_Frontend {
 		if ( did_action( 'wp_head' ) && ! wp_style_is( $handle, 'done' ) ) {
 			wp_print_styles( $handle );
 		}
+	}
+
+	public static function enqueue_cjenik_search_script() {
+		$handle = 'sidrena-cijena-cjenik-search';
+		if ( ! wp_script_is( $handle, 'registered' ) ) {
+			wp_register_script( $handle, CX_SIDRENA_URL . 'assets/js/cjenik-search.js', array(), CX_SIDRENA_VERSION, true );
+		}
+
+		wp_enqueue_script( $handle );
+	}
+
+	public static function print_cjenik_search_script() {
+		self::enqueue_cjenik_search_script();
+		wp_print_scripts( 'sidrena-cijena-cjenik-search' );
 	}
 
 	public static function enqueue_cjenik_fit_script() {

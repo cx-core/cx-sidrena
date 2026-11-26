@@ -46,14 +46,13 @@ class CX_Sidrena_Catalog {
 			return $this->cached_all;
 		}
 
-		$stored = get_option( self::OPTION_KEY, array() );
-		if ( ! is_array( $stored ) ) {
-			$this->cached_all = array();
-			return $this->cached_all;
-		}
+		$this->cached_all = $this->rows_from( get_option( self::OPTION_KEY, array() ) );
+		return $this->cached_all;
+	}
 
+	private function rows_from( $stored ) {
 		$out = array();
-		foreach ( $stored as $row ) {
+		foreach ( is_array( $stored ) ? $stored : array() as $row ) {
 			if ( ! is_array( $row ) ) {
 				continue;
 			}
@@ -64,8 +63,31 @@ class CX_Sidrena_Catalog {
 			}
 		}
 
-		$this->cached_all = $out;
-		return $this->cached_all;
+		return $out;
+	}
+
+	public function stored_state() {
+		$raw = $this->stored_raw();
+
+		return array(
+			'rows' => $this->rows_from( null === $raw ? array() : maybe_unserialize( $raw ) ),
+			'sha'  => hash( 'sha256', null === $raw ? '' : $raw ),
+		);
+	}
+
+	public function stored_sha() {
+		$raw = $this->stored_raw();
+
+		return hash( 'sha256', null === $raw ? '' : $raw );
+	}
+
+	private function stored_raw() {
+		global $wpdb;
+
+		CX_Sidrena_Archive::no_db_cache();
+		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::OPTION_KEY ) );
+
+		return is_string( $raw ) ? $raw : null;
 	}
 
 	public function save( $rows, $queue = true ) {

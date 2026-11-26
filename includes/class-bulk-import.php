@@ -114,12 +114,18 @@ class CX_Sidrena_Bulk_Import {
 				$code = $read->get_error_code();
 				$this->parse_fail( 'empty' === $code ? __( 'The file is empty.', 'cx-sidrena' ) : $this->excel_message( $code ), $code );
 			}
+			if ( ! empty( $read['more'] ) ) {
+				$this->parse_fail( self::too_many_rows_message(), 'rows' );
+			}
 			$grid   = $read['rows'];
 			$sheets = $read['sheets'];
 			unset( $read );
 			$target = $this->shape_key( $cilj );
 			$kept   = null === $redak ? $this->kept_shape( $target ) : null;
 			$parsed = $parser->parse_grid( $grid, $redak, $this->known_name(), $kept );
+			if ( is_wp_error( $parsed ) && 'too_many_rows' === $parsed->get_error_code() ) {
+				$this->parse_fail( $parsed->get_error_message(), 'rows' );
+			}
 			if ( is_wp_error( $parsed ) ) {
 				$this->parse_fail( $parsed->get_error_message(), 'bad_row' === $parsed->get_error_code() ? 'bad_row' : 'empty' );
 			}
@@ -141,6 +147,9 @@ class CX_Sidrena_Bulk_Import {
 				$parsed = $parser->parse_csv( $contents );
 			}
 
+			if ( is_wp_error( $parsed ) && 'too_many_rows' === $parsed->get_error_code() ) {
+				$this->parse_fail( $parsed->get_error_message(), 'rows' );
+			}
 			if ( is_wp_error( $parsed ) ) {
 				$lines = array_filter( preg_split( '/\r\n|\r|\n/', $contents ), 'trim' );
 				$this->parse_fail( $parsed->get_error_message(), 'csv' === $parsed->get_error_code() && count( $lines ) <= 1 ? 'empty' : 'other' );
@@ -1076,6 +1085,10 @@ class CX_Sidrena_Bulk_Import {
 			$data['code'] = $code;
 		}
 		wp_send_json_error( $data );
+	}
+
+	public static function too_many_rows_message() {
+		return sprintf( __( 'The file has more than %s rows, and a price list can have at most that many. Export from your till only the items you offer now, and upload that file.', 'cx-sidrena' ), number_format_i18n( self::MAX_ROWS ) );
 	}
 
 	private function excel_message( $code ) {

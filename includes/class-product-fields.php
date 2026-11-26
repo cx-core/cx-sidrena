@@ -159,7 +159,7 @@ class CX_Sidrena_Product_Fields {
 
 		$unit = $meta->unit_price( $product );
 		if ( null === $unit ) {
-			return esc_html__( 'The unit price is worked out once the product has a price.', 'cx-sidrena' );
+			return esc_html__( 'The unit price is worked out once the product has a price.', 'cx-sidrena' ) . $this->pack_sentence( $id, $product );
 		}
 
 		$amount = $meta->unit_price_html( $unit );
@@ -175,7 +175,32 @@ class CX_Sidrena_Product_Fields {
 			$text .= ' ' . esc_html__( 'During the sale it is worked out from the sale price.', 'cx-sidrena' );
 		}
 
-		return $text;
+		return $text . $this->pack_sentence( $id, $product );
+	}
+
+	private function pack_sentence( $id, $product ) {
+		$meta   = CX_Sidrena_Product_Meta::instance();
+		$pack   = $meta->pack_from_name( $product );
+		$stored = $meta->readable_neto( $id );
+		if ( null === $pack || null === $stored ) {
+			return '';
+		}
+
+		$parts = explode( '.', $stored['neto'] );
+		$whole = (int) $parts[0] * 10000 + (int) str_pad( isset( $parts[1] ) ? $parts[1] : '', 4, '0' );
+		$sum   = $whole * $pack['pieces'];
+		$total = rtrim( rtrim( intdiv( $sum, 10000 ) . '.' . str_pad( (string) ( $sum % 10000 ), 4, '0', STR_PAD_LEFT ), '0' ), '.' );
+		$shown = static function ( $quantity ) use ( $stored ) {
+			return wc_format_localized_decimal( $quantity ) . "\xc2\xa0" . $stored['jm'];
+		};
+
+		return ' <span class="cx-neto-pack">' . sprintf(
+			esc_html__( 'The name has “%1$s”, so it is worked out for the whole pack: %2$s × %3$s = %4$s. Enter the net quantity of one piece, as on its label.', 'cx-sidrena' ),
+			esc_html( $pack['form'] ),
+			(int) $pack['pieces'],
+			esc_html( $shown( $stored['neto'] ) ),
+			esc_html( $shown( $total ) )
+		) . '</span>';
 	}
 
 	public function render_bazna( $id, $loop ) {

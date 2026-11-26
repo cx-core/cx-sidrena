@@ -32,6 +32,8 @@ class CX_Sidrena_Export {
 
 	private $suppress_change_queue = false;
 
+	private $defer_cache_purge = false;
+
 	private $lock_value = '';
 
 	public static function instance() {
@@ -219,8 +221,16 @@ class CX_Sidrena_Export {
 	}
 
 	public function run_daily_regenerate() {
-		$this->regenerate_public_xml();
+		$this->defer_cache_purge = true;
+		try {
+			$result = $this->regenerate_public_xml();
+		} finally {
+			$this->defer_cache_purge = false;
+		}
 		CX_Sidrena_Archive::instance()->maintain();
+		if ( ! is_wp_error( $result ) ) {
+			CX_Sidrena_Page_Cache::purge();
+		}
 	}
 
 	public function queue_public_xml() {
@@ -485,6 +495,9 @@ class CX_Sidrena_Export {
 		}
 
 		$this->after_build( $result );
+		if ( ! is_wp_error( $result ) && ! $this->defer_cache_purge ) {
+			CX_Sidrena_Page_Cache::purge();
+		}
 
 		return $result;
 	}
@@ -659,6 +672,7 @@ class CX_Sidrena_Export {
 			$prev['format']              = $this->export_format();
 			$prev['outlets']             = $stored;
 			update_option( self::PUBLIC_OPTION, $prev );
+			CX_Sidrena_Page_Cache::purge();
 
 			return $result;
 		} catch ( Throwable $e ) {

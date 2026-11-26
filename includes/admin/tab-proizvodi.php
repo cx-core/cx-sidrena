@@ -2,7 +2,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
-		$rows = CX_Sidrena_Catalog::instance()->all();
+		$catalog_state = CX_Sidrena_Catalog::instance()->stored_state();
+		$rows          = $catalog_state['rows'];
 		foreach ( $rows as $i => $row ) {
 			$rows[ $i ]['neobjavljeno'] = ! CX_Sidrena_Catalog::instance()->is_public_row( $row );
 			if ( 'usluga' === CX_Sidrena_Catalog::instance()->row_vrsta( $row ) && ! $rows[ $i ]['neobjavljeno'] ) {
@@ -74,6 +75,8 @@ defined( 'ABSPATH' ) || exit;
 				<input type="hidden" name="sidrena_cijena_action" value="save_catalog" />
 				<input type="hidden" name="sidrena_cijena_catalog_json" id="sidrena-cijena-catalog-json" value="<?php echo CX_Sidrena_Admin::json_attr( $rows ); ?>" />
 				<input type="hidden" name="sidrena_cijena_upit_json" id="sidrena-cijena-upit-json" value="<?php echo CX_Sidrena_Admin::json_attr( $upit_rows ); ?>" />
+				<?php ?>
+				<input type="hidden" name="sidrena_cijena_catalog_sha" value="<?php echo esc_attr( $catalog_state['sha'] ); ?>" />
 				<?php ?>
 				<input type="hidden" name="sidrena_cijena_catalog_loaded" id="sidrena-cijena-catalog-loaded" value="" />
 				<input type="hidden" name="sidrena_cijena_catalog_cleared" id="sidrena-cijena-catalog-cleared" value="" />

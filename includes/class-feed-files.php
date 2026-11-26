@@ -6,6 +6,8 @@ class CX_Sidrena_Feed_Files {
 
 	const CJENIK_PAGE_SIZE = 200;
 
+	const LEGACY_SEARCH_SCRIPT = "<script>(function(){\nvar root=document.getElementById(\"sidrena-cjenik-dom-7f3a9c\");";
+
 	const COLUMNS_ROBA = array( 'naziv', 'sifra', 'marka', 'neto_kolicina', 'jedinica_mjere', 'maloprodajna_cijena', 'poseban_oblik', 'cijena_jedinice_mjere', 'barkod', 'ean_barkod', 'bazna_cijena' );
 
 	const COLUMNS_USLUGA = array( 'naziv', 'maloprodajna_cijena', 'poseban_oblik', 'bazna_cijena' );
@@ -716,35 +718,39 @@ class CX_Sidrena_Feed_Files {
 			$html .= $this->build_upit_section( $upit );
 			$html .= '<p class="cjenik-empty-filter" hidden>' . esc_html__( 'No products match the search.', 'cx-sidrena' ) . '</p>';
 			$html .= '</div>';
-			$html .= $this->cjenik_filter_script( $dom_id );
 			return $html;
 		}
 
-		$kinds     = $this->rows_by_vrsta( $rows );
-		$row_index = 0;
+		$kinds = $this->rows_by_vrsta( $rows );
+		$both  = array() !== $kinds['proizvod'] && array() !== $kinds['usluga'];
 		if ( array() !== $kinds['proizvod'] ) {
-			$html .= $this->cjenik_table_html( $kinds['proizvod'], $this->cjenik_visible_columns( $kinds['proizvod'] ), $row_index, 'cjenik-table' );
+			$html .= $this->cjenik_table_html( $kinds['proizvod'], $this->cjenik_visible_columns( $kinds['proizvod'] ), 'cjenik-table' );
+			$html .= $this->cjenik_pager_html( $both ? __( 'Goods pages', 'cx-sidrena' ) : __( 'Price list pages', 'cx-sidrena' ) );
 		}
 		if ( array() !== $kinds['usluga'] ) {
-			if ( array() !== $kinds['proizvod'] ) {
+			if ( $both ) {
 				$html .= '<h2 class="cjenik-usluge-title">' . esc_html__( 'Services', 'cx-sidrena' ) . '</h2>';
 			}
-			$html .= $this->cjenik_table_html( $kinds['usluga'], $this->cjenik_service_columns( $kinds['usluga'] ), $row_index, 'cjenik-table cjenik-table--usluge' );
+			$html .= $this->cjenik_table_html( $kinds['usluga'], $this->cjenik_service_columns( $kinds['usluga'] ), 'cjenik-table cjenik-table--usluge' );
+			$html .= $this->cjenik_pager_html( $both ? __( 'Services pages', 'cx-sidrena' ) : __( 'Price list pages', 'cx-sidrena' ) );
 		}
-		$html .= '<nav class="cjenik-pager" data-page-size="' . (int) self::CJENIK_PAGE_SIZE . '" hidden aria-label="' . esc_attr__( 'Price list pages', 'cx-sidrena' ) . '"></nav>';
 		$html .= $this->build_upit_section( $upit );
 		$html .= '<p class="cjenik-empty-filter" hidden>' . esc_html__( 'No products match the search.', 'cx-sidrena' ) . '</p>';
 		$html .= '</div>';
-		$html .= $this->cjenik_filter_script( $dom_id );
 
 		return $html;
 	}
 
-	private function cjenik_table_html( $rows, $columns, &$row_index, $class ) {
+	private function cjenik_pager_html( $label ) {
+		return '<nav class="cjenik-pager" data-page-size="' . (int) self::CJENIK_PAGE_SIZE . '" hidden aria-label="' . esc_attr( $label ) . '"></nav>';
+	}
+
+	private function cjenik_table_html( $rows, $columns, $class ) {
 		$catalog    = CX_Sidrena_Catalog::instance();
 		$with_stock = isset( $columns['dostupnost'] );
 		$html       = '<div class="cjenik-table-wrap"><table class="' . esc_attr( $class ) . '">';
 		$html      .= '<thead><tr>';
+		$row_index  = 0;
 		foreach ( $columns as $column ) {
 			$html .= '<th>' . esc_html( $column['label'] ) . '</th>';
 		}
@@ -861,120 +867,6 @@ class CX_Sidrena_Feed_Files {
 		return $html;
 	}
 
-	private function cjenik_filter_script( $dom_id ) {
-		$script = <<<'JS'
-(function(){
-var root=document.getElementById(__DOM__);
-if(!root)return;
-var input=root.querySelector(".cjenik-filter");
-if(!input)return;
-var productRows=root.querySelectorAll(".cjenik-table tbody tr");
-var upitRows=root.querySelectorAll(".cjenik-upit tbody tr");
-var empty=root.querySelector(".cjenik-empty-filter");
-var pager=root.querySelector(".cjenik-pager");
-var table=root.querySelector(".cjenik-table");
-var wrap=table&&table.closest?table.closest(".cjenik-table-wrap"):null;
-var PAGE=200;
-if(pager){
-var size=parseInt(pager.getAttribute("data-page-size"),10);
-if(size>0)PAGE=size;
-}
-var page=1;
-function matches(row,q){
-return !q||(row.getAttribute("data-search")||"").indexOf(q)!==-1;
-}
-function pageList(total,current){
-var list=[];
-var n;
-if(total<=9){
-for(n=1;n<=total;n++)list.push(n);
-return list;
-}
-var keep={};
-keep[1]=true;
-keep[total]=true;
-for(n=current-2;n<=current+2;n++){
-if(n>=1&&n<=total)keep[n]=true;
-}
-var nums=[];
-for(n=1;n<=total;n++){
-if(keep[n])nums.push(n);
-}
-var prev=0;
-for(n=0;n<nums.length;n++){
-if(prev&&nums[n]-prev>1)list.push(0);
-list.push(nums[n]);
-prev=nums[n];
-}
-return list;
-}
-function addButton(num){
-var btn=document.createElement("button");
-btn.type="button";
-btn.className="cjenik-page"+(num===page?" is-current":"");
-btn.textContent=String(num);
-if(num===page)btn.setAttribute("aria-current","page");
-btn.addEventListener("click",function(){
-page=num;
-render(false);
-if(wrap&&wrap.scrollIntoView)wrap.scrollIntoView(true);
-});
-pager.appendChild(btn);
-}
-function render(resetPage){
-var q=(input.value||"").toLowerCase().trim();
-if(resetPage)page=1;
-var matched=[];
-var i;
-var upitShown=0;
-for(i=0;i<productRows.length;i++){
-if(matches(productRows[i],q))matched.push(productRows[i]);
-else productRows[i].hidden=true;
-}
-for(i=0;i<upitRows.length;i++){
-var showUpit=matches(upitRows[i],q);
-upitRows[i].hidden=!showUpit;
-if(showUpit)upitShown++;
-}
-var pages=Math.ceil(matched.length/PAGE);
-if(pages<1)pages=1;
-if(page>pages)page=pages;
-var start=(page-1)*PAGE;
-var end=start+PAGE;
-for(i=0;i<matched.length;i++){
-matched[i].hidden=i<start||i>=end;
-}
-if(empty)empty.hidden=(matched.length+upitShown)!==0;
-if(!pager)return;
-pager.innerHTML="";
-if(pages<=1){
-pager.hidden=true;
-return;
-}
-pager.hidden=false;
-var items=pageList(pages,page);
-for(i=0;i<items.length;i++){
-if(items[i]===0){
-var gap=document.createElement("span");
-gap.className="cjenik-page-gap";
-gap.textContent="\u2026";
-gap.setAttribute("aria-hidden","true");
-pager.appendChild(gap);
-}else{
-addButton(items[i]);
-}
-}
-}
-input.addEventListener("input",function(){render(true);});
-render(false);
-})();
-JS;
-
-		$script = str_replace( '__DOM__', wp_json_encode( $dom_id ), $script );
-
-		return '<script>' . $script . '</script>';
-	}
-
 	public function cjenik_visible_columns( $rows ) {
 		$all = array(
 			'naziv'                 => array( 'label' => __( 'Name', 'cx-sidrena' ), 'always' => true ),
@@ -1030,6 +922,7 @@ JS;
 		if ( ! is_string( $html ) || '' === $html ) {
 			return null;
 		}
+		$html = self::without_legacy_search_script( $html );
 
 		$count = 0;
 		if ( preg_match( '/<!-- sidrena-count:(\d+) -->/', $html, $match ) ) {
@@ -1042,6 +935,20 @@ JS;
 		);
 	}
 
+	private static function without_legacy_search_script( $html ) {
+		$start = strpos( $html, self::LEGACY_SEARCH_SCRIPT );
+		while ( false !== $start ) {
+			$end = strpos( $html, '</script>', $start );
+			if ( false === $end ) {
+				break;
+			}
+			$html  = substr( $html, 0, $start ) . substr( $html, $end + strlen( '</script>' ) );
+			$start = strpos( $html, self::LEGACY_SEARCH_SCRIPT, $start );
+		}
+
+		return $html;
+	}
+
 	public function cjenik_snapshot_embed( $oznaka, $dom_id ) {
 		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
 			return '';
@@ -1051,11 +958,13 @@ JS;
 		if ( '' !== $oznaka ) {
 			$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
 			if ( ! is_array( $outlet ) ) {
+				CX_Sidrena_Page_Cache::shortcode_shown( false );
 				return '<div class="sidrena-cjenik"><p class="empty">' . esc_html__( 'The price list is empty.', 'cx-sidrena' ) . '</p></div>';
 			}
 		}
 
 		$snapshot = $this->read_cjenik_snapshot( $oznaka );
+		CX_Sidrena_Page_Cache::shortcode_shown( null === $snapshot );
 		if ( null === $snapshot && ( CX_Sidrena_Export::instance()->awaiting_bazna() || CX_Sidrena_Export::instance()->waiting_for_legal_id() ) ) {
 			return '<p class="sidrena-cjenik-pending">' . esc_html( CX_Sidrena_Export::not_published_message() ) . '</p>';
 		}

@@ -386,8 +386,10 @@ class CX_Sidrena_Product_Meta {
 		if ( null === $stored ) {
 			return null;
 		}
-		$jm    = $stored['jm'];
-		$units = self::tenth_grams( $stored['neto'], $jm );
+		$jm     = $stored['jm'];
+		$pack   = $this->pack_from_name( $product );
+		$pieces = null === $pack ? 1 : $pack['pieces'];
+		$units  = self::tenth_grams( $stored['neto'], $jm ) * $pieces;
 
 		$paid = $this->get_price_to_display( $product, CX_Sidrena_Feed_Rows::instance()->active_raw_price( $product ) );
 		if ( null === $paid || $paid < 0 ) {
@@ -406,6 +408,44 @@ class CX_Sidrena_Product_Meta {
 			'jm'     => ( 'g' === $jm || 'kg' === $jm ) ? 'kg' : 'l',
 			'amount' => (float) ( $amount / ( 10 ** $decimals ) ),
 			'page'   => $units >= 500 && $amount !== $shown,
+			'pieces' => $pieces,
+		);
+	}
+
+	public function pack_from_name( $product ) {
+		if ( ! $product instanceof WC_Product || ! class_exists( 'CX_Sidrena_Feed_Rows' ) ) {
+			return null;
+		}
+
+		return self::pack_in_text( CX_Sidrena_Feed_Rows::instance()->feed_naziv( $product ) );
+	}
+
+	public static function pack_in_text( $text ) {
+		$text = (string) $text;
+		if ( ! preg_match_all( '/(?<![\p{L}\p{N}.,])(\d{1,2})[\s\x{00A0}]*\+[\s\x{00A0}]*(\d{1,2})[\s\x{00A0}]+(gratis|besplatno)(?![\p{L}\p{N}])/iu', $text, $hits, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ) ) {
+			return null;
+		}
+
+		$pair = null;
+		$form = '';
+		foreach ( $hits as $hit ) {
+			$before = (string) preg_replace( '/[\s\x{00A0}]+$/u', '', substr( $text, 0, $hit[0][1] ) );
+			$n      = (int) $hit[1][0];
+			$m      = (int) $hit[2][0];
+			if ( '+' === substr( $before, -1 ) || $n < 1 || $m < 1 ) {
+				return null;
+			}
+			if ( null === $pair ) {
+				$pair = array( $n, $m );
+				$form = (string) preg_replace( '/[\s\x{00A0}]+/u', ' ', $hit[0][0] );
+			} elseif ( array( $n, $m ) !== $pair ) {
+				return null;
+			}
+		}
+
+		return array(
+			'pieces' => $pair[0] + $pair[1],
+			'form'   => $form,
 		);
 	}
 

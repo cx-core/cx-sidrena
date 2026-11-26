@@ -364,7 +364,18 @@ class CX_Sidrena_Feed_Rows {
 			? trim( wp_strip_all_tags( wc_get_formatted_variation( $product, true, false ) ) )
 			: '';
 
-		if ( '' === $suffix || false !== strpos( $base, $suffix ) ) {
+		if ( '' === $suffix ) {
+			return $base;
+		}
+
+		$found = 1 === preg_match( '//u', $suffix )
+			? preg_match( '/(?<![\p{L}\p{N}])(?<!\p{N}[.,])' . preg_quote( $suffix, '/' ) . '(?![\p{L}\p{N}])(?![.,]\p{N})/u', $base )
+			: false;
+		if ( false === $found ) {
+			$found = false !== strpos( $base, $suffix );
+		}
+
+		if ( $found ) {
 			return $base;
 		}
 

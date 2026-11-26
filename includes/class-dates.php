@@ -17,11 +17,22 @@ final class CX_Sidrena_Dates {
 		'wine', 'beer', 'cosmetic', 'skincare', 'shampoo', 'cream', 'soap', 'perfume', 'deodorant', 'lotion', 'makeup',
 		'toilet', 'diaper', 'nappies', 'tissue', 'toothpaste', 'shaving', 'hygiene', 'detergent', 'cleaning', 'disinfect',
 		'laundry', 'dishwash', 'household',
+		'whisk', 'viski', 'vodk', 'votk', 'liker', 'liqueur', 'liquor', 'rakij', 'konjak', 'konjac', 'cognac', 'brandy',
+		'pjenus', 'sampanj', 'champag', 'prosecc', 'tonic', 'tonik', 'tequil', 'tekil', 'mezcal', 'pelinkov', 'travaric',
+		'sljivovic', 'absint', 'vermut', 'vermouth', 'aperitiv', 'cider', 'jabukovac', 'koktel', 'cocktail', 'zestok',
+		'lozovac', 'orahovac', 'visnjevac', 'komovic', 'grapp', 'sherry',
 	);
 
 	const KEYWORDS_WHOLE = array(
 		'lice', 'lica', 'tijelo', 'tijela', 'kosa', 'kose', 'kosu', 'usne', 'nokti', 'noktiju',
 		'body', 'face', 'hair', 'lips', 'skin', 'nails', 'tea',
+		'rum', 'ruma', 'rumu', 'rumom', 'rumovi', 'rumova', 'rumove', 'rumovima',
+		'gin', 'ginu', 'ginom', 'ginovi', 'ginova', 'ginove', 'ginovima',
+		'dzin', 'dzina', 'dzinu', 'dzinom', 'dzinovi', 'dzinova', 'dzinove', 'dzinovima',
+		'pica', 'picu', 'picima', 'vina', 'vinu', 'vinima', 'piva', 'pivu', 'pivima', 'kave', 'kavu', 'kavi', 'kavom',
+		'spirits', 'brendi', 'brendija', 'destilat', 'destilati', 'destilata', 'destilatu', 'destilatom', 'destilatima',
+		'medica', 'medice', 'medici', 'medicu', 'medicom', 'biska', 'biske', 'biski', 'bisku', 'biskom',
+		'prosek', 'proseka', 'proseku', 'prosekom', 'porto', 'sake', 'amaro', 'bitter', 'bitteri',
 	);
 
 	const NOT_FOR_PEOPLE = array(
@@ -30,7 +41,11 @@ final class CX_Sidrena_Dates {
 		'equipment', 'device', 'appliance', 'spare', 'accessor', 'vehicle', 'aquarium', 'pond',
 	);
 
-	const NOT_FOR_PEOPLE_WHOLE = array( 'pet', 'pets', 'dog', 'dogs', 'cat', 'cats', 'tool', 'tools', 'car', 'cars' );
+	const NOT_FOR_PEOPLE_WHOLE = array(
+		'pet', 'pets', 'dog', 'dogs', 'cat', 'cats', 'tool', 'tools', 'car', 'cars',
+		'case', 'casi', 'casu', 'casom', 'casama', 'casica', 'casice', 'casicu', 'casicom', 'casicama',
+		'kotao', 'kotla', 'kotlu', 'kotlom', 'kotlovi', 'kotlova', 'kotlove', 'kotlovima',
+	);
 
 	const MIXED = array(
 		'poklon', 'gift', 'paket', 'akcij', 'snizen', 'rasprodaj', 'razno', 'ostal', 'nekategoriz', 'uncategoriz', 'outlet',

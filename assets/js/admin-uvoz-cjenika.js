@@ -265,6 +265,10 @@
 		var c = counts();
 		return num(c.new) + num(c.od_danas) + num(c.changed) + num(c.same) + num(c.waits);
 	};
+	var importable = function () {
+		var c = counts();
+		return num(c.new) + num(c.od_danas) + num(c.changed) + num(c.same);
+	};
 	var serverToday = function () {
 		return (S.run && S.run.today) || C.today;
 	};
@@ -425,7 +429,8 @@
 			ods: T.T21o,
 			other: T.T21x,
 			empty: T.T22,
-			encoding: T.T23
+			encoding: T.T23,
+			rows: T.T104
 		}[code] || T.error;
 	};
 
@@ -868,7 +873,7 @@
 			S.seq++;
 			setStep('columns');
 		});
-		var next = el('button', { type: 'button', class: 'button button-primary', text: T.T33, disabled: !entering() });
+		var next = el('button', { type: 'button', class: 'button button-primary', text: T.T33, disabled: !importable() });
 		next.addEventListener('click', function () {
 			setStep('confirm');
 		});
@@ -887,7 +892,7 @@
 			el('p', { class: 'cx-ui__muted', 'data-state': 'list-note', hidden: true }),
 			el('table', { class: 'cx-ui__table cx-uvoz__table' }, [el('thead'), el('tbody')]),
 			el('p', { class: 'cx-uvoz__pages' }),
-			entering() ? null : el('p', { class: 'cx-ui__muted', text: T.T49 }),
+			importable() ? null : el('p', { class: 'cx-ui__muted', text: num(c.waits) ? T.T49w : T.T49 }),
 			el('div', { class: 'cx-ui__foot' }, [back, el('span', { class: 'cx-ui__sp' }), next])
 		];
 	}
@@ -1007,7 +1012,7 @@
 			S.by = by.value;
 			S.on = on.value;
 			S.consent = ok.checked;
-			go.disabled = S.busy || !(by.value.trim() && on.value && ok.checked);
+			go.disabled = S.busy || !importable() || !(by.value.trim() && on.value && ok.checked);
 			go.textContent = S.busy ? T.importing : sprintf(T.importN, entering());
 		};
 		[by, on, ok].forEach(function (x) {
