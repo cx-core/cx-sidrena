@@ -817,6 +817,10 @@ final class CX_Sidrena_Dates {
 		return $out;
 	}
 
+	public static function rule_date( $id ) {
+		return self::rule_for( (int) $id )['date'];
+	}
+
 	private static function rule_for( $id ) {
 		$d = self::get();
 		if ( ! $d ) {

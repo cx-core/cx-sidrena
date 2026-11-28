@@ -207,31 +207,24 @@ class CX_Sidrena_Admin_Save {
 			exit;
 		}
 
-		$xml_flag = '';
-		if ( isset( $_POST['cx_regenerate'] ) ) {
-			$result = CX_Sidrena_Export::instance()->regenerate_public_xml();
-			if ( ! is_wp_error( $result ) ) {
-				CX_Sidrena_Export::instance()->archive_public_xml();
-			}
-			$xml_flag = CX_Sidrena_Export::result_flag( $result );
-			if ( in_array( $xml_flag, array( '0', 'fail' ), true ) ) {
-				CX_Sidrena_Export::instance()->retry_soon();
-			}
-		}
-		$xml_arg = '' !== $xml_flag ? array( 'sidrena_xml' => $xml_flag ) : array();
-
+		$back = self::settings_url();
 		if ( '' !== $oib_flag ) {
 			$typed = function_exists( 'mb_substr' ) ? mb_substr( $oib_typed, 0, 40, 'UTF-8' ) : substr( $oib_typed, 0, 40 );
-			wp_safe_redirect( self::settings_url( 'cx-oib-row', array_merge( array( 'updated' => '1', 'cx_oib' => $oib_flag, 'cx_oib_typed' => rawurlencode( $typed ) ), $xml_arg ) ) );
-			exit;
+			$back  = self::settings_url( 'cx-oib-row', array( 'updated' => '1', 'cx_oib' => $oib_flag, 'cx_oib_typed' => rawurlencode( $typed ) ) );
+		} elseif ( isset( $_POST['cx_regenerate'] ) ) {
+			$back = self::settings_url( 'cx-options' );
 		}
 
-		if ( '' !== $xml_flag ) {
-			wp_safe_redirect( self::settings_url( 'cx-options', $xml_arg ) );
-			exit;
+		if ( isset( $_POST['cx_regenerate'] ) ) {
+			$front = CX_Sidrena_Export::front_build_url( $back, 'sidrena_xml' );
+			if ( '' !== $front ) {
+				wp_safe_redirect( $front );
+				exit;
+			}
+			$back = add_query_arg( 'sidrena_xml', CX_Sidrena_Export::instance()->owner_build(), $back );
 		}
 
-		wp_safe_redirect( self::settings_url() );
+		wp_safe_redirect( $back );
 		exit;
 	}
 

@@ -212,6 +212,7 @@ class CX_Sidrena_Admin {
 						echo esc_html__( 'The public price list has been generated.', 'cx-sidrena' );
 						echo ' <a href="' . esc_url( $xml_url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $xml_url ) . '</a>';
 					}
+					echo esc_html( self::fallback_text() );
 					?>
 				</p></div>
 			<?php endif; ?>
@@ -433,15 +434,23 @@ class CX_Sidrena_Admin {
 		return __( 'It will be tried again automatically in a few minutes.', 'cx-sidrena' );
 	}
 
+	public static function fallback_text() {
+		if ( ! isset( $_GET[ CX_Sidrena_Export::FRONT_FALLBACK ] ) || '0' !== $_GET[ CX_Sidrena_Export::FRONT_FALLBACK ] ) {
+			return '';
+		}
+
+		return ' ' . __( "The shop's public pages did not open to a visitor (because of a maintenance or security plugin, for example), so discounts that a plugin gives only to customers may be missing from the price list. If you use such a plugin, generate the price list again once the pages are open.", 'cx-sidrena' );
+	}
+
 	public static function xml_notice() {
 		$flag = isset( $_GET['sidrena_xml'] ) ? sanitize_key( wp_unslash( $_GET['sidrena_xml'] ) ) : '';
 		switch ( $flag ) {
 			case '1':
 				return array(
 					'success',
-					CX_Sidrena_Settings::instance()->is_multi_poslovnica()
+					( CX_Sidrena_Settings::instance()->is_multi_poslovnica()
 						? __( 'Public outlet price lists have been generated.', 'cx-sidrena' )
-						: __( 'The public price list has been generated.', 'cx-sidrena' ),
+						: __( 'The public price list has been generated.', 'cx-sidrena' ) ) . self::fallback_text(),
 				);
 			case '2':
 				return array( 'warning', __( 'No additional outlet has products. Below, open Show advanced settings and, in Outlets, choose All published webshop products or at least one product for each outlet.', 'cx-sidrena' ) );

@@ -22,6 +22,10 @@ class CX_Sidrena_Export {
 	const CHANGE_DELAY     = 60;
 	const REBUILD_LOCK_ROW = 'cx_sidrena_rebuild.lock';
 	const REBUILD_STALE    = 900;
+	const FRONT_PARAM      = 'cx_sidrena_build';
+	const FRONT_FALLBACK   = 'cx_sidrena_front';
+	const FRONT_ROW        = 'cx_sidrena_bt_';
+	const FRONT_TTL        = 120;
 	const BUSY_DELAY       = 60;
 	const RETRY_OPTION     = 'cx_sidrena_rebuild_fails';
 	const RETRY_DELAYS     = array( 300, 900, 3600 );
@@ -257,6 +261,215 @@ class CX_Sidrena_Export {
 		}
 
 		$this->queue_build( self::RETRY_DELAYS[0], self::RETRY_DELAYS[0] );
+	}
+
+	private static $front_token = '';
+
+	public function owner_build() {
+		$result = $this->regenerate_public_xml();
+		if ( ! is_wp_error( $result ) ) {
+			$this->archive_public_xml();
+		}
+		$flag = self::result_flag( $result );
+		if ( in_array( $flag, array( '0', 'fail' ), true ) ) {
+			$this->retry_soon();
+		}
+
+		return $flag;
+	}
+
+	public static function front_build_url( $return_url, $flag_key ) {
+		global $wpdb;
+
+		self::front_forget_expired();
+		$token = wp_generate_password( 32, false );
+		$value = ( time() + self::FRONT_TTL ) . '|' . get_current_user_id() . '|' . $flag_key . '|' . $return_url;
+		$saved = $wpdb->insert( $wpdb->options, array( 'option_name' => self::front_row_name( $token ), 'option_value' => $value, 'autoload' => 'no' ) );
+		if ( 1 !== (int) $saved ) {
+			return '';
+		}
+
+		return add_query_arg( self::FRONT_PARAM, $token, home_url( '/' ) );
+	}
+
+	public static function front_build_early() {
+		if ( ! isset( $_GET[ self::FRONT_PARAM ] ) || ! is_string( $_GET[ self::FRONT_PARAM ] ) ) {
+			return;
+		}
+		$token = $_GET[ self::FRONT_PARAM ];
+		if ( is_admin() ) {
+			if ( isset( $_GET[ self::FRONT_FALLBACK ] ) ) {
+				add_action( 'admin_init', array( __CLASS__, 'front_fallback' ), 1 );
+			}
+			return;
+		}
+		if ( ! self::front_token_form( $token ) || ! self::front_request_ok() ) {
+			return;
+		}
+		$row = self::front_row( $token );
+		if ( null === $row || $row['exp'] < time() ) {
+			return;
+		}
+
+		self::$front_token = $token;
+		$_COOKIE           = array();
+		unset( $_SERVER['HTTP_COOKIE'] );
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+		ob_start();
+		add_action( 'wp_loaded', array( __CLASS__, 'front_build_run' ), 1000 );
+		add_action( 'shutdown', array( __CLASS__, 'front_build_shutdown' ), 0 );
+	}
+
+	public static function front_build_run() {
+		if ( '' === self::$front_token || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return;
+		}
+		$row = self::front_take( self::$front_token );
+		if ( null === $row ) {
+			return;
+		}
+
+		wp_raise_memory_limit( 'admin' );
+		$flag = self::instance()->owner_build();
+		self::front_leave();
+		wp_safe_redirect( add_query_arg( $row['key'], $flag, $row['url'] ) );
+		exit;
+	}
+
+	public static function front_build_shutdown() {
+		if ( '' === self::$front_token ) {
+			return;
+		}
+		$token             = self::$front_token;
+		self::$front_token = '';
+		$row               = self::front_row( $token );
+		if ( null === $row || headers_sent() ) {
+			return;
+		}
+
+		$back = add_query_arg(
+			array(
+				self::FRONT_FALLBACK => '0',
+				self::FRONT_PARAM    => $token,
+			),
+			$row['url']
+		);
+		self::front_leave();
+		header_remove();
+		header( 'Cache-Control: no-cache, must-revalidate, max-age=0, no-store, private' );
+		header( 'Location: ' . $back, true, 302 );
+	}
+
+	private static function front_leave() {
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
+		}
+		if ( ! headers_sent() ) {
+			header_remove( 'Set-Cookie' );
+			if ( function_exists( 'nocache_headers' ) ) {
+				nocache_headers();
+			}
+		}
+	}
+
+	public static function front_fallback() {
+		$token = isset( $_GET[ self::FRONT_PARAM ] ) && is_string( $_GET[ self::FRONT_PARAM ] ) ? $_GET[ self::FRONT_PARAM ] : '';
+		if ( wp_doing_ajax() || ! self::front_token_form( $token ) || ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+			return;
+		}
+		$row = self::front_row( $token );
+		if ( null === $row || (int) $row['user'] !== get_current_user_id() || $row['exp'] < time() ) {
+			return;
+		}
+		$row = self::front_take( $token );
+		if ( null === $row ) {
+			return;
+		}
+
+		$flag = self::instance()->owner_build();
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					$row['key']          => $flag,
+					self::FRONT_FALLBACK => '0',
+				),
+				$row['url']
+			)
+		);
+		exit;
+	}
+
+	private static function front_request_ok() {
+		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) || ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return false;
+		}
+		if ( 'GET' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : '' ) || isset( $_GET['rest_route'] ) ) {
+			return false;
+		}
+		if ( isset( $GLOBALS['pagenow'] ) && 'index.php' !== $GLOBALS['pagenow'] ) {
+			return false;
+		}
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : '';
+		$path = (string) strtok( $uri, '?' );
+		$rest = '/' . ( function_exists( 'rest_get_url_prefix' ) ? rest_get_url_prefix() : 'wp-json' );
+
+		return false === strpos( $path . '/', $rest . '/' );
+	}
+
+	private static function front_token_form( $token ) {
+		return is_string( $token ) && 1 === preg_match( '/\A[A-Za-z0-9]{32}\z/', $token );
+	}
+
+	private static function front_row_name( $token ) {
+		return self::FRONT_ROW . substr( hash( 'sha256', $token ), 0, 40 );
+	}
+
+	private static function front_row( $token ) {
+		global $wpdb;
+
+		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::front_row_name( $token ) ) );
+		if ( ! is_string( $value ) ) {
+			return null;
+		}
+		$parts = explode( '|', $value, 4 );
+		if ( 4 !== count( $parts ) || ! in_array( $parts[2], array( 'sidrena_xml', 'cx_updated' ), true ) ) {
+			return null;
+		}
+
+		return array(
+			'exp'  => (int) $parts[0],
+			'user' => (int) $parts[1],
+			'key'  => $parts[2],
+			'url'  => $parts[3],
+		);
+	}
+
+	private static function front_take( $token ) {
+		global $wpdb;
+
+		$row = self::front_row( $token );
+		if ( null === $row ) {
+			return null;
+		}
+		$gone = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", self::front_row_name( $token ) ) );
+		if ( 1 !== (int) $gone || $row['exp'] < time() ) {
+			return null;
+		}
+
+		return $row;
+	}
+
+	private static function front_forget_expired() {
+		global $wpdb;
+
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( self::FRONT_ROW ) . '%' ) );
+		foreach ( (array) $rows as $r ) {
+			if ( (int) strtok( (string) $r->option_value, '|' ) < time() ) {
+				$wpdb->delete( $wpdb->options, array( 'option_name' => $r->option_name ) );
+			}
+		}
 	}
 
 	public static function result_flag( $result ) {

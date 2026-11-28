@@ -56,15 +56,12 @@ class CX_Sidrena_Admin_Status {
 
 		if ( isset( $_POST['cx_sidrena_status_action'] ) && 'update_now' === $_POST['cx_sidrena_status_action'] ) {
 			check_admin_referer( 'cx_sidrena_update_now', 'cx_sidrena_status_nonce' );
-			$result = CX_Sidrena_Export::instance()->regenerate_public_xml();
-			if ( ! is_wp_error( $result ) ) {
-				CX_Sidrena_Export::instance()->archive_public_xml();
+			$front = CX_Sidrena_Export::front_build_url( self::url(), 'cx_updated' );
+			if ( '' !== $front ) {
+				wp_safe_redirect( $front );
+				exit;
 			}
-			$flag = CX_Sidrena_Export::result_flag( $result );
-			if ( in_array( $flag, array( '0', 'fail' ), true ) ) {
-				CX_Sidrena_Export::instance()->retry_soon();
-			}
-			wp_safe_redirect( self::url( array( 'cx_updated' => $flag ) ) );
+			wp_safe_redirect( add_query_arg( 'cx_updated', CX_Sidrena_Export::instance()->owner_build(), self::url() ) );
 			exit;
 		}
 
@@ -109,7 +106,7 @@ class CX_Sidrena_Admin_Status {
 		);
 
 		$out = array( 'total' => 0, 'with' => 0, 'missing' => array(), 'late' => array(), 'n30_reminder' => array(), 'on_sale' => 0, 'rows' => array() );
-		$by_rule = class_exists( 'CX_Sidrena_Dates' ) && method_exists( 'CX_Sidrena_Dates', 'date_for' );
+		$by_rule = class_exists( 'CX_Sidrena_Dates' ) && method_exists( 'CX_Sidrena_Dates', 'rule_date' );
 		$dated   = array();
 		foreach ( (array) $rows as $r ) {
 			if ( '' !== trim( (string) $r->redovna ) && '' !== trim( (string) $r->bazna ) && '' !== trim( (string) $r->datum ) ) {
@@ -121,7 +118,6 @@ class CX_Sidrena_Admin_Status {
 			$all = array_values( array_unique( array_merge( $ids, array_map( 'intval', array_filter( wp_list_pluck( $dated, 'post_parent' ) ) ) ) ) );
 			_prime_post_caches( $all, false, false );
 			update_object_term_cache( $all, array( 'product', 'product_variation' ) );
-			update_meta_cache( 'post', $ids );
 		}
 		foreach ( (array) $rows as $r ) {
 			if ( '' === trim( (string) $r->redovna ) ) {
@@ -138,7 +134,7 @@ class CX_Sidrena_Admin_Status {
 			$own = trim( (string) $r->datum );
 			if ( '' !== $own && $by_rule && function_exists( 'cx_sidrena_check_parse_date' ) ) {
 				$own_date  = cx_sidrena_check_parse_date( $own );
-				$rule_date = cx_sidrena_check_parse_date( (string) CX_Sidrena_Dates::date_for( $id )['rule_date'] );
+				$rule_date = cx_sidrena_check_parse_date( (string) CX_Sidrena_Dates::rule_date( $id ) );
 				if ( null === $own_date || ( null !== $rule_date && $own_date > $rule_date ) ) {
 					$out['late'][] = $id;
 				}
