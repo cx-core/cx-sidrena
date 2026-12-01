@@ -30,7 +30,7 @@ msgid "Bazna cijena"
 msgstr "Bazna cijena"
 
 #: includes/admin/class-admin-products.php:117
-#: includes/admin/class-admin-status.php:437
+#: includes/admin/class-admin-status.php:439
 msgid "No bazna cijena"
 msgstr "Nema bazne cijene"
 
@@ -51,7 +51,7 @@ msgstr "Bazna cijena: svi"
 msgid "Bazna cijena: needs attention"
 msgstr "Bazna cijena: treba pozornost"
 
-#: includes/admin/class-admin-status.php:294
+#: includes/admin/class-admin-status.php:296
 #: includes/class-archive.php:1555
 #: includes/class-import.php:1466
 #: includes/class-import.php:1718
@@ -59,27 +59,27 @@ msgstr "Bazna cijena: treba pozornost"
 msgid "You are not allowed to do this."
 msgstr "Nemate dopuštenje za ovo."
 
-#: includes/admin/class-admin-status.php:308
+#: includes/admin/class-admin-status.php:310
 #, php-format
 msgid "Bazna cijena set from the regular price. Products and variations: %d."
 msgstr "Bazna cijena postavljena iz redovne cijene. Proizvodi i varijacije: %d."
 
-#: includes/admin/class-admin-status.php:320
-#: includes/admin/tab-status.php:375
+#: includes/admin/class-admin-status.php:322
+#: includes/admin/tab-status.php:382
 #: includes/class-fill.php:194
 #: includes/class-sale-rule.php:80
 msgid "Save Dates in Settings first. They set each product's date."
 msgstr "Najprije spremite Datume u Postavkama. Oni određuju datum svakog proizvoda."
 
-#: includes/admin/class-admin-status.php:329
+#: includes/admin/class-admin-status.php:331
 #: includes/class-admin.php:847
 #: includes/class-admin.php:1238
 #: includes/class-fill.php:105
-#: includes/class-history.php:1124
+#: includes/class-history.php:1165
 msgid "Enter the name of who confirmed."
 msgstr "Upišite ime osobe koja je potvrdila."
 
-#: includes/admin/class-admin-status.php:332
+#: includes/admin/class-admin-status.php:334
 #: includes/class-admin.php:848
 #: includes/class-admin.php:1239
 #: includes/class-bulk-import.php:2282
@@ -88,55 +88,55 @@ msgstr "Upišite ime osobe koja je potvrdila."
 msgid "Tick the confirmation."
 msgstr "Označite potvrdu."
 
-#: includes/admin/class-admin-status.php:335
+#: includes/admin/class-admin-status.php:337
 #: includes/class-fill.php:145
 msgid "Nothing to fill: these products already have a bazna cijena."
 msgstr "Nema što popuniti: ti proizvodi već imaju baznu cijenu."
 
-#: includes/admin/class-admin-status.php:359
+#: includes/admin/class-admin-status.php:361
 msgid "This fill is not running any more. Reload the page."
 msgstr "Ova popuna više ne radi. Učitajte stranicu ponovno."
 
-#: includes/admin/class-admin-status.php:439
+#: includes/admin/class-admin-status.php:441
 msgid "Two categories, two dates: using the earlier one."
 msgstr "Dvije kategorije, dva datuma: koristi se raniji."
 
-#: includes/admin/class-admin-status.php:441
+#: includes/admin/class-admin-status.php:443
 msgid "Bazna cijena date is later than expected"
 msgstr "Datum bazne cijene je kasniji od očekivanog"
 
-#: includes/admin/class-admin-status.php:443
+#: includes/admin/class-admin-status.php:445
 msgid "The sale price is not lower than the lowest price in the 30 days before the sale. Customers see it as a sale. If it is not a reduction, enter it as the regular price."
 msgstr "Akcijska cijena nije niža od najniže cijene u 30 dana prije akcije. Kupci je vide kao akciju. Ako to nije sniženje, upišite je kao redovnu cijenu."
 
-#: includes/admin/class-admin-status.php:506
+#: includes/admin/class-admin-status.php:508
 msgid "Scheduled tasks did not run."
-msgstr "Zakazani zadaci se nisu pokrenuli."
+msgstr "Zakazani poslovi se nisu pokrenuli."
 
-#: includes/admin/class-admin-status.php:616
+#: includes/admin/class-admin-status.php:633
 msgid "Report a bug"
 msgstr "Prijavite grešku"
 
-#: includes/admin/class-admin-status.php:620
+#: includes/admin/class-admin-status.php:637
 msgid "Suggest a feature"
 msgstr "Predložite novu mogućnost"
 
-#: includes/admin/class-admin-status.php:624
+#: includes/admin/class-admin-status.php:641
 msgid "Email us"
 msgstr "Pošaljite nam e-poruku"
 
-#: includes/admin/class-admin-status.php:845
-#: includes/admin/class-admin-status.php:873
+#: includes/admin/class-admin-status.php:862
+#: includes/admin/class-admin-status.php:890
 msgid "Only on a phone."
 msgstr "Samo na mobitelu."
 
-#: includes/admin/class-admin-status.php:848
-#: includes/admin/class-admin-status.php:874
+#: includes/admin/class-admin-status.php:865
+#: includes/admin/class-admin-status.php:891
 msgid "Only on a computer."
 msgstr "Samo na računalu."
 
-#: includes/admin/class-admin-status.php:888
-#: includes/admin/tab-status.php:111
+#: includes/admin/class-admin-status.php:905
+#: includes/admin/tab-status.php:112
 msgid "No product has a bazna cijena yet."
 msgstr "Još nijedan proizvod nema baznu cijenu."
 
@@ -202,14 +202,14 @@ msgstr "Datumi još nisu spremljeni. Redovi koji datum uzimaju iz Datuma čekaju
 
 #: includes/admin/tab-import.php:53
 #: includes/admin/tab-import.php:165
-#: includes/admin/tab-status.php:91
-#: includes/admin/tab-status.php:183
-#: includes/admin/tab-status.php:214
-#: includes/admin/tab-status.php:224
-#: includes/admin/tab-status.php:232
-#: includes/admin/tab-status.php:280
-#: includes/admin/tab-status.php:288
-#: includes/admin/tab-status.php:376
+#: includes/admin/tab-status.php:92
+#: includes/admin/tab-status.php:184
+#: includes/admin/tab-status.php:221
+#: includes/admin/tab-status.php:231
+#: includes/admin/tab-status.php:239
+#: includes/admin/tab-status.php:287
+#: includes/admin/tab-status.php:295
+#: includes/admin/tab-status.php:383
 msgid "Open Settings"
 msgstr "Otvori postavke"
 
@@ -279,7 +279,7 @@ msgstr "Tko je potvrdio ovu datoteku za trgovinu. Čuva se uz uvoz kao dokaz."
 
 #: includes/admin/tab-import.php:122
 #: includes/admin/tab-import.php:193
-#: includes/admin/tab-status.php:442
+#: includes/admin/tab-status.php:449
 #: includes/class-admin.php:1255
 msgid "Confirmed by"
 msgstr "Potvrdio/la"
@@ -308,7 +308,7 @@ msgid "Importing…"
 msgstr "Uvozim…"
 
 #: includes/admin/tab-import.php:147
-#: includes/admin/tab-status.php:363
+#: includes/admin/tab-status.php:370
 msgid "You may close this page. The work continues, and this bar shows it again when you come back."
 msgstr "Stranicu možete zatvoriti. Posao se nastavlja, a ova traka ga ponovno prikaže kad se vratite."
 
@@ -369,7 +369,7 @@ msgstr "Pravilnik (NN 132/2026-1584) traži cjenik za svako prodajno mjesto. Web
 
 #: includes/admin/tab-poslovnice.php:88
 #: includes/admin/tab-proizvodi.php:56
-#: includes/admin/tab-settings.php:524
+#: includes/admin/tab-settings.php:527
 msgid "Additional items"
 msgstr "Dodatne stavke"
 
@@ -382,7 +382,7 @@ msgid "Products"
 msgstr "Proizvodi"
 
 #: includes/admin/tab-poslovnice.php:111
-#: includes/class-feed-routes.php:1176
+#: includes/class-feed-routes.php:1589
 msgid "The same price list for all places of sale"
 msgstr "Isti cjenik za sva prodajna mjesta"
 
@@ -658,17 +658,17 @@ msgid "Open XML"
 msgstr "Otvori XML"
 
 #: includes/admin/tab-settings.php:33
-#: includes/admin/tab-status.php:84
+#: includes/admin/tab-status.php:85
 msgid "The price list is not published: the OIB, MBO or MIBPG is missing."
 msgstr "Cjenik se ne objavljuje: nedostaje OIB, MBO ili MIBPG."
 
 #: includes/admin/tab-settings.php:35
-#: includes/admin/tab-status.php:86
+#: includes/admin/tab-status.php:87
 msgid "The Pravilnik requires it in the name of every price list file. Until you enter it, no new price list is made and price changes are not published."
 msgstr "Pravilnik traži taj broj u nazivu svake datoteke cjenika. Dok ga ne upišete, novi cjenik ne nastaje i promjene cijena se ne objavljuju."
 
 #: includes/admin/tab-settings.php:37
-#: includes/admin/tab-status.php:88
+#: includes/admin/tab-status.php:89
 msgid "The last published price list stays public."
 msgstr "Zadnji objavljeni cjenik ostaje javan."
 
@@ -815,7 +815,7 @@ msgid "Open price list"
 msgstr "Otvori cjenik"
 
 #: includes/admin/tab-settings.php:187
-#: includes/class-feed-routes.php:1297
+#: includes/class-feed-routes.php:1730
 msgid "Archive"
 msgstr "Arhiva"
 
@@ -939,7 +939,7 @@ msgid "Showing the newest %1$d of %2$d in this month."
 msgstr "Prikazano najnovijih %1$d od %2$d u ovom mjesecu."
 
 #: includes/admin/tab-settings.php:325
-#: includes/admin/tab-settings.php:518
+#: includes/admin/tab-settings.php:521
 msgid "Save"
 msgstr "Spremi"
 
@@ -1063,8 +1063,8 @@ msgid "Make a new price list every morning"
 msgstr "Svako jutro napravi novi cjenik"
 
 #: includes/admin/tab-settings.php:445
-msgid "On by default. After 00:05 Croatian time the morning price list is made, before the legal deadline of 08:00, and stored in the archive under its official name."
-msgstr "Uključeno je zadano. Nakon 00:05 po hrvatskom vremenu nastaje jutarnji cjenik, prije zakonskog roka 08:00, i sprema se u arhivu pod službenim nazivom."
+msgid "On by default. After 00:05 Croatian time the morning price list is made, before the legal deadline of 11:00, and stored in the archive under its official name."
+msgstr "Uključeno je zadano. Nakon 00:05 po hrvatskom vremenu nastaje jutarnji cjenik, prije zakonskog roka 11:00, i sprema se u arhivu pod službenim nazivom."
 
 #: includes/admin/tab-settings.php:448
 msgid "DISABLE_WP_CRON is enabled, so system cron at 00:05 calls wp-cron.php."
@@ -1093,384 +1093,384 @@ msgid "Shortcodes"
 msgstr "Kratki kodovi"
 
 #: includes/admin/tab-settings.php:475
-#: includes/check.php:148
+#: includes/check.php:149
 msgid "CX Sidrena version"
 msgstr "Verzija CX Sidrene"
 
 #: includes/admin/tab-settings.php:484
-#: includes/check.php:97
+#: includes/check.php:98
 #, php-format
 msgid "version %s available"
 msgstr "dostupna verzija %s"
 
 #: includes/admin/tab-settings.php:488
-#: includes/check.php:101
+#: includes/check.php:102
 #, php-format
 msgid "last checked %s"
 msgstr "posljednja provjera %s"
 
 #: includes/admin/tab-settings.php:491
-#: includes/check.php:149
+#: includes/check.php:150
 msgid "Updates"
 msgstr "Ažuriranje"
 
 #: includes/admin/tab-settings.php:496
-#: includes/check.php:150
+#: includes/check.php:151
 msgid "Scheduled tasks"
 msgstr "Zakazani poslovi"
 
-#: includes/admin/tab-settings.php:501
-#: includes/check.php:90
+#: includes/admin/tab-settings.php:504
+#: includes/check.php:91
 msgid "WP-Cron is disabled in wp-config.php (a server cron job is required)"
 msgstr "WP-cron je isključen u wp-config.php (potreban je cron na poslužitelju)"
 
-#: includes/admin/tab-settings.php:502
-#: includes/check.php:91
+#: includes/admin/tab-settings.php:505
+#: includes/check.php:92
 msgid "WP-Cron runs on site visits (recommended: a server cron job every 15 minutes)"
 msgstr "WP-cron se pokreće pri posjetima (preporuka: cron na poslužitelju svakih 15 minuta)"
 
-#: includes/admin/tab-settings.php:530
+#: includes/admin/tab-settings.php:533
 msgid "Outlets"
 msgstr "Prodajna mjesta"
 
-#: includes/admin/tab-settings.php:537
+#: includes/admin/tab-settings.php:540
 msgid "Export"
 msgstr "Izvoz"
 
-#: includes/admin/tab-settings.php:543
+#: includes/admin/tab-settings.php:546
 msgid "Deleting the plugin keeps your bazna cijene and the price list archive."
 msgstr "Brisanje dodatka ne briše Vaše bazne cijene ni arhivu cjenika."
 
-#: includes/admin/tab-settings.php:545
+#: includes/admin/tab-settings.php:548
 msgid "Export bazna cijene"
 msgstr "Izvezi bazne cijene"
 
-#: includes/admin/tab-status.php:38
+#: includes/admin/tab-status.php:39
 #: includes/class-admin.php:274
 #: includes/class-admin.php:636
 msgid "The public price list has been generated."
 msgstr "Javni cjenik je generiran."
 
-#: includes/admin/tab-status.php:49
+#: includes/admin/tab-status.php:50
 msgid "The price list is being generated right now. As soon as that is done, it will be generated once more."
 msgstr "Cjenik se upravo izrađuje. Čim ta izrada završi, izradit će se još jednom."
 
-#: includes/admin/tab-status.php:51
+#: includes/admin/tab-status.php:52
 #: includes/class-admin.php:653
 msgid "The public price list could not be generated. Check uploads folder permissions."
 msgstr "Javni cjenik nije mogao biti generiran. Provjerite dozvole mape uploads."
 
-#: includes/admin/tab-status.php:53
+#: includes/admin/tab-status.php:54
 #: includes/class-admin.php:656
 msgid "The public price list was not generated."
 msgstr "Javni cjenik nije izrađen."
 
-#: includes/admin/tab-status.php:59
+#: includes/admin/tab-status.php:60
 msgid "CX Sidrena has taken over from Sidrena i bazna cijena (MJDD)."
 msgstr "CX Sidrena je preuzela posao dodatka Sidrena i bazna cijena (MJDD)."
 
-#: includes/admin/tab-status.php:62
+#: includes/admin/tab-status.php:63
 #, php-format
 msgid "Products and variations that keep their bazna cijena and date: %d."
 msgstr "Proizvodi i varijacije koji zadržavaju baznu cijenu i datum: %d."
 
-#: includes/admin/tab-status.php:64
+#: includes/admin/tab-status.php:65
 #, php-format
 msgid "Settings copied: %1$d. Price list and archive files copied: %2$d."
 msgstr "Preuzete postavke: %1$d. Preuzete datoteke cjenika i arhive: %2$d."
 
-#: includes/admin/tab-status.php:67
+#: includes/admin/tab-status.php:68
 #, php-format
 msgid "Deactivated: %s."
 msgstr "Isključeno: %s."
 
-#: includes/admin/tab-status.php:69
+#: includes/admin/tab-status.php:70
 msgid "Public price list stays at the same address."
 msgstr "Javni cjenik ostaje na istoj adresi."
 
-#: includes/admin/tab-status.php:71
+#: includes/admin/tab-status.php:72
 #, php-format
 msgid "Customers now see the CX Sidrena label \"%s\", without a tooltip."
 msgstr "Kupci sada vide natpis CX Sidrene „%s”, bez opisa pri prelasku mišem."
 
-#: includes/admin/tab-status.php:73
+#: includes/admin/tab-status.php:74
 msgid "Close"
 msgstr "Zatvori"
 
-#: includes/admin/tab-status.php:97
+#: includes/admin/tab-status.php:98
 msgid "The public price list was not updated today."
 msgstr "Javni cjenik danas nije osvježen."
 
-#: includes/admin/tab-status.php:101
+#: includes/admin/tab-status.php:102
 msgid "Update now"
 msgstr "Osvježi sada"
 
-#: includes/admin/tab-status.php:113
+#: includes/admin/tab-status.php:114
 msgid "No product has a bazna cijena. The price list is published without it."
 msgstr "Nijedan proizvod nema baznu cijenu. Cjenik je objavljen bez nje."
 
-#: includes/admin/tab-status.php:124
+#: includes/admin/tab-status.php:125
 #, php-format
 msgid "Dates saved by %1$s on %2$s"
 msgstr "Datume spremio/la %1$s, %2$s"
 
-#: includes/admin/tab-status.php:126
+#: includes/admin/tab-status.php:127
 msgid "Dates taken from your existing data."
 msgstr "Datumi su preuzeti iz vaših postojećih podataka."
 
-#: includes/admin/tab-status.php:128
+#: includes/admin/tab-status.php:129
 msgid "Check and save Dates in Settings."
 msgstr "Provjerite i spremite Datume u Postavkama."
 
-#: includes/admin/tab-status.php:130
+#: includes/admin/tab-status.php:131
 msgid "Fill in the shop address in Settings, if empty."
 msgstr "Upišite adresu trgovine u Postavkama, ako je prazna."
 
-#: includes/admin/tab-status.php:131
+#: includes/admin/tab-status.php:132
 msgid "Fill bazna cijena: Import (prices changed since the reference date), Fix all below, or wp cx-sidrena fill."
 msgstr "Popunite baznu cijenu: Uvoz (cijene su se mijenjale od referentnog dana), Popravi sve ispod ili wp cx-sidrena fill."
 
-#: includes/admin/tab-status.php:137
+#: includes/admin/tab-status.php:138
 #, php-format
 msgid "Products that need attention: %d."
 msgstr "Proizvodi kojima treba pozornost: %d."
 
-#: includes/admin/tab-status.php:138
+#: includes/admin/tab-status.php:139
 msgid "Show"
 msgstr "Prikaži"
 
-#: includes/admin/tab-status.php:144
+#: includes/admin/tab-status.php:145
 msgid "All set. Every product has a bazna cijena."
 msgstr "Sve je u redu. Svaki proizvod ima baznu cijenu."
 
-#: includes/admin/tab-status.php:147
+#: includes/admin/tab-status.php:148
 #, php-format
 msgid "Price list updated %s."
 msgstr "Cjenik je osvježen %s."
 
-#: includes/admin/tab-status.php:157
+#: includes/admin/tab-status.php:158
 msgid "On the product page customers do not see the bazna cijena (or the line with the lowest price in 30 days): the theme hides it or draws its own price."
 msgstr "Na stranici proizvoda kupac ne vidi baznu cijenu (ili redak s najnižom cijenom u 30 dana): tema ih skriva ili crta svoju cijenu."
 
-#: includes/admin/tab-status.php:160
+#: includes/admin/tab-status.php:161
 msgid "View the product"
 msgstr "Pogledaj proizvod"
 
-#: includes/admin/tab-status.php:161
-#: includes/admin/tab-status.php:166
-#: includes/admin/tab-status.php:170
+#: includes/admin/tab-status.php:162
+#: includes/admin/tab-status.php:167
+#: includes/admin/tab-status.php:171
 msgid "Check again"
 msgstr "Provjeri ponovno"
 
-#: includes/admin/tab-status.php:165
+#: includes/admin/tab-status.php:166
 msgid "What customers see on a product page was not checked: the page could not be opened here."
 msgstr "Što kupac vidi na stranici proizvoda nije provjereno: stranicu nije bilo moguće otvoriti ovdje."
 
-#: includes/admin/tab-status.php:169
+#: includes/admin/tab-status.php:170
 msgid "Checked: customers see the bazna cijena on a product page."
 msgstr "Provjereno: kupac vidi baznu cijenu na stranici proizvoda."
 
-#: includes/admin/tab-status.php:172
+#: includes/admin/tab-status.php:173
 msgid "Checking what customers see on a product page…"
 msgstr "Provjeravam što kupac vidi na stranici proizvoda…"
 
-#: includes/admin/tab-status.php:182
+#: includes/admin/tab-status.php:183
 msgid "Shop address is missing. The price list file is named after the web address."
 msgstr "Nedostaje adresa trgovine. Datoteka cjenika dobiva ime po adresi weba."
 
-#: includes/admin/tab-status.php:194
+#: includes/admin/tab-status.php:201
 #, php-format
 msgid "Services not in the price list because they have no date or bazna cijena: %d."
 msgstr "Usluge koje nisu u cjeniku jer nemaju datum ili baznu cijenu: %d."
 
-#: includes/admin/tab-status.php:199
+#: includes/admin/tab-status.php:206
 #, php-format
 msgid "Service %1$s is not in the price list because it has no bazna cijena. Enter its price on %2$s as the bazna cijena."
 msgstr "Usluga %1$s nije u cjeniku jer nema baznu cijenu. Kao baznu cijenu upišite njezinu cijenu na dan %2$s."
 
-#: includes/admin/tab-status.php:202
+#: includes/admin/tab-status.php:209
 #, php-format
 msgid "Service %s is not in the price list because its bazna cijena has no date. Enter the day the bazna cijena is from."
 msgstr "Usluga %s nije u cjeniku jer njezina bazna cijena nema datum. Upišite dan na koji vrijedi bazna cijena."
 
-#: includes/admin/tab-status.php:205
+#: includes/admin/tab-status.php:212
 #, php-format
 msgid "Service %s is not in the price list because it has no date and no bazna cijena. Enter the day you started offering it (10.9.2026. for any day before) and its price on that day."
 msgstr "Usluga %s nije u cjeniku jer nema datum ni baznu cijenu. Upišite dan od kad je nudite (za raniji dan 10.9.2026.) i njezinu cijenu tog dana."
 
-#: includes/admin/tab-status.php:223
+#: includes/admin/tab-status.php:230
 #, php-format
 msgid "Products without a displayed price, in Services with price by agreement: %d."
 msgstr "Proizvodi bez istaknute cijene, u odjeljku Usluge s cijenom po dogovoru: %d."
 
-#: includes/admin/tab-status.php:231
+#: includes/admin/tab-status.php:238
 msgid "The same price list for all places of sale is on: the webshop and every place of sale publish one price list."
 msgstr "Uključen je isti cjenik za sva prodajna mjesta: web trgovina i sva prodajna mjesta objavljuju jedan cjenik."
 
-#: includes/admin/tab-status.php:247
+#: includes/admin/tab-status.php:254
 #, php-format
 msgid "Outlet %s has no address, so that part of its price list's file name is empty. Enter the address."
 msgstr "Prodajno mjesto %s nema adresu, pa je taj dio imena datoteke njegova cjenika prazan. Upišite adresu."
 
-#: includes/admin/tab-status.php:251
+#: includes/admin/tab-status.php:258
 #, php-format
 msgid "Outlet %s has no type, so that part of its price list's file name is empty. Enter the type, e.g. prodavaonica."
 msgstr "Prodajno mjesto %s nema vrstu, pa je taj dio imena datoteke njegova cjenika prazan. Upišite vrstu, npr. prodavaonica."
 
-#: includes/admin/tab-status.php:255
+#: includes/admin/tab-status.php:262
 #, php-format
 msgid "Outlet %s has no address and no type, so those parts of its price list's file name are empty. Enter both."
 msgstr "Prodajno mjesto %s nema adresu ni vrstu, pa su ti dijelovi imena datoteke njegova cjenika prazni. Upišite oboje."
 
-#: includes/admin/tab-status.php:260
+#: includes/admin/tab-status.php:267
 #, php-format
 msgid "Outlet %1$s has the label %2$s, which the webshop also has, so their price lists share one archive and one storage number. %1$s has already published a price list, so its label no longer changes: give the webshop another label in Outlets. The address of the webshop's price list stays the same."
 msgstr "Prodajno mjesto %1$s ima oznaku %2$s, koju ima i webshop, pa njihovi cjenici dijele jednu arhivu i jedan broj pohrane. Mjesto %1$s već je objavilo cjenik, pa mu se oznaka više ne mijenja: u odjeljku Prodajna mjesta upišite webshopu drugu oznaku. Adresa cjenika webshopa ostaje ista."
 
-#: includes/admin/tab-status.php:262
+#: includes/admin/tab-status.php:269
 #, php-format
 msgid "Outlet %1$s has the label %2$s, which the webshop also has, so their price lists share one archive and one storage number. %1$s has not published a price list yet: give it another label in Outlets. The webshop keeps %2$s."
 msgstr "Prodajno mjesto %1$s ima oznaku %2$s, koju ima i webshop, pa njihovi cjenici dijele jednu arhivu i jedan broj pohrane. Mjesto %1$s još nije objavilo cjenik: u odjeljku Prodajna mjesta upišite mu drugu oznaku. Webshop zadržava %2$s."
 
-#: includes/admin/tab-status.php:267
+#: includes/admin/tab-status.php:274
 #, php-format
 msgid "Outlets %1$s and %2$s have the labels %3$s and %4$s, which differ only in letter case, so their price lists share one archive and one storage number. Both have already published price lists, so their labels no longer change here. Tell us and we will correct it."
 msgstr "Prodajna mjesta %1$s i %2$s imaju oznake %3$s i %4$s, koje se razlikuju samo veličinom slova, pa njihovi cjenici dijele jednu arhivu i jedan broj pohrane. Oba su već objavila cjenik, pa im se oznake ovdje više ne mijenjaju. Javite nam se i ispravit ćemo to."
 
-#: includes/admin/tab-status.php:269
+#: includes/admin/tab-status.php:276
 #, php-format
 msgid "Outlets %1$s and %2$s have the labels %3$s and %4$s, which differ only in letter case, so their price lists share one archive and one storage number. %2$s has not published a price list yet: give it another label in Outlets."
 msgstr "Prodajna mjesta %1$s i %2$s imaju oznake %3$s i %4$s, koje se razlikuju samo veličinom slova, pa njihovi cjenici dijele jednu arhivu i jedan broj pohrane. Mjesto %2$s još nije objavilo cjenik: u odjeljku Prodajna mjesta upišite mu drugu oznaku."
 
-#: includes/admin/tab-status.php:273
+#: includes/admin/tab-status.php:280
 #, php-format
 msgid "Place of sale %s has no products, so it has no price list."
 msgstr "Prodajno mjesto %s nema proizvoda, pa nema ni cjenik."
 
-#: includes/admin/tab-status.php:278
-#: includes/admin/tab-status.php:296
+#: includes/admin/tab-status.php:285
+#: includes/admin/tab-status.php:303
 msgid "Tell us"
 msgstr "Javite nam"
 
-#: includes/admin/tab-status.php:287
+#: includes/admin/tab-status.php:294
 msgid "Customers do not see the lowest price in 30 days on products on sale: showing it is turned off."
 msgstr "Kupci na proizvodima na akciji ne vide najnižu cijenu u 30 dana: prikaz je isključen."
 
-#: includes/admin/tab-status.php:294
+#: includes/admin/tab-status.php:301
 msgid "Your theme shows its own discount percentage. CX Sidrena cannot check how it is calculated."
 msgstr "Vaša tema prikazuje svoj postotak popusta. CX Sidrena ne može provjeriti kako je izračunat."
 
-#: includes/admin/tab-status.php:295
+#: includes/admin/tab-status.php:302
 msgid "Hide it"
 msgstr "Sakrij"
 
-#: includes/admin/tab-status.php:303
+#: includes/admin/tab-status.php:310
 #, php-format
 msgid "%1$d of %2$d"
 msgstr "%1$d od %2$d"
 
-#: includes/admin/tab-status.php:304
+#: includes/admin/tab-status.php:311
 msgid "Products with bazna cijena"
 msgstr "Proizvodi s baznom cijenom"
 
-#: includes/admin/tab-status.php:308
-#: includes/admin/tab-status.php:357
+#: includes/admin/tab-status.php:315
+#: includes/admin/tab-status.php:364
 msgid "Needs attention"
 msgstr "Treba pozornost"
 
-#: includes/admin/tab-status.php:312
+#: includes/admin/tab-status.php:319
 msgid "On sale now"
 msgstr "Sada na akciji"
 
-#: includes/admin/tab-status.php:312
+#: includes/admin/tab-status.php:319
 msgid "On sale now, with the lowest price in 30 days"
 msgstr "Sada na akciji, s najnižom cijenom u 30 dana"
 
-#: includes/admin/tab-status.php:318
-#: includes/admin/tab-status.php:335
-#: includes/admin/tab-status.php:344
-#: includes/class-feed-routes.php:1243
-#: includes/class-feed-routes.php:1437
-#: includes/class-feed-routes.php:1460
-#: includes/class-feed-routes.php:1471
+#: includes/admin/tab-status.php:325
+#: includes/admin/tab-status.php:342
+#: includes/admin/tab-status.php:351
+#: includes/class-feed-routes.php:1675
+#: includes/class-feed-routes.php:1870
+#: includes/class-feed-routes.php:1893
+#: includes/class-feed-routes.php:1904
 #: includes/class-frontend.php:530
 msgid "Price list"
 msgstr "Cjenik"
 
-#: includes/admin/tab-status.php:318
+#: includes/admin/tab-status.php:325
 msgid "not published. No product has a bazna cijena."
 msgstr "nije objavljen. Nijedan proizvod nema baznu cijenu."
 
-#: includes/admin/tab-status.php:335
+#: includes/admin/tab-status.php:342
 msgid "Not created yet."
 msgstr "Još nije izrađen."
 
-#: includes/admin/tab-status.php:338
+#: includes/admin/tab-status.php:345
 #, php-format
 msgid "Next: %s."
 msgstr "Sljedeći: %s."
 
-#: includes/admin/tab-status.php:348
+#: includes/admin/tab-status.php:355
 #, php-format
 msgid "next: %s"
 msgstr "sljedeći: %s"
 
-#: includes/admin/tab-status.php:351
+#: includes/admin/tab-status.php:358
 msgid "Page"
 msgstr "Stranica"
 
-#: includes/admin/tab-status.php:360
+#: includes/admin/tab-status.php:367
 msgid "Setting bazna cijena from the regular price…"
 msgstr "Postavljam baznu cijenu iz redovne cijene…"
 
-#: includes/admin/tab-status.php:370
+#: includes/admin/tab-status.php:377
 #, php-format
 msgid "Fix all (%d)"
 msgstr "Popravi sve (%d)"
 
-#: includes/admin/tab-status.php:382
+#: includes/admin/tab-status.php:389
 msgid "Nothing needs attention."
 msgstr "Ništa ne treba pozornost."
 
-#: includes/admin/tab-status.php:386
-#: includes/check.php:163
+#: includes/admin/tab-status.php:393
+#: includes/check.php:164
 #: includes/class-admin.php:853
 #: includes/class-admin.php:1068
 #: includes/class-feed-files.php:1128
 msgid "Product"
 msgstr "Proizvod"
 
-#: includes/admin/tab-status.php:387
+#: includes/admin/tab-status.php:394
 msgid "Problem"
 msgstr "Problem"
 
-#: includes/admin/tab-status.php:388
+#: includes/admin/tab-status.php:395
 msgid "Fix"
 msgstr "Rješenje"
 
-#: includes/admin/tab-status.php:403
+#: includes/admin/tab-status.php:410
 #, php-format
 msgid "%1$s: the bazna cijena will be %2$s."
 msgstr "%1$s: bazna cijena bit će %2$s."
 
-#: includes/admin/tab-status.php:406
-#: includes/admin/tab-status.php:449
+#: includes/admin/tab-status.php:413
+#: includes/admin/tab-status.php:456
 msgid "Use regular price"
 msgstr "Upotrijebi redovnu cijenu"
 
-#: includes/admin/tab-status.php:408
+#: includes/admin/tab-status.php:415
 msgid "Keep earlier"
 msgstr "Zadrži raniji"
 
-#: includes/admin/tab-status.php:410
+#: includes/admin/tab-status.php:417
 msgid "Open product"
 msgstr "Otvori proizvod"
 
-#: includes/admin/tab-status.php:439
+#: includes/admin/tab-status.php:446
 msgid "Use the regular price as bazna cijena?"
 msgstr "Upotrijebiti redovnu cijenu kao baznu cijenu?"
 
-#: includes/admin/tab-status.php:448
+#: includes/admin/tab-status.php:455
 #: includes/class-admin.php:1246
 msgid "Cancel"
 msgstr "Odustani"
@@ -1506,7 +1506,7 @@ msgid "ID"
 msgstr "ID"
 
 #: includes/admin/tab-uvoz-izvoz.php:69
-#: includes/check.php:164
+#: includes/check.php:165
 #: includes/class-admin.php:1268
 msgid "Bazna cijena date"
 msgstr "Datum bazne"
@@ -1570,49 +1570,49 @@ msgstr "WooCommerce nije aktivan."
 msgid "no file"
 msgstr "nema datoteke"
 
-#: includes/check.php:130
+#: includes/check.php:131
 msgid "Bazna cijena: check"
 msgstr "Bazna cijena: provjera"
 
-#: includes/check.php:139
+#: includes/check.php:140
 msgid "Everything is in order: every product has a bazna cijena."
 msgstr "Sve je u redu: svaki proizvod ima baznu cijenu."
 
-#: includes/check.php:139
+#: includes/check.php:140
 msgid "Some products need attention (list below)."
 msgstr "Neki proizvodi zahtijevaju provjeru (popis u nastavku)."
 
-#: includes/check.php:143
+#: includes/check.php:144
 msgid "Products and variations with a price"
 msgstr "Proizvodi i varijacije s cijenom"
 
-#: includes/check.php:144
-#: includes/check.php:156
+#: includes/check.php:145
+#: includes/check.php:157
 msgid "Without bazna cijena"
 msgstr "Bez bazne cijene"
 
-#: includes/check.php:146
+#: includes/check.php:147
 #, php-format
 msgid "Existed on %s, but the bazna cijena has a later date"
 msgstr "Postojali na dan %s, a bazna cijena ima kasniji datum"
 
-#: includes/check.php:147
+#: includes/check.php:148
 msgid "Public price list last generated"
 msgstr "Javni cjenik posljednji put generiran"
 
-#: includes/check.php:157
+#: includes/check.php:158
 msgid "Existed on the reference day, bazna cijena with a later date"
 msgstr "Postojali na referentni dan, bazna cijena s kasnijim datumom"
 
-#: includes/check.php:163
+#: includes/check.php:164
 msgid "Regular"
 msgstr "Redovna"
 
-#: includes/check.php:164
+#: includes/check.php:165
 msgid "Bazna"
 msgstr "Bazna"
 
-#: includes/check.php:165
+#: includes/check.php:166
 msgid "Added"
 msgstr "Dodan"
 
@@ -2802,12 +2802,12 @@ msgid "The public price list does not exist yet."
 msgstr "Javni cjenik još ne postoji."
 
 #: includes/class-archive.php:1491
-#: includes/class-feed-routes.php:936
+#: includes/class-feed-routes.php:1349
 msgid "Archive price list not found."
 msgstr "Arhivski cjenik nije pronađen."
 
 #: includes/class-archive.php:1606
-#: includes/class-feed-routes.php:981
+#: includes/class-feed-routes.php:1394
 msgid "The archive is empty."
 msgstr "Arhiva je prazna."
 
@@ -2973,46 +2973,88 @@ msgstr "WooCommerce Lowest Price (Igor Kovačić)"
 msgid "WooCommerce Lowest Price"
 msgstr "WooCommerce Lowest Price"
 
+#: includes/class-cron-watch.php:161
+msgid "Scheduled tasks did not run in the last 24 hours, so the price list is not updated on its own. Set up a server cron job every 15 minutes."
+msgstr "Zakazani poslovi nisu radili u zadnja 24 sata, pa se cjenik ne osvježava sam. Postavite cron na poslužitelju svakih 15 minuta."
+
+#: includes/class-cron-watch.php:164
+#. translators: %s: how long, e.g. 75 min or 6 h
+#, php-format
+msgid "Scheduled tasks did not run for %s in a row in the last 24 hours, so the price list may not be updated on time. Set up a server cron job every 15 minutes."
+msgstr "Zakazani poslovi nisu radili %s zaredom u zadnja 24 sata, pa cjenik možda neće biti osvježen na vrijeme. Postavite cron na poslužitelju svakih 15 minuta."
+
+#: includes/class-cron-watch.php:183
+#, php-format
+msgid "Last run: %1$s. Recording since %2$s; the longest pause shows after 24 hours."
+msgstr "Zadnji rad: %1$s. Bilježi se od %2$s; najdulja pauza vidi se nakon 24 sata."
+
+#: includes/class-cron-watch.php:185
+#, php-format
+msgid "Last run: none yet. Recording since %s."
+msgstr "Zadnji rad: još nijedan. Bilježi se od %s."
+
+#: includes/class-cron-watch.php:188
+msgid "Last run: none in the last 24 hours."
+msgstr "Zadnji rad: nijedan u zadnja 24 sata."
+
+#: includes/class-cron-watch.php:192
+#. translators: 1: date and time, 2: how long, e.g. 15 min or 6 h
+#, php-format
+msgid "Last run: %1$s. Longest pause in the last 24 hours: %2$s."
+msgstr "Zadnji rad: %1$s. Najdulja pauza u zadnja 24 sata: %2$s."
+
+#: includes/class-cron-watch.php:205
+#. translators: %d: minutes
+#, php-format
+msgid "%d min"
+msgstr "%d min"
+
+#: includes/class-cron-watch.php:208
+#. translators: %d: hours
+#, php-format
+msgid "%d h"
+msgstr "%d h"
+
 #: includes/class-dates.php:311
 #: includes/class-dates.php:317
-#: includes/class-history.php:1062
-#: includes/class-history.php:1127
+#: includes/class-history.php:1103
+#: includes/class-history.php:1168
 msgid "The date must be a real date, e.g. 10.9.2026."
 msgstr "Datum mora biti stvaran datum, npr. 10.9.2026."
 
-#: includes/class-export.php:949
+#: includes/class-export.php:1073
 msgid "The public price list is already being generated."
 msgstr "Javni cjenik se već generira."
 
-#: includes/class-export.php:1130
-#: includes/class-export.php:1166
-#: includes/class-export.php:1201
+#: includes/class-export.php:1282
+#: includes/class-export.php:1318
+#: includes/class-export.php:1353
 msgid "WooCommerce is not ready to generate the price list."
 msgstr "WooCommerce nije spreman za generiranje cjenika."
 
-#: includes/class-export.php:1293
+#: includes/class-export.php:1445
 #: includes/class-feed-files.php:726
-#: includes/class-feed-routes.php:707
+#: includes/class-feed-routes.php:1119
 msgid "The outlet has no published price list."
 msgstr "Poslovnica nema objavljen cjenik."
 
-#: includes/class-export.php:1347
+#: includes/class-export.php:1499
 msgid "Your shop sells only to businesses (B2B), so no public price list is made. The archive stays as it is."
 msgstr "Vaš shop prodaje samo poslovnim kupcima (B2B), pa se javni cjenik ne izrađuje. Arhiva ostaje kakva je."
 
-#: includes/class-export.php:1447
+#: includes/class-export.php:1599
 msgid "The price list was not generated because the OIB, MBO or MIBPG is missing."
 msgstr "Cjenik nije izrađen jer nedostaje OIB, MBO ili MIBPG."
 
-#: includes/class-export.php:1457
+#: includes/class-export.php:1609
 msgid "The price list has not been published yet because no bazna cijena has been entered. The obligation to publish applies from 17.11.2026."
 msgstr "Cjenik još nije objavljen jer bazna nije upisana. Obveza objave vrijedi od 17.11.2026."
 
-#: includes/class-export.php:1466
+#: includes/class-export.php:1618
 msgid "The price list has not been published yet."
 msgstr "Cjenik još nije objavljen."
 
-#: includes/class-export.php:1518
+#: includes/class-export.php:1678
 msgid "The public price list could not be generated."
 msgstr "Javni cjenik nije mogao biti generiran."
 
@@ -3032,7 +3074,7 @@ msgstr "HTML cjenik nije mogao biti spremljen."
 
 #: includes/class-feed-files.php:1048
 #: includes/class-feed-files.php:1375
-#: includes/class-feed-routes.php:1459
+#: includes/class-feed-routes.php:1892
 msgid "The price list is empty."
 msgstr "Cjenik je prazan."
 
@@ -3059,7 +3101,7 @@ msgid "Price list pages"
 msgstr "Stranice cjenika"
 
 #: includes/class-feed-files.php:1078
-#: includes/class-feed-routes.php:1129
+#: includes/class-feed-routes.php:1542
 msgid "Services"
 msgstr "Usluge"
 
@@ -3115,138 +3157,138 @@ msgid "EAN barcode"
 msgstr "EAN barkod"
 
 #: includes/class-feed-files.php:1389
-#: includes/class-feed-routes.php:1474
+#: includes/class-feed-routes.php:1907
 msgid "The price list is being prepared. Refresh the page in a few minutes."
 msgstr "Cjenik se priprema. Osvježite stranicu za nekoliko minuta."
 
-#: includes/class-feed-routes.php:295
+#: includes/class-feed-routes.php:684
 msgid "The outlet price list is not enabled."
 msgstr "Cjenik poslovnice nije uključen."
 
-#: includes/class-feed-routes.php:512
+#: includes/class-feed-routes.php:924
 msgid "This shop sells only to businesses and publishes no price list."
 msgstr "Ovaj shop prodaje samo poslovnim kupcima i ne objavljuje cjenik."
 
-#: includes/class-feed-routes.php:550
+#: includes/class-feed-routes.php:962
 msgid "There are no services in this price list."
 msgstr "U ovom cjeniku nema usluga."
 
-#: includes/class-feed-routes.php:580
+#: includes/class-feed-routes.php:992
 msgid "The public price list has not been generated yet."
 msgstr "Javni cjenik još nije generiran."
 
-#: includes/class-feed-routes.php:687
+#: includes/class-feed-routes.php:1099
 msgid "The price list is published per outlet."
 msgstr "Cjenik je objavljen po poslovnici."
 
-#: includes/class-feed-routes.php:749
-#: includes/class-feed-routes.php:1229
+#: includes/class-feed-routes.php:1162
+#: includes/class-feed-routes.php:1654
 msgid "This place of sale has no products in its price list yet."
 msgstr "Ovo prodajno mjesto još nema proizvoda u cjeniku."
 
-#: includes/class-feed-routes.php:949
+#: includes/class-feed-routes.php:1362
 msgid "Sidrena cijena archive"
 msgstr "Arhiva cjenika"
 
-#: includes/class-feed-routes.php:973
+#: includes/class-feed-routes.php:1386
 msgid "Current price lists, and those a newer one replaced in the last 15 days. A new file is made at each price change and every morning, for each outlet separately."
 msgstr "Važeći cjenici i oni koje je noviji zamijenio u zadnjih 15 dana. Nova datoteka nastaje kod svake promjene cijene i svako jutro, za svaku poslovnicu posebno."
 
-#: includes/class-feed-routes.php:974
+#: includes/class-feed-routes.php:1387
 msgid "Current price lists, and those a newer one replaced in the last 15 days. A new file is made at each price change and every morning."
 msgstr "Važeći cjenici i oni koje je noviji zamijenio u zadnjih 15 dana. Nova datoteka nastaje kod svake promjene cijene i svako jutro."
 
-#: includes/class-feed-routes.php:983
+#: includes/class-feed-routes.php:1396
 msgid "The archive is still empty. The first price list will appear here the next morning or at the first price change."
 msgstr "Arhiva je još prazna. Prvi cjenik pojavit će se ovdje idućeg jutra ili pri prvoj promjeni cijene."
 
-#: includes/class-feed-routes.php:997
-#: includes/class-feed-routes.php:1307
-#: includes/class-feed-routes.php:1490
+#: includes/class-feed-routes.php:1410
+#: includes/class-feed-routes.php:1740
+#: includes/class-feed-routes.php:1923
 #. translators: %s: site title
 #, php-format
 msgid "Back to %s"
 msgstr "Natrag na %s"
 
-#: includes/class-feed-routes.php:1045
+#: includes/class-feed-routes.php:1458
 msgid "Online shop"
 msgstr "Web trgovina"
 
-#: includes/class-feed-routes.php:1129
+#: includes/class-feed-routes.php:1542
 msgid "Goods"
 msgstr "Roba"
 
-#: includes/class-feed-routes.php:1132
+#: includes/class-feed-routes.php:1545
 #, php-format
 msgid "%s - goods"
 msgstr "%s - roba"
 
-#: includes/class-feed-routes.php:1132
+#: includes/class-feed-routes.php:1545
 #, php-format
 msgid "%s - services"
 msgstr "%s - usluge"
 
-#: includes/class-feed-routes.php:1173
+#: includes/class-feed-routes.php:1586
 msgid "Older files"
 msgstr "Starije datoteke"
 
-#: includes/class-feed-routes.php:1181
+#: includes/class-feed-routes.php:1594
 #. translators: %s: object code.
 #, php-format
 msgid "%s (webshop)"
 msgstr "%s (webshop)"
 
-#: includes/class-feed-routes.php:1195
+#: includes/class-feed-routes.php:1608
 #. translators: 1: object code, 2: the outlet's name.
 #, php-format
 msgid "%1$s (webshop or %2$s)"
 msgstr "%1$s (webshop ili %2$s)"
 
-#: includes/class-feed-routes.php:1199
+#: includes/class-feed-routes.php:1612
 #. translators: %s: object code.
 #, php-format
 msgid "%s (webshop or outlet)"
 msgstr "%s (webshop ili prodajno mjesto)"
 
-#: includes/class-feed-routes.php:1203
+#: includes/class-feed-routes.php:1616
 #. translators: %s: object code.
 #, php-format
 msgid "%s (outlet)"
 msgstr "%s (prodajno mjesto)"
 
-#: includes/class-feed-routes.php:1246
+#: includes/class-feed-routes.php:1678
 msgid "Download CSV"
 msgstr "Preuzmi CSV"
 
-#: includes/class-feed-routes.php:1246
+#: includes/class-feed-routes.php:1678
 msgid "Download XML"
 msgstr "Preuzmi XML"
 
-#: includes/class-feed-routes.php:1266
+#: includes/class-feed-routes.php:1699
 #. translators: %s shop name
 #, php-format
 msgid "Current price list with sidrena cijena: %s"
 msgstr "Važeći cjenik s sidrenom cijenom: %s"
 
-#: includes/class-feed-routes.php:1289
+#: includes/class-feed-routes.php:1722
 #. translators: 1: datetime, 2: count
 #, php-format
 msgid "Updated %1$s · %2$d products"
 msgstr "Ažurirano %1$s · %2$d proizvoda"
 
-#: includes/class-feed-routes.php:1398
+#: includes/class-feed-routes.php:1831
 msgid "Download goods CSV"
 msgstr "Preuzmi CSV robe"
 
-#: includes/class-feed-routes.php:1398
+#: includes/class-feed-routes.php:1831
 msgid "Download goods XML"
 msgstr "Preuzmi XML robe"
 
-#: includes/class-feed-routes.php:1399
+#: includes/class-feed-routes.php:1832
 msgid "Download services CSV"
 msgstr "Preuzmi CSV usluga"
 
-#: includes/class-feed-routes.php:1399
+#: includes/class-feed-routes.php:1832
 msgid "Download services XML"
 msgstr "Preuzmi XML usluga"
 
@@ -3275,7 +3317,7 @@ msgid "The date of the confirmation must be a real date, not later than today."
 msgstr "Datum potvrde mora biti stvaran datum, ne kasniji od današnjeg."
 
 #: includes/class-fill.php:266
-#: includes/class-history.php:1048
+#: includes/class-history.php:1089
 msgid "Product not found."
 msgstr "Proizvod nije pronađen."
 
@@ -3307,79 +3349,79 @@ msgstr "Cijena za jedinicu mjere:"
 msgid "from %s"
 msgstr "od %s"
 
-#: includes/class-history.php:981
+#: includes/class-history.php:1022
 #. translators: 1: name of who confirmed, 2: date
 #, php-format
 msgid "Import, confirmed by %1$s on %2$s"
 msgstr "Uvoz, potvrda: %1$s, %2$s"
 
-#: includes/class-history.php:984
+#: includes/class-history.php:1025
 #. translators: 1: name of who confirmed, 2: date
 #, php-format
 msgid "Status, confirmed by %1$s on %2$s"
 msgstr "Status, potvrda: %1$s, %2$s"
 
-#: includes/class-history.php:987
+#: includes/class-history.php:1028
 #. translators: 1: name of who confirmed, 2: date
 #, php-format
 msgid "WP-CLI, confirmed by %1$s on %2$s"
 msgstr "WP-CLI, potvrda: %1$s, %2$s"
 
-#: includes/class-history.php:990
+#: includes/class-history.php:1031
 #. translators: %s: date
 #, php-format
 msgid "New product, first price on %s"
 msgstr "Novi proizvod, prva cijena %s"
 
-#: includes/class-history.php:994
+#: includes/class-history.php:1035
 msgid "Taken over from MJDD"
 msgstr "Preuzeto iz MJDD-a"
 
-#: includes/class-history.php:996
+#: includes/class-history.php:1037
 msgid "Set before history started"
 msgstr "Postavljeno prije početka povijesti"
 
-#: includes/class-history.php:1016
+#: includes/class-history.php:1057
 #. translators: 1: user name, 2: date
 #, php-format
 msgid "Changed through the REST API (user %1$s) on %2$s"
 msgstr "Promijenjeno preko REST API-ja (korisnik %1$s), %2$s"
 
-#: includes/class-history.php:1020
+#: includes/class-history.php:1061
 #. translators: 1: user name, 2: date
 #, php-format
 msgid "Changed by a WooCommerce CSV import (user %1$s) on %2$s"
 msgstr "Promijenjeno CSV uvozom WooCommercea (korisnik %1$s), %2$s"
 
-#: includes/class-history.php:1024
+#: includes/class-history.php:1065
 #, php-format
 msgid "Changed through WP-CLI on %s"
 msgstr "Promijenjeno preko WP-CLI-ja, %s"
 
-#: includes/class-history.php:1024
+#: includes/class-history.php:1065
 #, php-format
 msgid "Changed automatically on %s"
 msgstr "Promijenjeno automatski, %s"
 
-#: includes/class-history.php:1028
+#: includes/class-history.php:1069
 #. translators: 1: user name, 2: date
 #, php-format
 msgid "Changed by %1$s on %2$s"
 msgstr "Promjena: %1$s, %2$s"
 
-#: includes/class-history.php:1051
+#: includes/class-history.php:1092
 msgid "Set the bazna cijena on each variation."
 msgstr "Baznu cijenu postavite na svakoj varijaciji."
 
-#: includes/class-history.php:1056
+#: includes/class-history.php:1097
 msgid "The bazna cijena must be an amount above zero."
 msgstr "Bazna cijena mora biti iznos veći od nule."
 
-#: includes/class-history.php:1130
+#: includes/class-history.php:1171
 msgid "The confirmation text is missing."
 msgstr "Nedostaje tekst potvrde."
 
-#: includes/class-history.php:1153
+#: includes/class-history.php:1194
 msgid "The confirmation could not be saved, so nothing was written."
 msgstr "Potvrda nije spremljena, pa ništa nije upisano."
 

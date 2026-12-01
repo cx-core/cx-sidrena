@@ -4,7 +4,76 @@ defined( 'ABSPATH' ) || exit;
 
 class CX_Sidrena_Feed_Routes {
 
+	const COOLDOWN_ROW = 'cx_sidrena_rebuild.cooldown';
+	const COOLDOWN     = 900;
+
+	const READER_ROW   = 'cx_sidrena_rebuild.reader';
+	const READER_GAP   = 60;
+	const READER_WAIT  = 20;
+	const DAILY_GRACE  = 900;
+	const STALE_HEADER = 'X-CX-Sidrena-Stale';
+
+	private static $stripped = false;
+
 	private static $instance = null;
+
+	public static function strip_reader_cookies() {
+		if ( ! self::is_reader_request() ) {
+			return;
+		}
+
+		self::$stripped = true;
+		$_COOKIE        = array();
+		unset( $_SERVER['HTTP_COOKIE'] );
+		if ( function_exists( 'header_register_callback' ) ) {
+			header_register_callback(
+				static function () {
+					header_remove( 'Set-Cookie' );
+				}
+			);
+		}
+	}
+
+	public static function reader_stripped() {
+		return self::$stripped;
+	}
+
+	private static function is_reader_request() {
+		if ( 'GET' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : '' ) ) {
+			return false;
+		}
+		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) || ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return false;
+		}
+		if ( isset( $GLOBALS['pagenow'] ) && 'index.php' !== $GLOBALS['pagenow'] ) {
+			return false;
+		}
+		if ( isset( $_GET['rest_route'] ) ) {
+			return false;
+		}
+		$format = CX_Sidrena_Settings::instance()->export_format();
+		if ( isset( $_GET['sidrena_cijena_xml'] ) ) {
+			$ext = isset( $_GET['sidrena_cijena_ext'] ) && is_string( $_GET['sidrena_cijena_ext'] ) ? $_GET['sidrena_cijena_ext'] : $format;
+			return $ext === $format;
+		}
+		if ( isset( $_GET['sidrena_cijena_cjenik'] ) ) {
+			return true;
+		}
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : '';
+		$path = rawurldecode( (string) strtok( str_replace( "\0", '', $uri ), '?' ) );
+		$home = untrailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+		if ( '' !== $home ) {
+			if ( 0 !== strpos( $path, $home . '/' ) ) {
+				return false;
+			}
+			$path = substr( $path, strlen( $home ) );
+		}
+		$stem = preg_quote( CX_Sidrena_Export::PUBLIC_STEM, '#' );
+		$page = preg_quote( CX_Sidrena_Export::CJENIK_SLUG, '#' );
+
+		return 1 === preg_match( '#^/' . $stem . '(?:-[A-Za-z0-9-]+)?\\.' . $format . '$#', $path )
+			|| 1 === preg_match( '#^/' . $page . '(?:/[A-Za-z0-9-]+)?/?$#', $path );
+	}
 
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -139,12 +208,186 @@ class CX_Sidrena_Feed_Routes {
 			return;
 		}
 
-		if ( get_transient( CX_Sidrena_Export::REBUILD_COOLDOWN ) || CX_Sidrena_Export::instance()->rebuild_running() ) {
+		$held = $this->row_value( self::COOLDOWN_ROW );
+		if ( $this->row_holds( $held, self::COOLDOWN ) || CX_Sidrena_Export::instance()->rebuild_running() ) {
 			return;
 		}
 
-		CX_Sidrena_Export::instance()->queue_public_xml();
-		set_transient( CX_Sidrena_Export::REBUILD_COOLDOWN, 1, 15 * MINUTE_IN_SECONDS );
+		if ( '' !== $this->take_row( self::COOLDOWN_ROW, $held ) ) {
+			CX_Sidrena_Export::instance()->queue_public_xml();
+		}
+	}
+
+	private function row_value( $row ) {
+		global $wpdb;
+
+		$found = $wpdb->get_row( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $row ) );
+
+		return is_object( $found ) ? (string) $found->option_value : null;
+	}
+
+	private function row_holds( $held, $seconds ) {
+		if ( null === $held ) {
+			return false;
+		}
+		$at = (int) $held;
+
+		return $at <= time() && $at > time() - $seconds;
+	}
+
+	private function take_row( $row, $held ) {
+		global $wpdb;
+
+		$now = (string) time();
+		if ( null === $held ) {
+			$suppress = $wpdb->suppress_errors( true );
+			$took     = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", $row, $now ) );
+			$wpdb->suppress_errors( $suppress );
+		} else {
+			$took = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $now, $row, $held ) );
+		}
+
+		return 1 === (int) $took ? $now : '';
+	}
+
+	public function freshen_for_reader() {
+		$export = CX_Sidrena_Export::instance();
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() || $export->waiting_for_legal_id() ) {
+			return false;
+		}
+
+		CX_Sidrena_Archive::no_db_cache();
+		$until = microtime( true ) + self::READER_WAIT;
+		$built = false;
+		while ( true ) {
+			$st = $this->reader_state();
+			$this->meta_as_read( $st['meta'] );
+			$running = null !== $st['lock'] && (int) $st['lock'] > time() - CX_Sidrena_Export::REBUILD_STALE;
+			$turn    = $this->row_holds( $st['reader'], self::READER_GAP );
+			$pending = $turn && ! $this->turn_done( $st['reader'] );
+			if ( ! $running && ! $pending ) {
+				if ( ! $this->reader_stale( $st ) ) {
+					return false;
+				}
+				if ( $built || $turn || ! $this->reader_may_build( $st ) ) {
+					break;
+				}
+				$mine = $this->take_row( self::READER_ROW, $st['reader'] );
+				if ( '' !== $mine ) {
+					$this->reader_build();
+					$this->finish_turn( $mine );
+					$built = true;
+					continue;
+				}
+			}
+			if ( microtime( true ) >= $until ) {
+				break;
+			}
+			usleep( 500000 );
+		}
+
+		if ( ! headers_sent() ) {
+			header( self::STALE_HEADER . ': 1' );
+		}
+
+		return true;
+	}
+
+	private function meta_as_read( $raw ) {
+		if ( null === $raw ) {
+			return false;
+		}
+		$export = CX_Sidrena_Export::instance();
+		if ( maybe_unserialize( $raw ) === $export->get_public_meta() ) {
+			return false;
+		}
+		$export->forget_cached_meta();
+
+		return true;
+	}
+
+	private function meta_row() {
+		global $wpdb;
+
+		CX_Sidrena_Archive::no_db_cache();
+		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", CX_Sidrena_Export::PUBLIC_OPTION ) );
+
+		return null === $raw ? null : (string) $raw;
+	}
+
+	private function reader_state() {
+		global $wpdb;
+
+		$names = array(
+			'lock'   => CX_Sidrena_Export::REBUILD_LOCK_ROW,
+			'first'  => CX_Sidrena_Export::CHANGE_FIRST,
+			'fails'  => CX_Sidrena_Export::RETRY_OPTION,
+			'took'   => CX_Sidrena_Export::TOOK_ROW,
+			'reader' => self::READER_ROW,
+			'meta'   => CX_Sidrena_Export::PUBLIC_OPTION,
+		);
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name IN ( %s, %s, %s, %s, %s, %s )", array_values( $names ) ) );
+		$by    = array();
+		foreach ( (array) $rows as $row ) {
+			$by[ (string) $row->option_name ] = (string) $row->option_value;
+		}
+		$out = array();
+		foreach ( $names as $key => $name ) {
+			$out[ $key ] = isset( $by[ $name ] ) ? $by[ $name ] : null;
+		}
+
+		return $out;
+	}
+
+	private function reader_stale( $st ) {
+		if ( null !== $st['first'] || (int) $st['fails'] > 0 ) {
+			return true;
+		}
+		if ( 'yes' !== CX_Sidrena_Settings::instance()->get( 'daily_xml' ) ) {
+			return false;
+		}
+		$run = ( new DateTimeImmutable( 'now', CX_Sidrena_Archive::legal_timezone() ) )
+			->setTime( CX_Sidrena_Export::DAILY_HOUR, CX_Sidrena_Export::DAILY_MINUTE )
+			->getTimestamp();
+		if ( time() < $run + self::DAILY_GRACE ) {
+			return false;
+		}
+		$meta = CX_Sidrena_Export::instance()->get_public_meta();
+
+		return ( isset( $meta['generated'] ) ? (int) $meta['generated'] : 0 ) < $run;
+	}
+
+	private function reader_may_build( $st ) {
+		return self::$stripped && (int) $st['fails'] < 1 && null !== $st['took'] && ctype_digit( $st['took'] ) && (int) $st['took'] <= self::READER_WAIT;
+	}
+
+	private function turn_done( $held ) {
+		return null !== $held && ':1' === substr( $held, -2 );
+	}
+
+	private function finish_turn( $mine ) {
+		global $wpdb;
+
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $mine . ':1', self::READER_ROW, $mine ) );
+	}
+
+	private function reader_build() {
+		ignore_user_abort( true );
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 120 );
+		}
+		wp_raise_memory_limit( 'admin' );
+		$level = ob_get_level();
+		ob_start();
+		try {
+			CX_Sidrena_Export::instance()->regenerate_public_xml();
+		} catch ( Throwable $e ) {
+			unset( $e );
+		} finally {
+			while ( ob_get_level() > $level ) {
+				ob_end_clean();
+			}
+		}
 	}
 
 	public function is_api_request() {
@@ -217,6 +460,7 @@ class CX_Sidrena_Feed_Routes {
 					$this->serve_no_services( '', $vrsta );
 					$this->serve_missing_public_feed( $ext );
 				}
+				$this->freshen_live( $ext );
 				$this->serve_live_file( $path, '', $vrsta, $ext );
 				return;
 			}
@@ -241,7 +485,14 @@ class CX_Sidrena_Feed_Routes {
 			$this->serve_missing_public_feed( $ext );
 		}
 
+		$this->freshen_live( $ext );
 		$this->serve_live_file( $path, '', $vrsta, $ext );
+	}
+
+	private function freshen_live( $ext ) {
+		if ( CX_Sidrena_Feed_Files::instance()->export_format() === $ext ) {
+			$this->freshen_for_reader();
+		}
 	}
 
 	public function served_oznaka( $oznaka ) {
@@ -302,6 +553,12 @@ class CX_Sidrena_Feed_Routes {
 		$name = $this->current_file_name( $oznaka, $vrsta, $ext, $sha );
 		if ( '' !== $name ) {
 			return $name;
+		}
+		if ( $this->meta_as_read( $this->meta_row() ) ) {
+			$name = $this->current_file_name( $oznaka, $vrsta, $ext, $sha );
+			if ( '' !== $name ) {
+				return $name;
+			}
 		}
 
 		$arch = CX_Sidrena_Archive::instance();
@@ -509,6 +766,7 @@ class CX_Sidrena_Feed_Routes {
 			$this->serve_missing_public_feed( $ext );
 		}
 
+		$this->freshen_live( $ext );
 		$this->serve_live_file( $path, $oznaka, $vrsta, $ext, $outlet );
 	}
 
@@ -877,6 +1135,12 @@ class CX_Sidrena_Feed_Routes {
 		return $this->outlet_label( $outlet );
 	}
 
+	private function cjenik_page_written( $oznaka ) {
+		$path = CX_Sidrena_Feed_Files::instance()->get_cjenik_html_path( $oznaka );
+
+		return '' !== $path && is_readable( $path ) && filesize( $path ) > 0;
+	}
+
 	public function serve_cjenik_page() {
 		$settings = CX_Sidrena_Settings::instance();
 		$oznaka   = $this->served_oznaka( $this->cjenik_requested_oznaka() );
@@ -896,7 +1160,11 @@ class CX_Sidrena_Feed_Routes {
 			}
 		}
 
-		$snapshot = CX_Sidrena_Feed_Files::instance()->read_cjenik_snapshot( $oznaka );
+		$snapshot = null;
+		if ( $this->cjenik_page_written( $oznaka ) ) {
+			$this->freshen_for_reader();
+			$snapshot = CX_Sidrena_Feed_Files::instance()->read_cjenik_snapshot( $oznaka );
+		}
 		if ( null === $snapshot ) {
 			$this->schedule_public_rebuild();
 			$this->serve_cjenik_pending_page();
@@ -919,7 +1187,7 @@ class CX_Sidrena_Feed_Routes {
 			: CX_Sidrena_Archive::legal_date( 'd.m.Y.' );
 
 		header( 'Content-Type: text/html; charset=utf-8' );
-		header( 'Cache-Control: public, max-age=300' );
+		nocache_headers();
 		CX_Sidrena_Page_Cache::no_cache();
 
 		echo '<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" />';

@@ -18,8 +18,13 @@ class CX_Sidrena_Export {
 	const REWRITE_OPTION   = 'cx_sidrena_rewrite_ver';
 	const REWRITE_VERSION  = '11';
 	const REBUILD_LOCK     = 'cx_sidrena_rebuild_lock';
-	const REBUILD_COOLDOWN = 'cx_sidrena_rebuild_cooldown';
 	const CHANGE_DELAY     = 60;
+	const CHANGE_FIRST     = 'cx_sidrena_change_first';
+	const CHANGE_MAX_WAIT  = 300;
+	const TOOK_ROW         = 'cx_sidrena_build_took';
+	const TICK_HOOK        = 'cx_sidrena_tick';
+	const TICK_SCHEDULE    = 'cx_sidrena_15min';
+	const TICK_INTERVAL    = 900;
 	const REBUILD_LOCK_ROW = 'cx_sidrena_rebuild.lock';
 	const REBUILD_STALE    = 900;
 	const FRONT_PARAM      = 'cx_sidrena_build';
@@ -52,6 +57,9 @@ class CX_Sidrena_Export {
 		add_action( 'init', array( $this, 'register_rewrite' ) );
 		add_action( 'admin_init', array( $this, 'maybe_flush_rewrites' ) );
 		add_action( 'init', array( $this, 'sync_daily_schedule' ), 20 );
+		add_filter( 'cron_schedules', array( __CLASS__, 'cron_schedules' ) );
+		add_action( 'init', array( $this, 'sync_tick' ), 20 );
+		add_action( self::TICK_HOOK, array( $this, 'run_tick' ) );
 		add_action( 'init', array( $this, 'maybe_ensure_public_xml_on_init' ), 30 );
 		add_action( self::DAILY_HOOK, array( $this, 'run_daily_regenerate' ) );
 		add_action( self::GENERATE_HOOK, array( $this, 'run_queued_generate' ) );
@@ -67,6 +75,9 @@ class CX_Sidrena_Export {
 			add_action( 'before_delete_post', array( $this, 'queue_feed_after_product_post' ) );
 		}
 		add_action( 'update_option_' . CX_Sidrena_Settings::OPTION_KEY, array( $this, 'after_settings_change' ), 10, 2 );
+		add_action( 'add_option_' . CX_Sidrena_Settings::OPTION_KEY, array( $this, 'after_settings_added' ), 10, 2 );
+		add_action( 'update_option_' . CX_Sidrena_Dates::OPTION, array( $this, 'queue_public_xml' ), 10, 0 );
+		add_action( 'add_option_' . CX_Sidrena_Dates::OPTION, array( $this, 'queue_public_xml' ), 10, 0 );
 		add_action( 'cx_sidrena_b2b_only_changed', array( $this, 'apply_b2b_only' ) );
 		add_filter( 'query_vars', array( $this, 'register_query_var' ) );
 		add_action( 'parse_request', array( $this, 'maybe_serve_public_xml' ), 0 );
@@ -224,6 +235,49 @@ class CX_Sidrena_Export {
 		wp_schedule_event( $this->next_daily_timestamp(), 'daily', self::DAILY_HOOK );
 	}
 
+	public static function cron_schedules( $schedules ) {
+		$schedules = is_array( $schedules ) ? $schedules : array();
+		$schedules[ self::TICK_SCHEDULE ] = array(
+			'interval' => self::TICK_INTERVAL,
+			'display'  => 'CX Sidrena: 15 min',
+		);
+
+		return $schedules;
+	}
+
+	public function sync_tick() {
+		$next = wp_next_scheduled( self::TICK_HOOK );
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			if ( $next ) {
+				wp_clear_scheduled_hook( self::TICK_HOOK );
+			}
+			return;
+		}
+
+		if ( $next && self::TICK_SCHEDULE === wp_get_schedule( self::TICK_HOOK ) ) {
+			return;
+		}
+
+		wp_clear_scheduled_hook( self::TICK_HOOK );
+		wp_schedule_event( time() + self::TICK_INTERVAL, self::TICK_SCHEDULE, self::TICK_HOOK );
+	}
+
+	public function run_tick() {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() || wp_next_scheduled( self::GENERATE_HOOK ) ) {
+			return;
+		}
+		if ( (int) get_option( self::RETRY_OPTION, 0 ) > 0 || $this->waiting_for_legal_id() || $this->rebuild_running() ) {
+			return;
+		}
+
+		$now = CX_Sidrena_Fingerprint::compute();
+		if ( '' === $now || CX_Sidrena_Fingerprint::stored() === $now ) {
+			return;
+		}
+
+		$this->queue_public_xml();
+	}
+
 	public function run_daily_regenerate() {
 		$this->defer_cache_purge = true;
 		try {
@@ -242,7 +296,18 @@ class CX_Sidrena_Export {
 			return;
 		}
 
+		$this->change_started( time() );
 		$this->queue_build( 5, self::CHANGE_DELAY );
+	}
+
+	private function change_started( $now ) {
+		$first = get_option( self::CHANGE_FIRST, false );
+		if ( ! is_numeric( $first ) || (int) $first > $now ) {
+			update_option( self::CHANGE_FIRST, $now, false );
+			return $now;
+		}
+
+		return (int) $first;
 	}
 
 	private function queue_build( $delay, $enough ) {
@@ -500,8 +565,21 @@ class CX_Sidrena_Export {
 			return;
 		}
 
+		$now  = time();
+		$wait = min( self::CHANGE_DELAY, max( 0, $this->change_started( $now ) + self::CHANGE_MAX_WAIT - $now ) );
+
 		wp_clear_scheduled_hook( self::GENERATE_HOOK );
-		wp_schedule_single_event( time() + self::CHANGE_DELAY, self::GENERATE_HOOK );
+		wp_schedule_single_event( $now + $wait, self::GENERATE_HOOK );
+	}
+
+	public function without_change_queue( $fn ) {
+		$was                         = $this->suppress_change_queue;
+		$this->suppress_change_queue = true;
+		try {
+			return $fn();
+		} finally {
+			$this->suppress_change_queue = $was;
+		}
 	}
 
 	public function queue_feed_after_product_post( $post_id ) {
@@ -674,6 +752,11 @@ class CX_Sidrena_Export {
 		return is_array( $stored ) ? $stored : array();
 	}
 
+	public function forget_cached_meta() {
+		wp_cache_delete( self::PUBLIC_OPTION, 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+	}
+
 	public function regenerate_public_xml() {
 		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
 			return $this->b2b_no_price_list();
@@ -688,6 +771,14 @@ class CX_Sidrena_Export {
 		if ( ! $this->acquire_rebuild_lock() ) {
 			return $this->busy();
 		}
+		$started = microtime( true );
+
+		try {
+			$fingerprint = CX_Sidrena_Fingerprint::compute();
+		} catch ( Throwable $e ) {
+			$fingerprint = '';
+		}
+		delete_option( self::CHANGE_FIRST );
 
 		$this->suppress_change_queue = true;
 
@@ -708,6 +799,10 @@ class CX_Sidrena_Export {
 		}
 
 		$this->after_build( $result );
+		if ( ! is_wp_error( $result ) || in_array( $result->get_error_code(), array( 'sidrena_no_bazna', 'sidrena_poslovnice_empty' ), true ) ) {
+			CX_Sidrena_Fingerprint::save( $fingerprint );
+			update_option( self::TOOK_ROW, (string) max( 1, (int) ceil( microtime( true ) - $started ) ), false );
+		}
 		if ( ! is_wp_error( $result ) && ! $this->defer_cache_purge ) {
 			CX_Sidrena_Page_Cache::purge();
 		}
@@ -978,11 +1073,11 @@ class CX_Sidrena_Export {
 			return;
 		}
 
-		$col_was = isset( $old['feed_dostupnost'] ) && 'yes' === $old['feed_dostupnost'];
-		$col_is  = isset( $new['feed_dostupnost'] ) && 'yes' === $new['feed_dostupnost'];
-		if ( $col_was !== $col_is ) {
-			$this->queue_public_xml();
-		}
+		$this->queue_public_xml();
+	}
+
+	public function after_settings_added( $option, $value ) {
+		$this->after_settings_change( array(), $value );
 	}
 
 	public function apply_b2b_only() {

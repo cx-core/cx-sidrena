@@ -11,6 +11,7 @@ $settings_url = add_query_arg( array( 'page' => 'sidrena-cijena', 'tab' => 'sett
 $page_no   = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1;
 $list      = $status->page_of_problems( $page_no );
 $takeover  = $status->takeover();
+$cron_late = $status->cron_late();
 $ready     = $status->fill_ready();
 $running   = $status->running_fill();
 $n_missing = count( $scan['missing'] );
@@ -171,6 +172,9 @@ $fmt_time  = function ( $ts ) {
 	<?php endif; ?>
 
 	<?php
+	if ( null !== $cron_late ) {
+		printf( "<p class=\"cx-status__line\" id=\"cx-cron-late\">%s</p>\n\t", esc_html( CX_Sidrena_Cron_Watch::late_text( $cron_late ) ) );
+	}
 	$unpub = CX_Sidrena_Catalog::instance()->unpublished_services();
 	$lines = array();
 	if ( count( $unpub ) > 3 ) {

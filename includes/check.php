@@ -65,9 +65,9 @@ function cx_sidrena_check() {
 	$files = array_filter( $files, function ( $f ) { return false === strpos( basename( $f ), 'arhiv' ); } );
 	$feed  = $files ? CX_Sidrena_Archive::legal_date( 'd.m.Y. H:i', max( array_map( 'filemtime', $files ) ) ) : __( 'no file', 'cx-sidrena' );
 
-	$cron = ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON )
+	$cron = CX_Sidrena_Cron_Watch::summary() . ' ' . ( ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON )
 		? __( 'WP-Cron is disabled in wp-config.php (a server cron job is required)', 'cx-sidrena' )
-		: __( 'WP-Cron runs on site visits (recommended: a server cron job every 15 minutes)', 'cx-sidrena' );
+		: __( 'WP-Cron runs on site visits (recommended: a server cron job every 15 minutes)', 'cx-sidrena' ) );
 
 	$upd     = CX_Sidrena_Updates::status();
 	$updates = $upd['text'];

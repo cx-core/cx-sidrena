@@ -10,10 +10,13 @@ require_once CX_SIDRENA_PATH . 'includes/class-catalog.php';
 require_once CX_SIDRENA_PATH . 'includes/class-upit.php';
 require_once CX_SIDRENA_PATH . 'includes/class-poslovnice.php';
 require_once CX_SIDRENA_PATH . 'includes/class-feed-rows.php';
+require_once CX_SIDRENA_PATH . 'includes/class-fingerprint.php';
 require_once CX_SIDRENA_PATH . 'includes/class-feed-files.php';
 require_once CX_SIDRENA_PATH . 'includes/class-archive.php';
 require_once CX_SIDRENA_PATH . 'includes/class-feed-routes.php';
 require_once CX_SIDRENA_PATH . 'includes/class-page-cache.php';
+require_once CX_SIDRENA_PATH . 'includes/class-cron-watch.php';
+require_once CX_SIDRENA_PATH . 'includes/class-cron-ping.php';
 require_once CX_SIDRENA_PATH . 'includes/class-product-fields.php';
 require_once CX_SIDRENA_PATH . 'includes/class-admin-save.php';
 require_once CX_SIDRENA_PATH . 'includes/class-admin.php';
@@ -132,6 +135,8 @@ final class CX_Sidrena_Plugin {
 		CX_Sidrena_Archive::register();
 		CX_Sidrena_Bulk_Import::instance();
 		CX_Sidrena_Frontend::instance();
+		CX_Sidrena_Cron_Watch::register();
+		CX_Sidrena_Cron_Ping::register();
 
 		if ( ! self::woocommerce_active() ) {
 			return;
@@ -166,9 +171,13 @@ final class CX_Sidrena_Plugin {
 
 		CX_Sidrena_Export::instance()->register_rewrite();
 		CX_Sidrena_Export::instance()->sync_daily_schedule();
+		CX_Sidrena_Export::instance()->sync_tick();
 		CX_Sidrena_Export::instance()->queue_public_xml();
 		flush_rewrite_rules();
 		update_option( CX_Sidrena_Export::REWRITE_OPTION, CX_Sidrena_Export::rewrite_fingerprint(), false );
+
+		CX_Sidrena_Cron_Watch::restart();
+		CX_Sidrena_Cron_Ping::ensure_marker();
 	}
 
 	public static function deactivate() {
@@ -177,7 +186,9 @@ final class CX_Sidrena_Plugin {
 		wp_clear_scheduled_hook( CX_Sidrena_Bulk::CRON_HOOK );
 		wp_clear_scheduled_hook( CX_Sidrena_Export::DAILY_HOOK );
 		wp_clear_scheduled_hook( CX_Sidrena_Export::GENERATE_HOOK );
+		wp_clear_scheduled_hook( CX_Sidrena_Export::TICK_HOOK );
 		wp_unschedule_hook( 'cx_sidrena_n30_seed' );
+		CX_Sidrena_Cron_Ping::delete_marker();
 		flush_rewrite_rules();
 	}
 
@@ -210,10 +221,12 @@ final class CX_Sidrena_Plugin {
 		wp_cache_delete( 'notoptions', 'options' );
 
 		self::delete_live_files();
+		CX_Sidrena_Cron_Ping::delete_marker();
 
 		wp_clear_scheduled_hook( 'cx_sidrena_snapshot_batch' );
 		wp_clear_scheduled_hook( CX_Sidrena_Export::DAILY_HOOK );
 		wp_clear_scheduled_hook( CX_Sidrena_Export::GENERATE_HOOK );
+		wp_clear_scheduled_hook( CX_Sidrena_Export::TICK_HOOK );
 		wp_clear_scheduled_hook( CX_Sidrena_Dates::SETUP_HOOK );
 		wp_clear_scheduled_hook( CX_Sidrena_Bulk::CRON_HOOK );
 		wp_unschedule_hook( 'cx_sidrena_n30_seed' );

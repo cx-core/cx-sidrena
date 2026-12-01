@@ -33,11 +33,17 @@ if ( empty( $sidrena_cijena_uploads['error'] ) && ! empty( $sidrena_cijena_uploa
 	if ( is_dir( $sidrena_cijena_base . '/imports' ) ) {
 		@rmdir( $sidrena_cijena_base . '/imports' );
 	}
+	foreach ( array_merge( array( $sidrena_cijena_base . '/cron' ), glob( $sidrena_cijena_base . '/.cron.tmp-*' ) ?: array() ) as $sidrena_cijena_file ) {
+		if ( is_file( $sidrena_cijena_file ) ) {
+			wp_delete_file( $sidrena_cijena_file );
+		}
+	}
 }
 
 wp_clear_scheduled_hook( 'cx_sidrena_snapshot_batch' );
 wp_clear_scheduled_hook( 'cx_sidrena_daily_xml' );
 wp_clear_scheduled_hook( 'cx_sidrena_generate_xml' );
+wp_clear_scheduled_hook( 'cx_sidrena_tick' );
 wp_clear_scheduled_hook( 'cx_sidrena_dates_setup' );
 wp_clear_scheduled_hook( 'cx_sidrena_bulk_run' );
 wp_unschedule_hook( 'cx_sidrena_n30_seed' );

@@ -20,7 +20,7 @@ class CX_Sidrena_Admin_Status {
 
 	const DISPLAY_TTL = 7 * DAY_IN_SECONDS;
 
-	const DEADLINE_HOUR = 8;
+	const DEADLINE_HOUR = 11;
 
 	const FIRST_BUILD_LATE = 20 * MINUTE_IN_SECONDS;
 
@@ -345,6 +345,14 @@ class CX_Sidrena_Admin_Status {
 		}
 
 		return __( 'Scheduled tasks did not run.', 'cx-sidrena' );
+	}
+
+	public function cron_late( $now = null ) {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() || $this->scan()['with'] < 1 ) {
+			return null;
+		}
+
+		return CX_Sidrena_Cron_Watch::late( $now );
 	}
 
 	public function first_build_time( $now = null ) {

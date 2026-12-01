@@ -13,7 +13,8 @@ final class CX_Sidrena_History {
 
 	const ERRORS_OPTION = 'cx_sidrena_history_errors';
 
-	const RETRY_TRANSIENT = 'cx_sidrena_schema_retry';
+	const RETRY_ROW  = 'cx_sidrena_schema.retry';
+	const RETRY_WAIT = 3600;
 
 	const IZVOR_META = '_cx_sidrena_izvor';
 
@@ -98,10 +99,34 @@ final class CX_Sidrena_History {
 		if ( (int) get_option( self::DB_VERSION_OPTION, 0 ) >= CX_SIDRENA_DB_VERSION ) {
 			return;
 		}
-		if ( get_transient( self::RETRY_TRANSIENT ) ) {
+		if ( self::retry_waits() ) {
 			return;
 		}
 		self::install();
+	}
+
+	private static function retry_waits() {
+		global $wpdb;
+
+		$failed = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::RETRY_ROW ) );
+		if ( null === $failed ) {
+			return false;
+		}
+		$at = (int) $failed;
+
+		return $at <= time() && $at > time() - self::RETRY_WAIT;
+	}
+
+	private static function retry_later() {
+		global $wpdb;
+
+		$now = (string) time();
+		$set = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s", $now, self::RETRY_ROW ) );
+		if ( ! $set ) {
+			$suppress = $wpdb->suppress_errors( true );
+			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", self::RETRY_ROW, $now ) );
+			$wpdb->suppress_errors( $suppress );
+		}
 	}
 
 	public static function install() {
@@ -162,10 +187,11 @@ KEY started_at (started_at)
 
 		if ( ! $ok ) {
 			self::fail( 'schema: ' . $wpdb->last_error );
-			set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+			self::retry_later();
 			return false;
 		}
 
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", self::RETRY_ROW ) );
 		update_option( self::DB_VERSION_OPTION, CX_SIDRENA_DB_VERSION, true );
 		if ( ! get_option( self::SINCE_OPTION ) ) {
 			update_option( self::SINCE_OPTION, time(), false );
