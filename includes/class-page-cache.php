@@ -20,6 +20,10 @@ class CX_Sidrena_Page_Cache {
 		do_action( 'litespeed_control_set_nocache', 'cx-sidrena' );
 	}
 
+	public static function raw_response() {
+		add_filter( 'w3tc_can_print_comment', '__return_false', PHP_INT_MAX );
+	}
+
 	public static function shortcode_shown( $pending ) {
 		if ( $pending ) {
 			self::no_cache();

@@ -147,7 +147,7 @@ class CX_Sidrena_Admin_Status {
 		}
 
 		if ( function_exists( 'wc_get_product_ids_on_sale' ) && function_exists( 'cx_sidrena_n30_prior' ) ) {
-			$remind = class_exists( 'CX_Sidrena_Frontend' ) && CX_Sidrena_Frontend::lowest_line_on();
+			$remind = class_exists( 'CX_Sidrena_Compat' ) && ! CX_Sidrena_Compat::lowest_price_plugin_active();
 			foreach ( wc_get_product_ids_on_sale() as $sid ) {
 				$sid = (int) $sid;
 				if ( ! isset( $out['rows'][ $sid ] ) ) {

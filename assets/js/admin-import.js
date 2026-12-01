@@ -160,6 +160,7 @@
 					fillSelect($("#sidrena-import-map-jedinica"), job.fields, job.guessed && job.guessed.jedinica, true);
 					fillSelect($("#sidrena-import-map-jedinica-cijena"), job.fields, job.guessed && job.guessed.jedinica_cijena, true);
 					fillSelect($("#sidrena-import-map-marka"), job.fields, job.guessed && job.guessed.marka, true);
+					fillSelect($("#sidrena-import-map-barkod"), job.fields, job.guessed && job.guessed.barkod, true);
 					fillSelect($("#sidrena-import-map-oblik"), job.fields, job.guessed && job.guessed.oblik, true);
 					fillSelect($("#sidrena-import-map-cjm"), job.fields, job.guessed && job.guessed.cjm, true);
 					fillSelect($("#sidrena-import-map-cjm-suffix"), job.fields, job.guessed && job.guessed.cjm_suffix, true);
@@ -234,6 +235,7 @@
 						jedinica: $("#sidrena-import-map-jedinica").val(),
 						jedinica_cijena: $("#sidrena-import-map-jedinica-cijena").val(),
 						marka: $("#sidrena-import-map-marka").val(),
+						barkod: $("#sidrena-import-map-barkod").val(),
 						oblik: $("#sidrena-import-map-oblik").val(),
 						cjm: $("#sidrena-import-map-cjm").val(),
 						cjm_suffix: $("#sidrena-import-map-cjm-suffix").val(),
@@ -253,6 +255,7 @@
 						);
 
 						var examples = (state.examples || []).concat(data.unclear_examples || []).slice(0, 5);
+						var barcodeExcel = state.barcodeExcel || data.barcode_excel || null;
 
 						if (!data.done) {
 							runBatch({
@@ -266,6 +269,7 @@
 								unclear: data.unclear,
 								other: data.other,
 								examples: examples,
+								barcodeExcel: barcodeExcel,
 							});
 							return;
 						}
@@ -316,6 +320,10 @@
 								);
 							});
 							$result.append($list);
+						}
+						if (barcodeExcel) {
+							var at = (barcodeExcel.xml ? i18n.unclearItem || "" : i18n.unclearRow || "").replace("%d", barcodeExcel.line);
+							$result.append($("<p>").text(at + ": " + barcodeExcel.message));
 						}
 						job = null;
 					})

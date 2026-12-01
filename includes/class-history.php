@@ -6,10 +6,22 @@ final class CX_Sidrena_History {
 
 	const TABLE         = 'cx_sidrena_history';
 	const CONFIRMATIONS = 'cx_sidrena_confirmations';
+	const CATALOG       = 'cx_sidrena_catalog_history';
 
 	const DB_VERSION_OPTION = 'cx_sidrena_db_version';
 
 	const SINCE_OPTION = 'cx_sidrena_history_since';
+
+	const CATALOG_SINCE_OPTION = 'cx_sidrena_catalog_history_since';
+
+	const CATALOG_KEYS = array(
+		'_regular_price'        => 'cijena_redovna',
+		'_sale_price'           => 'cijena_akcijska',
+		'_sidrena_cijena'       => 'sidrena_cijena',
+		'_sidrena_cijena_datum' => 'sidrena_datum',
+	);
+
+	const CHUNK = 500;
 
 	const ERRORS_OPTION = 'cx_sidrena_history_errors';
 
@@ -45,6 +57,9 @@ final class CX_Sidrena_History {
 		'new'    => 'new_product',
 		'take_over' => 'take_over',
 		'dates'     => 'dates',
+		'bulk'      => 'bulk_import',
+		'mjesto'    => 'mjesto',
+		'usluge'    => 'usluge',
 	);
 
 	const KEEP_IZVOR = array( 'take_over', 'dates' );
@@ -95,6 +110,12 @@ final class CX_Sidrena_History {
 		return $wpdb->prefix . self::CONFIRMATIONS;
 	}
 
+	public static function catalog_table() {
+		global $wpdb;
+
+		return $wpdb->prefix . self::CATALOG;
+	}
+
 	public static function maybe_install() {
 		if ( (int) get_option( self::DB_VERSION_OPTION, 0 ) >= CX_SIDRENA_DB_VERSION ) {
 			return;
@@ -139,6 +160,7 @@ final class CX_Sidrena_History {
 		$collate = $wpdb->get_charset_collate();
 		$history = self::table();
 		$confirm = self::confirmations_table();
+		$catalog = self::catalog_table();
 
 		$sql = array(
 			"CREATE TABLE {$history} (
@@ -178,11 +200,29 @@ skipped int(10) unsigned NOT NULL default 0,
 PRIMARY KEY  (id),
 KEY started_at (started_at)
 ) {$collate};",
+			"CREATE TABLE {$catalog} (
+id bigint(20) unsigned NOT NULL auto_increment,
+item_id bigint(20) unsigned NOT NULL,
+poslovnica varchar(191) NOT NULL default '',
+naziv text NULL,
+meta_key varchar(64) NOT NULL default '',
+old_value text NULL,
+new_value text NULL,
+changed_at bigint(20) unsigned NOT NULL,
+source varchar(20) NOT NULL default '',
+user_id bigint(20) unsigned NOT NULL default 0,
+ref bigint(20) unsigned NULL,
+note varchar(255) NOT NULL default '',
+PRIMARY KEY  (id),
+KEY item_changed (item_id,changed_at),
+KEY changed_at (changed_at),
+KEY ref (ref)
+) {$collate};",
 		);
 
 		$suppress = $wpdb->suppress_errors( true );
 		dbDelta( $sql );
-		$ok = self::table_exists( $history ) && self::table_exists( $confirm );
+		$ok = self::table_exists( $history ) && self::table_exists( $confirm ) && self::table_exists( $catalog );
 		$wpdb->suppress_errors( $suppress );
 
 		if ( ! $ok ) {
@@ -195,6 +235,9 @@ KEY started_at (started_at)
 		update_option( self::DB_VERSION_OPTION, CX_SIDRENA_DB_VERSION, true );
 		if ( ! get_option( self::SINCE_OPTION ) ) {
 			update_option( self::SINCE_OPTION, time(), false );
+		}
+		if ( ! get_option( self::CATALOG_SINCE_OPTION ) ) {
+			update_option( self::CATALOG_SINCE_OPTION, time(), false );
 		}
 
 		return true;
@@ -460,6 +503,119 @@ KEY started_at (started_at)
 		} catch ( Throwable $e ) {
 			self::fail( $e->getMessage() );
 		}
+	}
+
+	public static function record_catalog( array $old, array $new, array $given ) {
+		try {
+			$src    = self::source();
+			$now    = time();
+			$user   = get_current_user_id();
+			$before = array();
+			foreach ( $old as $row ) {
+				if ( is_array( $row ) && isset( $row['id'] ) && '' !== (string) $row['id'] ) {
+					$before[ (string) $row['id'] ] = $row;
+				}
+			}
+
+			$rows = array();
+			$ok   = true;
+			$push = static function ( array $row ) use ( &$rows, &$ok ) {
+				$rows[] = $row;
+				if ( count( $rows ) >= self::CHUNK ) {
+					$ok   = self::insert_catalog_rows( $rows );
+					$rows = array();
+				}
+
+				return $ok;
+			};
+			foreach ( $before as $id => $row ) {
+				if ( isset( $given[ $id ] ) ) {
+					continue;
+				}
+				$last = array();
+				foreach ( self::CATALOG_KEYS as $key => $field ) {
+					$v = self::value( isset( $row[ $field ] ) ? $row[ $field ] : null );
+					if ( null !== $v ) {
+						$last[ $key ] = $v;
+					}
+				}
+				if ( ! $push( self::catalog_row( $id, $row, self::DELETED_KEY, $last ? wp_json_encode( $last ) : null, null, $src, $now, $user ) ) ) {
+					return;
+				}
+			}
+			foreach ( $new as $row ) {
+				if ( ! is_array( $row ) || ! isset( $row['id'] ) || '' === (string) $row['id'] ) {
+					continue;
+				}
+				$id  = (string) $row['id'];
+				$was = isset( $given[ $id ], $before[ $id ] ) ? $before[ $id ] : null;
+				foreach ( self::CATALOG_KEYS as $key => $field ) {
+					$o = null === $was ? null : self::value( isset( $was[ $field ] ) ? $was[ $field ] : null );
+					$n = self::value( isset( $row[ $field ] ) ? $row[ $field ] : null );
+					if ( ! self::same( $key, $o, $n ) && ! $push( self::catalog_row( $id, $row, $key, $o, $n, $src, $now, $user ) ) ) {
+						return;
+					}
+				}
+			}
+			self::insert_catalog_rows( $rows );
+		} catch ( Throwable $e ) {
+			self::fail( $e->getMessage() );
+		}
+	}
+
+	private static function catalog_row( $id, $row, $key, $old, $new, $src, $now, $user ) {
+		$context = $src['context'];
+		$cut     = static function ( $text, $n ) {
+			return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $n ) : substr( $text, 0, $n );
+		};
+
+		return array(
+			'item_id'    => (int) $id,
+			'poslovnica' => $cut( isset( $row['poslovnica'] ) ? (string) $row['poslovnica'] : '', 191 ),
+			'naziv'      => isset( $row['naziv'] ) ? (string) $row['naziv'] : '',
+			'meta_key'   => $key,
+			'old_value'  => $old,
+			'new_value'  => $new,
+			'changed_at' => $now,
+			'source'     => $src['source'],
+			'user_id'    => $user,
+			'ref'        => ! empty( $context['ref'] ) ? (int) $context['ref'] : null,
+			'note'       => $cut( $src['note'], 255 ),
+		);
+	}
+
+	private static function insert_catalog_rows( array $rows ) {
+		global $wpdb;
+		if ( ! $rows ) {
+			return true;
+		}
+
+		$values = array();
+		foreach ( $rows as $r ) {
+			$values[] = '(' . implode(
+				',',
+				array(
+					$wpdb->prepare( '%d,%s,%s,%s', $r['item_id'], $r['poslovnica'], $r['naziv'], $r['meta_key'] ),
+					null === $r['old_value'] ? 'NULL' : $wpdb->prepare( '%s', $r['old_value'] ),
+					null === $r['new_value'] ? 'NULL' : $wpdb->prepare( '%s', $r['new_value'] ),
+					$wpdb->prepare( '%d,%s,%d', $r['changed_at'], $r['source'], $r['user_id'] ),
+					null === $r['ref'] ? 'NULL' : $wpdb->prepare( '%d', $r['ref'] ),
+					$wpdb->prepare( '%s', $r['note'] ),
+				)
+			) . ')';
+		}
+
+		$table    = self::catalog_table();
+		$suppress = $wpdb->suppress_errors( true );
+		$done     = $wpdb->query( "INSERT INTO {$table} (item_id,poslovnica,naziv,meta_key,old_value,new_value,changed_at,source,user_id,ref,note) VALUES " . implode( ',', $values ) );
+		$wpdb->suppress_errors( $suppress );
+
+		if ( false === $done ) {
+			self::fail( 'catalog: ' . $wpdb->last_error );
+			return false;
+		}
+
+		return true;
 	}
 
 	private static function row( $post_id, $key, $old, $new, $src ) {
@@ -884,6 +1040,19 @@ KEY started_at (started_at)
 		$table    = self::table();
 		$post_id  = (int) $post_id;
 		$sql      = $wpdb->prepare( "SELECT * FROM {$table} WHERE product_id = %d OR parent_id = %d ORDER BY id DESC", $post_id, $post_id );
+		$sql     .= $limit > 0 ? $wpdb->prepare( ' LIMIT %d', (int) $limit ) : '';
+		$suppress = $wpdb->suppress_errors( true );
+		$rows     = $wpdb->get_results( $sql, ARRAY_A );
+		$wpdb->suppress_errors( $suppress );
+
+		return is_array( $rows ) ? array_reverse( $rows ) : array();
+	}
+
+	public static function catalog_rows( $item_id, $limit = 0 ) {
+		global $wpdb;
+
+		$table    = self::catalog_table();
+		$sql      = $wpdb->prepare( "SELECT * FROM {$table} WHERE item_id = %d ORDER BY id DESC", (int) $item_id );
 		$sql     .= $limit > 0 ? $wpdb->prepare( ' LIMIT %d', (int) $limit ) : '';
 		$suppress = $wpdb->suppress_errors( true );
 		$rows     = $wpdb->get_results( $sql, ARRAY_A );

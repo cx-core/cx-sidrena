@@ -961,6 +961,9 @@ class CX_Sidrena_Feed_Routes {
 		);
 		wp_print_styles( 'mjdd-sidrena-cijena-archive' );
 		echo '</head><body><main>';
+		if ( ! CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			echo '<p class="archive-kicker"><a href="' . esc_url( CX_Sidrena_Feed_Files::instance()->get_cjenik_url() ) . '"><span aria-hidden="true">&larr; </span>' . esc_html__( 'Price list', 'cx-sidrena' ) . '</a></p>';
+		}
 		echo '<h1>' . esc_html( $title ) . '</h1>';
 		echo '<p>' . esc_html( $shop ) . ' - ' . esc_html(
 			CX_Sidrena_Settings::instance()->is_multi_poslovnica() && ! CX_Sidrena_Settings::instance()->is_isti_cjenik()
@@ -1203,7 +1206,7 @@ class CX_Sidrena_Feed_Routes {
 		wp_print_styles( 'mjdd-sidrena-cijena-cjenik' );
 		echo '</head><body><main>';
 		echo '<header class="cjenik-hero">';
-		echo '<p class="cjenik-kicker">' . esc_html( $shop ) . '</p>';
+		$this->render_kicker_link( home_url( '/' ), $shop );
 		echo '<h1>' . esc_html( $title ) . '</h1>';
 		if ( '' !== $scope ) {
 			echo '<p>' . CX_Sidrena_Feed_Files::instance()->text_html( $scope, true ) . '</p>';
@@ -1238,6 +1241,16 @@ class CX_Sidrena_Feed_Routes {
 		CX_Sidrena_Frontend::print_cjenik_fit_script();
 		echo '</body></html>';
 		exit;
+	}
+
+	private function render_kicker_link( $url, $shop ) {
+		$label = '' !== trim( $shop ) ? $shop : (string) wp_parse_url( $url, PHP_URL_HOST );
+		echo '<p class="cjenik-kicker"><a href="' . esc_url( $url ) . '" aria-label="' . esc_attr(
+			sprintf(
+				__( 'Back to %s', 'cx-sidrena' ),
+				$label
+			)
+		) . '"><span aria-hidden="true">&larr; </span>' . esc_html( $label ) . '</a></p>';
 	}
 
 	private function outlet_label( $outlet ) {

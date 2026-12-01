@@ -69,7 +69,12 @@ class CX_Sidrena_Admin_Save {
 
 		foreach ( $result['deleted'] as $oznaka ) {
 			if ( '' !== $oznaka ) {
-				CX_Sidrena_Catalog::instance()->delete_for_poslovnica( $oznaka );
+				CX_Sidrena_History::with(
+					array( 'reason' => 'outlet:' . $oznaka ),
+					static function () use ( $oznaka ) {
+						CX_Sidrena_Catalog::instance()->delete_for_poslovnica( $oznaka );
+					}
+				);
 				CX_Sidrena_Upit::instance()->delete_for_poslovnica( $oznaka );
 			}
 		}
@@ -305,6 +310,32 @@ class CX_Sidrena_Admin_Save {
 		}
 
 		return '';
+	}
+
+	public function handle_base_retry() {
+		if ( ! isset( $_POST['sidrena_cijena_action'] ) || 'retry_catalog_base' !== $_POST['sidrena_cijena_action'] ) {
+			return;
+		}
+
+		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+			return;
+		}
+
+		check_admin_referer( 'cx_sidrena_base_retry', 'cx_sidrena_base_retry_nonce' );
+
+		CX_Sidrena_Catalog::instance()->ask_retry();
+		$tab  = isset( $_POST['cx_tab'] ) && 'status' === $_POST['cx_tab'] ? 'status' : 'settings';
+		$was  = isset( $_POST['cx_base_was'] ) ? (string) wp_unslash( $_POST['cx_base_was'] ) : '';
+		$args = array(
+			'page'    => 'sidrena-cijena',
+			'tab'     => $tab,
+			'cx_base' => 'asked',
+		);
+		if ( 0 !== CX_Sidrena_Catalog::ymd( $was ) ) {
+			$args['cx_base_was'] = CX_Sidrena_Money::normalize_date( $was );
+		}
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) );
+		exit;
 	}
 
 	public function handle_catalog_save() {

@@ -27,14 +27,19 @@ defined( 'ABSPATH' ) || exit;
 			<?php ?>
 			<div class="notice notice-error inline" role="alert"><p><?php echo esc_html( $items_refused ); ?></p></div>
 		<?php endif; ?>
+		<?php
+		foreach ( CX_Sidrena_Admin::saved_notices( 'items' ) as $saved_notice ) :
+			?>
+			<div class="notice notice-<?php echo esc_attr( $saved_notice[0] ); ?> inline" role="status"><p><?php echo esc_html( $saved_notice[1] ); ?></p></div>
+		<?php endforeach; ?>
 		<div class="sidrena-cijena-callout">
 			<span class="dashicons dashicons-info-outline" aria-hidden="true"></span>
 			<p>
 				<?php
 				echo esc_html(
 					$woo
-						? __( 'Services and products that are not in WooCommerce (e.g. made to order, or a shipping class). Name, regular price and bazna cijena are required. The type sets the columns of the public price list. Leave the date empty for the default reference day, or enter the day the item was first listed. If you have several outlets, choose the webshop or an outlet above the table - the rows go only into that price list. Availability is a dropdown: in stock or out of stock. The shortcode [sidrena-cijena id="dX"] shows the prices of that row on a page. For a single amount add prikaz="redovna", prikaz="akcijska" or prikaz="sidrena".', 'cx-sidrena' )
-						: __( 'Each row becomes an item of the public price list (XML/CSV and HTML). Name, regular price and bazna cijena are required. The type sets the columns: product or service. Leave the date empty for the default reference day, or enter the day the item was first listed. If you have several outlets, choose the webshop or an outlet above the table. Availability is a dropdown: in stock or out of stock. Empty rows are not saved. The shortcode [sidrena-cijena id="x"] shows the prices of this row on any page. For a single amount add prikaz="redovna", prikaz="akcijska" or prikaz="sidrena". Insert the whole table with the shortcode [sidrena-cjenik].', 'cx-sidrena' )
+						? __( 'Services and products that are not in WooCommerce (e.g. made to order, or a shipping class). Name and regular price are required; a row without a bazna cijena is marked in the table. The type sets the columns of the public price list. A new row gets today\'s date. If you already offer the item, enter the day you started offering it. If you have several outlets, choose the webshop or an outlet above the table - the rows go only into that price list. Availability is a dropdown: in stock or out of stock. The shortcode [sidrena-cijena id="dX"] shows the prices of that row on a page. For a single amount add prikaz="redovna", prikaz="akcijska" or prikaz="sidrena".', 'cx-sidrena' )
+						: __( 'Each row becomes an item of the public price list (XML/CSV and HTML). Name and regular price are required; a row without a bazna cijena is marked in the table. The type sets the columns: product or service. A new row gets today\'s date. If you already offer the item, enter the day you started offering it. If you have several outlets, choose the webshop or an outlet above the table. Availability is a dropdown: in stock or out of stock. Empty rows are not saved. The shortcode [sidrena-cijena id="x"] shows the prices of this row on any page. For a single amount add prikaz="redovna", prikaz="akcijska" or prikaz="sidrena". Insert the whole table with the shortcode [sidrena-cjenik].', 'cx-sidrena' )
 				);
 				?>
 			</p>
@@ -122,6 +127,8 @@ defined( 'ABSPATH' ) || exit;
 								<th><?php echo esc_html__( 'Type', 'cx-sidrena' ); ?></th>
 								<th><?php echo esc_html__( 'SKU', 'cx-sidrena' ); ?></th>
 								<th><?php echo esc_html__( 'Brand', 'cx-sidrena' ); ?></th>
+								<?php ?>
+								<th><?php echo esc_html__( 'Barcode', 'cx-sidrena' ); ?></th>
 								<th><?php echo esc_html__( 'Special form', 'cx-sidrena' ); ?></th>
 								<th><?php echo esc_html__( 'Unit of measure', 'cx-sidrena' ); ?></th>
 								<th><?php echo esc_html__( 'Price per unit', 'cx-sidrena' ); ?></th>

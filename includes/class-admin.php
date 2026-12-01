@@ -62,6 +62,7 @@ class CX_Sidrena_Admin {
 		add_action( 'admin_init', array( CX_Sidrena_Admin_Save::instance(), 'handle_export_bazna' ) );
 		add_action( 'admin_init', array( $this, 'handle_poslovnice_save' ) );
 		add_action( 'admin_init', array( $this, 'handle_catalog_save' ) );
+		add_action( 'admin_init', array( CX_Sidrena_Admin_Save::instance(), 'handle_base_retry' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ), 20 );
 		add_filter( 'admin_body_class', array( $this, 'admin_body_class' ) );
 		add_filter( 'removable_query_args', array( $this, 'removable_query_args' ) );
@@ -125,16 +126,6 @@ class CX_Sidrena_Admin {
 		$settings = CX_Sidrena_Settings::instance();
 		$export   = CX_Sidrena_Export::instance();
 		$saved_part = isset( $_GET['updated'] ) ? sanitize_key( wp_unslash( $_GET['updated'] ) ) : '';
-		$saved_msgs = array(
-			'1'       => __( 'Settings saved.', 'cx-sidrena' ),
-			'outlets' => __( 'Outlets saved.', 'cx-sidrena' ),
-			'items'   => __( 'Additional items saved.', 'cx-sidrena' ),
-		);
-		$unpub = isset( $_GET['cx_unpub'] ) ? absint( wp_unslash( $_GET['cx_unpub'] ) ) : 0;
-		$nobazna = isset( $_GET['cx_nobazna'] ) ? absint( wp_unslash( $_GET['cx_nobazna'] ) ) : 0;
-		if ( 'items' === $saved_part && ( $unpub > 0 || $nobazna > 0 ) ) {
-			unset( $saved_msgs['items'] );
-		}
 		$xml_ok    = isset( $_GET['sidrena_xml'] ) && '1' === $_GET['sidrena_xml'];
 		$xml_other = $xml_ok ? null : self::xml_notice();
 		$multi     = $settings->is_multi_poslovnica();
@@ -166,9 +157,6 @@ class CX_Sidrena_Admin {
 
 			<?php
 			$oib_notice = self::oib_notice();
-			if ( null !== $oib_notice && 'error' === $oib_notice[0] && '1' === $saved_part ) {
-				$saved_msgs['1'] = __( 'Other settings saved.', 'cx-sidrena' );
-			}
 			?>
 			<?php if ( null !== $oib_notice ) : ?>
 				<div class="notice notice-<?php echo esc_attr( $oib_notice[0] ); ?>"><p><?php echo esc_html( $oib_notice[1] ); ?></p></div>
@@ -179,29 +167,11 @@ class CX_Sidrena_Admin {
 				<div class="notice notice-error"><p><?php echo esc_html( $items_refused ); ?></p></div>
 			<?php endif; ?>
 
-			<?php if ( isset( $saved_msgs[ $saved_part ] ) ) : ?>
-				<div class="notice notice-success is-dismissible"><p><?php echo esc_html( $saved_msgs[ $saved_part ] ); ?></p></div>
-			<?php endif; ?>
-
-			<?php if ( 'items' === $saved_part && $unpub > 0 ) : ?>
-				<div class="notice notice-warning is-dismissible"><p>
-					<?php  ?>
-					<?php echo esc_html( sprintf( __( 'Saved. Services not in the price list yet, because they have no date or bazna cijena: %d. They are marked in the table.', 'cx-sidrena' ), $unpub ) ); ?>
-				</p></div>
-			<?php endif; ?>
-
-			<?php if ( 'items' === $saved_part && $nobazna > 0 ) : ?>
-				<div class="notice notice-warning is-dismissible"><p>
-					<?php
-					if ( $unpub > 0 ) {
-						$nobazna_text = __( 'Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
-					} else {
-						$nobazna_text = __( 'Saved. Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
-					}
-					echo esc_html( sprintf( $nobazna_text, $nobazna ) );
-					?>
-				</p></div>
-			<?php endif; ?>
+			<?php
+			foreach ( self::saved_notices( $saved_part ) as $saved_notice ) :
+				?>
+				<div class="notice notice-<?php echo esc_attr( $saved_notice[0] ); ?> is-dismissible"><p><?php echo esc_html( $saved_notice[1] ); ?></p></div>
+			<?php endforeach; ?>
 
 			<?php if ( $xml_ok ) : ?>
 				<div class="notice notice-success is-dismissible"><p>
@@ -220,6 +190,21 @@ class CX_Sidrena_Admin {
 			<?php if ( null !== $xml_other ) : ?>
 				<div class="notice notice-<?php echo esc_attr( $xml_other[0] ); ?> is-dismissible"><p><?php echo esc_html( $xml_other[1] ); ?></p></div>
 			<?php endif; ?>
+
+			<?php
+			$base_view = self::base_step_view();
+			if ( null !== $base_view && ( 'settings' === $tab || 'success' === $base_view[0] ) ) {
+				if ( 'success' === $base_view[0] ) {
+					printf( '<div class="notice notice-success is-dismissible" id="cx-base-step"><p>%s</p></div>', esc_html( $base_view[1] ) );
+				} elseif ( 'info' === $base_view[0] ) {
+					printf( '<div class="notice notice-info" id="cx-base-step"><p>%s</p></div>', esc_html( $base_view[1] ) );
+				} else {
+					printf( '<div class="notice notice-warning" id="cx-base-step"><p>%1$s</p><p>%2$s</p>', esc_html( $base_view[1] ), self::base_retry_button( 'button' ) );
+					self::base_retry_form( $tab );
+					echo '</div>';
+				}
+			}
+			?>
 
 			<?php do_action( 'sidrena_cijena_settings_notices', $tab ); ?>
 
@@ -387,6 +372,42 @@ class CX_Sidrena_Admin {
 		echo '</button></p>';
 	}
 
+	public static function saved_notices( $part ) {
+		$saved = isset( $_GET['updated'] ) ? sanitize_key( wp_unslash( $_GET['updated'] ) ) : '';
+		if ( '' === $saved || $part !== $saved ) {
+			return array();
+		}
+		if ( '1' === $part ) {
+			$oib = self::oib_notice();
+			return array( array( 'success', null !== $oib && 'error' === $oib[0] ? __( 'Other settings saved.', 'cx-sidrena' ) : __( 'Settings saved.', 'cx-sidrena' ) ) );
+		}
+		if ( 'outlets' === $part ) {
+			return array( array( 'success', __( 'Outlets saved.', 'cx-sidrena' ) ) );
+		}
+		if ( 'items' !== $part ) {
+			return array();
+		}
+		$unpub = isset( $_GET['cx_unpub'] ) ? absint( wp_unslash( $_GET['cx_unpub'] ) ) : 0;
+		$nobazna = isset( $_GET['cx_nobazna'] ) ? absint( wp_unslash( $_GET['cx_nobazna'] ) ) : 0;
+		if ( 0 === $unpub && 0 === $nobazna ) {
+			return array( array( 'success', __( 'Additional items saved.', 'cx-sidrena' ) ) );
+		}
+		$notices = array();
+		if ( $unpub > 0 ) {
+			$notices[] = array( 'warning', sprintf( __( 'Saved. Services not in the price list yet, because they have no date or bazna cijena: %d. They are marked in the table.', 'cx-sidrena' ), $unpub ) );
+		}
+		if ( $nobazna > 0 ) {
+			if ( $unpub > 0 ) {
+				$nobazna_text = __( 'Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
+			} else {
+				$nobazna_text = __( 'Saved. Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
+			}
+			$notices[] = array( 'warning', sprintf( $nobazna_text, $nobazna ) );
+		}
+
+		return $notices;
+	}
+
 	public static function oib_notice() {
 		$flag  = isset( $_GET['cx_oib'] ) ? sanitize_key( wp_unslash( $_GET['cx_oib'] ) ) : '';
 		$typed = self::oib_typed();
@@ -426,8 +447,71 @@ class CX_Sidrena_Admin {
 	public function removable_query_args( $args ) {
 		$args   = is_array( $args ) ? $args : array();
 		$args[] = 'cx_items_error';
+		$args[] = 'cx_base';
+		$args[] = 'cx_base_was';
+		$args[] = 'cx_oib';
+		$args[] = 'cx_oib_typed';
 
 		return $args;
+	}
+
+	public static function base_step_view() {
+		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+			return null;
+		}
+		$cat  = CX_Sidrena_Catalog::instance();
+		$flag = isset( $_GET['cx_base'] ) ? sanitize_key( wp_unslash( $_GET['cx_base'] ) ) : '';
+		if ( $cat->step_running() ) {
+			return array( 'info', __( 'The change to the new date is running right now. Refresh the page in a few minutes.', 'cx-sidrena' ), false );
+		}
+		$table = CX_Sidrena_Plugin::woocommerce_active() ? __( 'Additional items', 'cx-sidrena' ) : __( 'Products', 'cx-sidrena' );
+		$state = $cat->step_state();
+		if ( null === $state ) {
+			$was = isset( $_GET['cx_base_was'] ) ? (string) wp_unslash( $_GET['cx_base_was'] ) : '';
+			$now = $cat->base_date();
+			if ( in_array( $flag, array( 'asked', 'done', 'changed', 'busy', 'memory', 'died' ), true ) && 0 !== CX_Sidrena_Catalog::ymd( $was ) && CX_Sidrena_Catalog::ymd( $was ) !== CX_Sidrena_Catalog::ymd( $now ) ) {
+				return array( 'success', sprintf( __( 'The change to the new date %1$s is done. Products with a bazna cijena in the “%3$s” table that had %2$s kept it, and it is now entered in their row. The date %1$s applies to products with no bazna cijena and no date entered.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( $now ), CX_Sidrena_Money::customer_date( $was ), $table ), false );
+			}
+			return null;
+		}
+		$text = self::base_step_text( $state, $table );
+		if ( in_array( $flag, array( 'asked', 'memory', 'died' ), true ) && 'later' !== $cat->step_result() ) {
+			$text = __( 'Tried again, without success.', 'cx-sidrena' ) . ' ' . $text;
+		}
+
+		return array( 'warning', $text, true );
+	}
+
+	private static function base_step_text( $state, $table ) {
+		$new = CX_Sidrena_Money::customer_date( (string) $state['date'] );
+		$old = rtrim( CX_Sidrena_Money::customer_date( (string) $state['shown'] ), '.' );
+		$src = 'dates' === $state['from'] ? __( '“Other goods” in Dates', 'cx-sidrena' ) : __( '“Default reference date” in Settings', 'cx-sidrena' );
+		$mb  = static function ( $bytes ) {
+			return (int) round( max( 0, (int) $bytes ) / 1048576 );
+		};
+		if ( 'memory' === $state['status'] ) {
+			return sprintf( __( 'The new date %1$s (%2$s) does not apply yet, because there is not enough memory: it needs at least %3$d MB, and the server gives %4$d MB. Until then nothing changes: products with no date entered in the “%5$s” table still have %6$s. Raise WP_MAX_MEMORY_LIMIT in wp-config.php to at least %3$d MB (or ask your hosting), then click “Try again”. When this message is gone, the new date applies.', 'cx-sidrena' ), $new, $src, $mb( $state['need'] ), $mb( $state['have'] ), $table, $old );
+		}
+		$text = sprintf( __( 'The new date %1$s (%2$s) does not apply yet: the change to it stopped %3$s and did not finish. Nothing has changed: products with no date entered in the “%4$s” table still have %5$s. Click “Try again”. If it stops again, ask your hosting to check the PHP error log for that time.', 'cx-sidrena' ), $new, $src, CX_Sidrena_Archive::legal_when( (int) $state['at'] ), $table, $old );
+		if ( $state['peak'] > 0 && $state['have'] > 0 ) {
+			$text .= ' ' . sprintf( __( 'The attempt used %1$d of %2$d MB of memory.', 'cx-sidrena' ), $mb( $state['peak'] ), $mb( $state['have'] ) );
+		}
+
+		return $text;
+	}
+
+	public static function base_retry_form( $tab ) {
+		$state = CX_Sidrena_Catalog::instance()->step_state();
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin.php?page=sidrena-cijena' ) ) . '" id="cx-base-retry" hidden>';
+		wp_nonce_field( 'cx_sidrena_base_retry', 'cx_sidrena_base_retry_nonce', false );
+		echo '<input type="hidden" name="sidrena_cijena_action" value="retry_catalog_base" />';
+		echo '<input type="hidden" name="cx_tab" value="' . esc_attr( 'status' === $tab ? 'status' : 'settings' ) . '" />';
+		echo '<input type="hidden" name="cx_base_was" value="' . esc_attr( null !== $state ? $state['shown'] : '' ) . '" />';
+		echo '</form>';
+	}
+
+	public static function base_retry_button( $class ) {
+		return '<button type="submit" form="cx-base-retry" class="' . esc_attr( $class ) . '">' . esc_html__( 'Try again', 'cx-sidrena' ) . '</button>';
 	}
 
 	public static function retry_text() {
@@ -788,15 +872,13 @@ class CX_Sidrena_Admin {
 						'cjmPlaceholder' => __( 'per kg/l', 'cx-sidrena' ),
 						'oblikPlaceholder' => 'akcija',
 						'jedinicaPlaceholder' => 'kg',
-						'datePlaceholder'  => (string) CX_Sidrena_Settings::instance()->get( 'default_date' ),
+						'datePlaceholder'  => CX_Sidrena_Catalog::instance()->base_date(),
+						'todayValue'       => CX_Sidrena_Archive::legal_date( 'd.m.Y.' ),
+						'datumHelpRoba'    => sprintf( __( 'If you already offer this product, enter the day you started offering it (for an earlier day, %s). Its bazna cijena is its price on that day.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::instance()->base_date() ) ),
 						'vrstaProizvod'    => __( 'Product', 'cx-sidrena' ),
 						'vrstaUsluga'      => __( 'Service', 'cx-sidrena' ),
 						'upitProductWarn'  => __( 'A product must have a displayed price (ZZP art. 7(1)). Enter it with its price, like your other products.', 'cx-sidrena' ),
-						'odPrijeLabel'     => __( 'Do you already offer this service?', 'cx-sidrena' ),
-						'odPrijeNe'        => __( 'No, it is new (from today)', 'cx-sidrena' ),
-						'odPrijeDa'        => __( 'Yes, I already offer it', 'cx-sidrena' ),
-						'odPrijeHelpNe'    => __( "Its date is today and its bazna cijena is today's regular price. That is right only for a new service.", 'cx-sidrena' ),
-						'odPrijeHelpDa'    => __( 'Enter the day you started offering it (for any day before 10.9.2026., 10.9.2026. applies) and, as the bazna cijena, its price on that day. Until both are entered, the service is not in the price list.', 'cx-sidrena' ),
+						'datumHelpUsluga'  => sprintf( __( 'If you already offer this service, enter the day you started offering it (for an earlier day, %s) and, as the bazna cijena, its price on that day. Without it, the service is not in the price list.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::SERVICE_FROM ) ),
 						'unpubRow'         => __( 'Not in the price list: no date or bazna cijena.', 'cx-sidrena' ),
 						'noBaznaRow'       => __( 'No bazna cijena.', 'cx-sidrena' ),
 						'todayDate'        => CX_Sidrena_Money::customer_date( CX_Sidrena_Archive::legal_date( 'd.m.Y.' ) ),
@@ -961,6 +1043,7 @@ class CX_Sidrena_Admin {
 					'fBazna'      => __( 'Bazna cijena', 'cx-sidrena' ),
 					'fBaznaDate'  => __( 'Bazna cijena date', 'cx-sidrena' ),
 					'fBrand'      => __( 'Brand', 'cx-sidrena' ),
+					'fBarcode'    => __( 'Barcode', 'cx-sidrena' ),
 					'fUnit'       => __( 'Unit of measure', 'cx-sidrena' ),
 					'fUnitPrice'  => __( 'Price per unit', 'cx-sidrena' ),
 					'fSpecial'    => __( 'Special form', 'cx-sidrena' ),
@@ -1074,6 +1157,7 @@ class CX_Sidrena_Admin {
 					'T96b'        => __( 'Without a bazna cijena, new items take their price as the bazna cijena.', 'cx-sidrena' ),
 					'T96c'        => __( 'Without a bazna cijena, new goods with a date in the file are not imported. New items without a date take their price as the bazna cijena and today\'s date.', 'cx-sidrena' ),
 					'T97'         => __( 'Without a date column, services wait for their date, and goods take the default date from Settings: %s.', 'cx-sidrena' ),
+					'T97d'        => __( 'Without a date column, services wait for their date, and goods take the date of “Other goods” from Dates in Settings: %s.', 'cx-sidrena' ),
 					'T97b'        => __( 'Without a date column, new items are dated today.', 'cx-sidrena' ),
 					'T93'         => __( 'Group headings (%1$d) are not items and are not imported: %2$s.', 'cx-sidrena' ),
 					'T88'         => __( 'New, dated today', 'cx-sidrena' ),

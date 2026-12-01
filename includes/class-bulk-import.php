@@ -192,7 +192,7 @@ class CX_Sidrena_Bulk_Import {
 		$more    = array();
 		if ( isset( $parsed['header'] ) ) {
 			if ( 'applied' === $parsed['saved'] && is_array( $kept ) ) {
-				$guessed = $this->kept_guesses( $guessed, $kept['map'], $parsed['fields'] );
+				$guessed = $this->kept_guesses( $guessed, $kept, $parsed['fields'] );
 			}
 			$more = $this->table_answer( $parsed, $guessed );
 		}
@@ -221,6 +221,7 @@ class CX_Sidrena_Bulk_Import {
 			'jedinica'        => array( 'jedinica_mjere', 'jedinica', 'unit', 'unit_of_measure', 'mjerna_jedinica' ),
 			'jedinica_cijena' => array( 'cijena_jedinice_mjere', 'cijena_jedinice', 'cijena_za_jedinicu', 'cijena_za_jedinicu_mjere', 'unit_price' ),
 			'marka'           => array( 'marka', 'brand', 'proizvodjac', 'manufacturer' ),
+			'barkod'          => array( 'barkod', 'barcode', 'ean', 'ean_barkod', 'gtin' ),
 			'oblik'           => array( 'naziv_posebnog_oblika', 'oblik', 'naziv_posebnog_oblika_prodaje' ),
 			'cjm'             => array( 'cjm', 'sidrena_cijena_cjm' ),
 			'cjm_suffix'      => array( 'cjm_suffix', 'cjm_dodatak', 'sidrena_cijena_cjm_suffix' ),
@@ -344,9 +345,17 @@ class CX_Sidrena_Bulk_Import {
 		);
 	}
 
-	private function kept_guesses( $guessed, $map, $fields ) {
-		$out = array_fill_keys( array_keys( $guessed ), '' );
-		foreach ( (array) $map as $key => $field ) {
+	const SHAPE_LATER_KEYS = array( 'barkod' );
+
+	private function kept_guesses( $guessed, $kept, $fields ) {
+		$out   = array_fill_keys( array_keys( $guessed ), '' );
+		$known = is_array( $kept['keys'] ) ? $kept['keys'] : array();
+		foreach ( self::SHAPE_LATER_KEYS as $key ) {
+			if ( array_key_exists( $key, $out ) && ! in_array( $key, $known, true ) ) {
+				$out[ $key ] = $guessed[ $key ];
+			}
+		}
+		foreach ( (array) $kept['map'] as $key => $field ) {
 			if ( array_key_exists( $key, $out ) && in_array( (string) $field, $fields, true ) ) {
 				$out[ $key ] = (string) $field;
 			}
@@ -394,6 +403,7 @@ class CX_Sidrena_Bulk_Import {
 			'redak'  => (int) $one['redak'],
 			'fields' => array_values( array_map( 'strval', $one['fields'] ) ),
 			'map'    => (array) $one['map'],
+			'keys'   => isset( $one['keys'] ) && is_array( $one['keys'] ) ? array_values( array_map( 'strval', $one['keys'] ) ) : null,
 		);
 	}
 
@@ -539,6 +549,7 @@ class CX_Sidrena_Bulk_Import {
 		$jedinica           = $this->mapped_field( $map, 'jedinica', $fields );
 		$jedinica_cijena    = $this->mapped_field( $map, 'jedinica_cijena', $fields );
 		$marka              = $this->mapped_field( $map, 'marka', $fields );
+		$barkod             = $this->mapped_field( $map, 'barkod', $fields );
 		$oblik              = $this->mapped_field( $map, 'oblik', $fields );
 		$cjm                = $this->mapped_field( $map, 'cjm', $fields );
 		$cjm_suffix         = $this->mapped_field( $map, 'cjm_suffix', $fields );
@@ -563,6 +574,8 @@ class CX_Sidrena_Bulk_Import {
 		$unclear   = isset( $_POST['unclear'] ) ? absint( wp_unslash( $_POST['unclear'] ) ) : 0;
 		$other     = isset( $_POST['other'] ) ? absint( wp_unslash( $_POST['other'] ) ) : 0;
 		$examples  = array();
+		$excel     = null;
+		$ean_field = $this->ean_fallback_field( $fields, $barkod );
 		$amounts   = array_filter( array( $regular, $sale, $sidrena, $jedinica_cijena ) );
 		$from_xml  = isset( $job['kind'] ) && 'xml' === $job['kind'];
 		$processed = $offset;
@@ -604,6 +617,14 @@ class CX_Sidrena_Bulk_Import {
 				}
 
 				$item = $this->catalog_item_from_map( $row, $sku_field, $name, $url, $regular, $sale, $sidrena, $dostupnost, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, $vrsta, $datum, $poslovnica );
+				$cut  = $this->barcode_into( $item, $row, $barkod, $ean_field );
+				if ( null !== $cut && null === $excel ) {
+					$excel = array(
+						'line'    => $from_xml ? $processed : $processed + 1,
+						'xml'     => $from_xml,
+						'message' => self::excel_barcode_message( $cut ),
+					);
+				}
 				$id_raw = ( '' !== $id_field && isset( $row[ $id_field ] ) ) ? trim( (string) $row[ $id_field ] ) : '';
 				$catalog_id = $this->import_id_target( $id_raw, false )['catalog'];
 				if ( '' !== $catalog_id ) {
@@ -638,7 +659,12 @@ class CX_Sidrena_Bulk_Import {
 				$this->delete_job( $token );
 				wp_send_json_error( array( 'message' => __( 'The price list was changed while the import was running (in another tab or by another user). Nothing was imported. Upload the file again.', 'cx-sidrena' ) ) );
 			} else {
-				$catalog->commit_batch( true );
+				CX_Sidrena_History::with(
+					array( 'type' => 'bulk' ),
+					static function () use ( $catalog ) {
+						$catalog->commit_batch( true );
+					}
+				);
 			}
 		}
 
@@ -663,6 +689,7 @@ class CX_Sidrena_Bulk_Import {
 				'unclear'   => $unclear,
 				'other'     => $other,
 				'unclear_examples' => $examples,
+				'barcode_excel'    => $excel,
 				'done'      => $done,
 				'percent'   => $total ? (int) round( ( $processed / $total ) * 100 ) : 100,
 			)
@@ -777,6 +804,35 @@ class CX_Sidrena_Bulk_Import {
 		}
 
 		$item[ $key ] = $value;
+	}
+
+	private function ean_fallback_field( $fields, $barkod ) {
+		if ( '' === $barkod ) {
+			return '';
+		}
+		$ean = CX_Sidrena_Import_Parse::instance()->guess_named_field( $fields, array( 'ean_barkod' ) );
+
+		return $ean !== $barkod ? $ean : '';
+	}
+
+	private function barcode_into( &$item, $row, $barkod, $ean_field ) {
+		$value = $this->mapped_text( $row, $barkod );
+		if ( null === $value && '' !== $ean_field ) {
+			$value = $this->mapped_text( $row, $ean_field );
+		}
+		if ( null === $value ) {
+			return null;
+		}
+		if ( 1 === preg_match( '/^\d+(?:[.,]\d+)?E\+?\d+$/iD', $value ) ) {
+			return $value;
+		}
+		$item['barkod'] = $value;
+
+		return null;
+	}
+
+	private static function excel_barcode_message( $cell ) {
+		return sprintf( __( 'The %1$s came as %2$s: Excel turned it into a number and cut it. In Excel set the column to Text, enter the codes again and save as "CSV UTF-8".', 'cx-sidrena' ), __( 'barcode', 'cx-sidrena' ), $cell );
 	}
 
 	private function special_form_flag_field( $fields ) {
@@ -1215,7 +1271,8 @@ class CX_Sidrena_Bulk_Import {
 					'items' => isset( $count[ (string) $place['oznaka'] ] ) ? $count[ (string) $place['oznaka'] ] : 0,
 				),
 				'later'        => $this->is_later( $place ),
-				'default_date' => CX_Sidrena_Money::normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) ),
+				'default_date' => CX_Sidrena_Catalog::instance()->base_date(),
+				'default_from' => CX_Sidrena_Catalog::instance()->base_source(),
 			);
 		}
 
@@ -1268,7 +1325,7 @@ class CX_Sidrena_Bulk_Import {
 	}
 
 	private function row_print( $row ) {
-		$keys = array( 'naziv', 'sku', 'marka', 'cijena_redovna', 'cijena_akcijska', 'sidrena_cijena', 'sidrena_datum', 'vrsta', 'jedinica_mjere', 'cijena_jedinice_mjere', 'naziv_posebnog_oblika', 'cjm', 'cjm_suffix', 'dostupnost', 'poslovnica', 'url' );
+		$keys = array( 'naziv', 'sku', 'marka', 'barkod', 'cijena_redovna', 'cijena_akcijska', 'sidrena_cijena', 'sidrena_datum', 'vrsta', 'jedinica_mjere', 'cijena_jedinice_mjere', 'naziv_posebnog_oblika', 'cjm', 'cjm_suffix', 'dostupnost', 'poslovnica', 'url' );
 		$out  = array();
 		foreach ( $keys as $key ) {
 			$out[ $key ] = isset( $row[ $key ] ) ? (string) $row[ $key ] : '';
@@ -1328,6 +1385,8 @@ class CX_Sidrena_Bulk_Import {
 		$jedinica           = $this->mapped_field( $map, 'jedinica', $fields );
 		$jedinica_cijena    = $this->mapped_field( $map, 'jedinica_cijena', $fields );
 		$marka              = $this->mapped_field( $map, 'marka', $fields );
+		$barkod             = $this->mapped_field( $map, 'barkod', $fields );
+		$ean_field          = $this->ean_fallback_field( $fields, $barkod );
 		$oblik              = $this->mapped_field( $map, 'oblik', $fields );
 		$cjm                = $this->mapped_field( $map, 'cjm', $fields );
 		$cjm_suffix         = $this->mapped_field( $map, 'cjm_suffix', $fields );
@@ -1339,27 +1398,27 @@ class CX_Sidrena_Bulk_Import {
 		$lines              = isset( $job['lines'] ) && is_array( $job['lines'] ) && ! $from_xml ? $job['lines'] : null;
 		$headings           = null !== $lines;
 		$code_fields        = array_values( array_filter( array( $sku_field, $id_field ) ) );
-		$map_kept           = array_filter(
-			array(
-				'sku'             => $sku_field,
-				'id'              => $id_field,
-				'name'            => $name,
-				'regular'         => $regular,
-				'sale'            => $sale,
-				'sidrena'         => $sidrena,
-				'url'             => $url,
-				'dostupnost'      => $dostupnost,
-				'datum'           => $datum,
-				'jedinica'        => $jedinica,
-				'jedinica_cijena' => $jedinica_cijena,
-				'marka'           => $marka,
-				'oblik'           => $oblik,
-				'cjm'             => $cjm,
-				'cjm_suffix'      => $cjm_suffix,
-				'vrsta'           => $vrsta_field,
-			)
+		$map_all            = array(
+			'sku'             => $sku_field,
+			'id'              => $id_field,
+			'name'            => $name,
+			'regular'         => $regular,
+			'sale'            => $sale,
+			'sidrena'         => $sidrena,
+			'url'             => $url,
+			'dostupnost'      => $dostupnost,
+			'datum'           => $datum,
+			'jedinica'        => $jedinica,
+			'jedinica_cijena' => $jedinica_cijena,
+			'marka'           => $marka,
+			'barkod'          => $barkod,
+			'oblik'           => $oblik,
+			'cjm'             => $cjm,
+			'cjm_suffix'      => $cjm_suffix,
+			'vrsta'           => $vrsta_field,
 		);
-		$map_print          = hash( 'sha256', (string) wp_json_encode( array( $cilj, $sku_field, $id_field, $name, $regular, $sale, $sidrena, $url, $dostupnost, $datum, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, $vrsta_field ) ) );
+		$map_kept           = array_filter( $map_all );
+		$map_print          = hash( 'sha256', (string) wp_json_encode( array( $cilj, $sku_field, $id_field, $name, $regular, $sale, $sidrena, $url, $dostupnost, $datum, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, $vrsta_field, $barkod ) ) );
 		$catalog            = CX_Sidrena_Catalog::instance();
 		$places             = CX_Sidrena_Poslovnice::instance();
 
@@ -1400,6 +1459,7 @@ class CX_Sidrena_Bulk_Import {
 					'redak'  => (int) $job['redak'],
 					'fields' => array_values( (array) $job['fields'] ),
 					'map'    => $map_kept,
+					'keys'   => array_keys( $map_all ),
 				) : null,
 				'today'    => wp_date( 'Y-m-d' ),
 				'today_d'  => wp_date( 'd.m.Y.' ),
@@ -1528,6 +1588,7 @@ class CX_Sidrena_Bulk_Import {
 			}
 
 			$item               = $this->catalog_item_from_map( $row, $sku_field, $name, $url, $regular, $sale, $sidrena, $dostupnost, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, '', $datum, '' );
+			$this->barcode_into( $item, $row, $barkod, $ean_field );
 			$item['sku']        = $sku;
 			if ( '' === $sku && null !== $before && '' !== (string) $before['sku']
 				&& $this->find_in_target( $catalog->batch_rows(), $oznaka, (string) $before['sku'], '' )['index'] === $found['index'] ) {
@@ -1837,7 +1898,15 @@ class CX_Sidrena_Bulk_Import {
 		}
 		$rows_before = CX_Sidrena_Catalog::instance()->all();
 		$raw_before  = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", CX_Sidrena_Catalog::OPTION_KEY ) );
-		$clean      = CX_Sidrena_Catalog::instance()->save( $state['rows'], false );
+		$clean      = CX_Sidrena_History::with(
+			array(
+				'type' => $state['kind'],
+				'ref'  => (int) $conf,
+			),
+			static function () use ( $state ) {
+				return CX_Sidrena_Catalog::instance()->save( $state['rows'], false );
+			}
+		);
 		$raw_after  = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", CX_Sidrena_Catalog::OPTION_KEY ) );
 		if ( $raw_after !== maybe_serialize( $clean ) ) {
 			$back = ! $switched || $places->undo_switch( $print['raw'], $after );
@@ -1959,13 +2028,13 @@ class CX_Sidrena_Bulk_Import {
 		$cilj  = isset( $_GET['cilj'] ) ? sanitize_text_field( wp_unslash( $_GET['cilj'] ) ) : '';
 		$web   = 'webshop' === strtolower( $cilj );
 		$files = CX_Sidrena_Feed_Files::instance();
-		$date  = CX_Sidrena_Catalog::instance()->normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) );
+		$date  = CX_Sidrena_Catalog::instance()->base_date();
 		$date  = '' === $date ? '10.09.2026.' : $date;
-		$body  = $files->csv_line( array( 'naziv', 'sku', 'vrsta', 'marka', 'cijena_redovna', 'cijena_akcijska', 'naziv_posebnog_oblika', 'jedinica_mjere', 'cijena_jedinice_mjere', 'sidrena_cijena', 'sidrena_datum' ) );
+		$body  = $files->csv_line( array( 'naziv', 'sku', 'vrsta', 'marka', 'barkod', 'cijena_redovna', 'cijena_akcijska', 'naziv_posebnog_oblika', 'jedinica_mjere', 'cijena_jedinice_mjere', 'sidrena_cijena', 'sidrena_datum' ) );
 		if ( ! $web ) {
-			$body .= $files->csv_line( array( 'Primjer artikla', 'ART-001', 'proizvod', 'Marka', '10,00', '', '', 'kom', '', '10,00', $date ) );
+			$body .= $files->csv_line( array( 'Primjer artikla', 'ART-001', 'proizvod', 'Marka', '', '10,00', '', '', 'kom', '', '10,00', $date ) );
 		}
-		$body .= $files->csv_line( array( 'Primjer usluge', 'USL-001', 'usluga', '', '25,00', '', '', '', '', '25,00', '10.09.2026.' ) );
+		$body .= $files->csv_line( array( 'Primjer usluge', 'USL-001', 'usluga', '', '', '25,00', '', '', '', '', '25,00', '10.09.2026.' ) );
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="' . ( $web ? 'predlozak-usluge.csv' : 'predlozak-cjenik-mjesta.csv' ) . '"' );

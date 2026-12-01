@@ -757,8 +757,18 @@ class CX_Sidrena_Frontend {
 	}
 
 	public function get_html_for_catalog_row( $row ) {
-		if ( ! is_array( $row ) || '' === (string) $row['sidrena_cijena'] ) {
+		if ( ! is_array( $row ) ) {
 			return '';
+		}
+
+		if ( '' === (string) $row['sidrena_cijena'] ) {
+			if ( 'usluga' === CX_Sidrena_Catalog::instance()->row_vrsta( $row ) ) {
+				return '';
+			}
+
+			$price_html = $this->catalog_current_price_html( $row );
+
+			return '' === $price_html ? '' : '<span class="sidrena-cijena-item">' . $price_html . '</span>';
 		}
 
 		$settings = CX_Sidrena_Settings::instance();

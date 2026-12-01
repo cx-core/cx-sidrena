@@ -23,6 +23,10 @@
 		var CATALOG_TEXT = ["naziv", "sku", "marka", "url", "cijena_redovna", "cijena_akcijska", "naziv_posebnog_oblika", "jedinica_mjere", "cijena_jedinice_mjere", "sidrena_cijena", "sidrena_datum", "cjm_suffix"];
 		var UPIT_TEXT = ["naziv", "kriteriji"];
 
+		function ownText(row) {
+			return row && row.datum_auto ? $.extend({}, row, { sidrena_datum: "" }) : row;
+		}
+
 		function hasText(rows, fields) {
 			return rows.some(function (row) {
 				return fields.some(function (key) {
@@ -52,6 +56,7 @@
 					naziv: "",
 					sku: "",
 					marka: "",
+					barkod: "",
 					url: "",
 					cijena_redovna: "",
 					cijena_akcijska: "",
@@ -65,9 +70,9 @@
 					dostupnost: "dostupno",
 					cjm: "",
 					cjm_suffix: "",
-					od_prije: "",
 					neobjavljeno: false,
 					bez_bazne: false,
+					datum_auto: false,
 				},
 				partial || {}
 			);
@@ -77,47 +82,57 @@
 			return row.vrsta === "usluga";
 		}
 
+		function autoDate() {
+			return i18n.todayValue || "";
+		}
+
+		function dateValue(row) {
+			return row.datum_auto && !row.id ? autoDate() : row.sidrena_datum;
+		}
+
+		function ymd(date) {
+			var m = /^\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\.?\s*$/.exec(String(date || ""));
+			return m ? parseInt(m[3], 10) * 10000 + parseInt(m[2], 10) * 100 + parseInt(m[1], 10) : 0;
+		}
+
+		function newFromToday(row) {
+			return (
+				isService(row) &&
+				!row.id &&
+				(row.datum_auto || !$.trim(row.sidrena_datum || "") || ymd(row.sidrena_datum) === ymd(i18n.todayValue))
+			);
+		}
+
+		var helpSeq = 0;
+		function dateHelpText(row) {
+			return isService(row) ? i18n.datumHelpUsluga || "" : i18n.datumHelpRoba || "";
+		}
+
+		function dateHelpHtml(row, id) {
+			if (row.id || !(i18n.datumHelpRoba || i18n.datumHelpUsluga)) {
+				return "";
+			}
+			return (
+				'<p class="description sidrena-cijena-datum-help js-datum-help" id="' +
+				id +
+				'">' +
+				escAttr(dateHelpText(row)) +
+				"</p>"
+			);
+		}
+
 		function datePlaceholder(row) {
 			if (!isService(row)) {
 				return i18n.datePlaceholder || "";
 			}
 			if (!row.id) {
-				return row.od_prije === "da" ? "" : i18n.todayDate || "";
+				return i18n.todayDate || "";
 			}
 			return row.neobjavljeno ? "" : row.datum_usluge || "";
 		}
 
 		function baznaPlaceholder(row) {
-			return isService(row) && !row.id && row.od_prije !== "da" ? i18n.regularPrice || "" : "";
-		}
-
-		function odPrijeHtml(row) {
-			if (row.id) {
-				return "";
-			}
-			var yes = row.od_prije === "da";
-			return (
-				'<div class="sidrena-cijena-od-prije js-od-prije-wrap"' +
-				(isService(row) ? "" : " hidden") +
-				">" +
-				"<label>" +
-				escAttr(i18n.odPrijeLabel || "") +
-				' <select class="js-od-prije">' +
-				'<option value="ne"' +
-				(yes ? "" : " selected") +
-				">" +
-				escAttr(i18n.odPrijeNe || "") +
-				"</option>" +
-				'<option value="da"' +
-				(yes ? " selected" : "") +
-				">" +
-				escAttr(i18n.odPrijeDa || "") +
-				"</option>" +
-				"</select></label>" +
-				'<p class="description js-od-prije-help">' +
-				escAttr(yes ? i18n.odPrijeHelpDa || "" : i18n.odPrijeHelpNe || "") +
-				"</p></div>"
-			);
+			return newFromToday(row) ? i18n.regularPrice || "" : "";
 		}
 
 		function unpubHtml(row) {
@@ -136,16 +151,17 @@
 		}
 
 		function syncServiceRow($tr) {
+			var $datum = $tr.find(".js-datum");
 			var row = {
 				id: $.trim($tr.find(".js-id").val() || ""),
 				vrsta: $tr.find(".js-vrsta").val() === "usluga" ? "usluga" : "proizvod",
-				od_prije: $tr.find(".js-od-prije").val() === "da" ? "da" : "",
 				neobjavljeno: $tr.find(".js-unpub").length > 0,
-				datum_usluge: $tr.find(".js-datum").attr("data-datum-usluge") || "",
+				datum_usluge: $datum.attr("data-datum-usluge") || "",
+				sidrena_datum: $datum.val() || "",
+				datum_auto: $datum.attr("data-datum-auto") === "1",
 			};
-			$tr.find(".js-od-prije-wrap").prop("hidden", !isService(row));
-			$tr.find(".js-od-prije-help").text(row.od_prije === "da" ? i18n.odPrijeHelpDa || "" : i18n.odPrijeHelpNe || "");
-			$tr.find(".js-datum").attr("placeholder", datePlaceholder(row));
+			$tr.find(".js-datum-help").text(dateHelpText(row));
+			$datum.attr("placeholder", datePlaceholder(row));
 			$tr.find(".js-sidrena").attr("placeholder", baznaPlaceholder(row));
 		}
 
@@ -260,6 +276,8 @@
 
 		function rowHtml(row) {
 			row = emptyRow(row);
+			var helpId = "sidrena-cijena-datum-help-" + ++helpSeq;
+			var help = dateHelpHtml(row, helpId);
 			return (
 				"<tr>" +
 				'<td><input type="hidden" class="js-id" value="' +
@@ -286,14 +304,18 @@
 				escAttr(row.sidrena_cijena) +
 				'" /></td>' +
 				"<td>" +
-				odPrijeHtml(row) +
 				'<input type="text" class="js-datum" data-datum-usluge="' +
 				escAttr(row.datum_usluge || "") +
-				'" placeholder="' +
+				'"' +
+				(row.datum_auto && !row.id ? ' data-datum-auto="1"' : "") +
+				(help ? ' aria-describedby="' + helpId + '"' : "") +
+				' placeholder="' +
 				escAttr(datePlaceholder(row)) +
 				'" value="' +
-				escAttr(row.sidrena_datum) +
-				'" /></td>' +
+				escAttr(dateValue(row)) +
+				'" />' +
+				help +
+				"</td>" +
 				shortcodeCell(row.id) +
 				'<td><input type="text" class="js-sale" inputmode="decimal" value="' +
 				escAttr(row.cijena_akcijska) +
@@ -304,6 +326,9 @@
 				'" /></td>' +
 				'<td><input type="text" class="js-marka" value="' +
 				escAttr(row.marka) +
+				'" /></td>' +
+				'<td><input type="text" class="js-barkod" value="' +
+				escAttr(row.barkod) +
 				'" /></td>' +
 				'<td><input type="text" class="js-oblik" placeholder="' +
 				escAttr(i18n.oblikPlaceholder || "akcija") +
@@ -349,6 +374,7 @@
 					naziv: $.trim($tr.find(".js-naziv").val() || ""),
 					sku: $.trim($tr.find(".js-sku").val() || ""),
 					marka: $.trim($tr.find(".js-marka").val() || ""),
+					barkod: $.trim($tr.find(".js-barkod").val() || ""),
 					url: $.trim($tr.find(".js-url").val() || ""),
 					cijena_redovna: $.trim($tr.find(".js-regular").val() || ""),
 					cijena_akcijska: $.trim($tr.find(".js-sale").val() || ""),
@@ -368,9 +394,9 @@
 						? "yes"
 						: "",
 					cjm_suffix: $.trim($tr.find(".js-cjm-suffix").val() || ""),
-					od_prije: $tr.find(".js-od-prije").length && $tr.find(".js-od-prije").val() === "da" ? "da" : "",
 					neobjavljeno: $tr.find(".js-unpub").length > 0,
 					bez_bazne: $tr.find(".js-nobazna").length > 0,
+					datum_auto: $tr.find(".js-datum").attr("data-datum-auto") === "1",
 				});
 			});
 			return rows;
@@ -403,7 +429,7 @@
 		}
 
 		function blankRow() {
-			return emptyRow({ poslovnica: currentScope() });
+			return emptyRow({ poslovnica: currentScope(), datum_auto: true });
 		}
 
 		function pageCount() {
@@ -520,6 +546,7 @@
 				!$.trim(row.naziv) &&
 				!$.trim(row.sku) &&
 				!$.trim(row.marka) &&
+				!$.trim(row.barkod) &&
 				!$.trim(row.url) &&
 				!$.trim(row.cijena_redovna) &&
 				!$.trim(row.cijena_akcijska) &&
@@ -527,7 +554,7 @@
 				!$.trim(row.jedinica_mjere) &&
 				!$.trim(row.cijena_jedinice_mjere) &&
 				!$.trim(row.sidrena_cijena) &&
-				!$.trim(row.sidrena_datum) &&
+				(row.datum_auto || !$.trim(row.sidrena_datum)) &&
 				row.vrsta !== "usluga" &&
 				row.dostupnost !== "nedostupno" &&
 				row.cjm !== "yes" &&
@@ -592,6 +619,7 @@
 				naziv: $tr.find(".js-naziv").val(),
 				sku: $tr.find(".js-sku").val(),
 				marka: $tr.find(".js-marka").val(),
+				barkod: $tr.find(".js-barkod").val(),
 				url: $tr.find(".js-url").val(),
 				cijena_redovna: $tr.find(".js-regular").val(),
 				cijena_akcijska: $tr.find(".js-sale").val(),
@@ -606,6 +634,7 @@
 				cjm: $tr.find(".js-cjm").is(":checked") ? "yes" : $tr.find(".js-cjm-stored").val() || "",
 				cjm_suffix: $tr.find(".js-cjm-suffix").val(),
 			});
+			copy.datum_auto = $tr.find(".js-datum").attr("data-datum-auto") === "1" || !$.trim(copy.sidrena_datum || "");
 			commitPage();
 			var at = (page - 1) * PAGE_SIZE + index + 1;
 			viewRows.splice(at, 0, copy);
@@ -806,12 +835,17 @@
 			$upitBody.find("tr:last .js-naziv").trigger("focus");
 		});
 
-		$tbody.on("change", ".js-vrsta, .js-od-prije", function () {
+		$tbody.on("input", ".js-datum", function () {
+			$(this).removeAttr("data-datum-auto");
+			syncServiceRow($(this).closest("tr"));
+		});
+
+		$tbody.on("change", ".js-vrsta", function () {
 			var $tr = $(this).closest("tr");
 			syncServiceRow($tr);
-			var $q = $tr.find(".js-od-prije-wrap");
-			if ($(this).hasClass("js-vrsta") && $q.length && !$q.prop("hidden") && $q[0].scrollIntoView) {
-				$q[0].scrollIntoView({ block: "nearest", inline: "nearest" });
+			var $help = $tr.find(".js-datum-help");
+			if ($help.length && $help[0].scrollIntoView) {
+				$help[0].scrollIntoView({ block: "nearest", inline: "nearest" });
 			}
 		});
 
@@ -850,9 +884,15 @@
 				sentUpit = collectUpit();
 			}
 			$upitJson.val(JSON.stringify(sentUpit));
-			$json.val(JSON.stringify(allRows));
+			$json.val(
+				JSON.stringify(
+					allRows.map(function (row) {
+						return row && !row.id && row.datum_auto && isService(row) ? $.extend({}, row, { sidrena_datum: "" }) : row;
+					})
+				)
+			);
 			$("#sidrena-cijena-catalog-loaded").val("1");
-			$("#sidrena-cijena-catalog-cleared").val(catalogShown && !hasText(allRows, CATALOG_TEXT) ? "1" : "");
+			$("#sidrena-cijena-catalog-cleared").val(catalogShown && !hasText(allRows.map(ownText), CATALOG_TEXT) ? "1" : "");
 			$("#sidrena-cijena-upit-cleared").val(upitShown && !hasText(sentUpit, UPIT_TEXT) ? "1" : "");
 		});
 	}

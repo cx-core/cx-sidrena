@@ -25,7 +25,7 @@ class CX_Sidrena_Feed_Files {
 	}
 
 	public function send_import_template() {
-		$date = CX_Sidrena_Catalog::instance()->normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) );
+		$date = CX_Sidrena_Catalog::instance()->base_date();
 		if ( '' === $date ) {
 			$date = '10.09.2026.';
 		}
@@ -1005,6 +1005,7 @@ class CX_Sidrena_Feed_Files {
 		if ( function_exists( 'nocache_headers' ) ) {
 			nocache_headers();
 		}
+		CX_Sidrena_Page_Cache::raw_response();
 
 		header( 'Content-Type: ' . $content_type );
 		header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
@@ -1042,6 +1043,7 @@ class CX_Sidrena_Feed_Files {
 		if ( function_exists( 'nocache_headers' ) ) {
 			nocache_headers();
 		}
+		CX_Sidrena_Page_Cache::raw_response();
 
 		$ext = $this->sanitize_ext( $ext );
 		if ( 'csv' === $ext ) {

@@ -1034,6 +1034,21 @@ class CX_Sidrena_Export {
 		return array() !== $this->get_archive_files();
 	}
 
+	public function live_published() {
+		$dir = CX_Sidrena_Feed_Files::instance()->get_public_dir();
+		if ( '' === $dir || ! is_dir( $dir ) ) {
+			return false;
+		}
+
+		foreach ( glob( trailingslashit( $dir ) . self::PUBLIC_STEM . '*' ) ?: array() as $path ) {
+			if ( is_file( $path ) && preg_match( '/\.(xml|csv)$/', $path ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	public function awaiting_bazna() {
 		return false !== get_option( self::AWAIT_BAZNA, false );
 	}

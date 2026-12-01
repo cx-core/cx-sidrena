@@ -3,7 +3,7 @@
  * Plugin Name: CX Sidrena
  * Plugin URI: https://github.com/cx-core/cx-sidrena
  * Description: Bazna cijena (sidrena cijena) for Croatian WooCommerce shops, with the lowest price in the 30 days before a sale and a public pricelist. Based on MJDD Sidrena i bazna cijena 1.26.0 by Jure Zadravec / MJDD (GPL-2.0-or-later).
- * Version: 0.4.0
+ * Version: 0.4.1
  * Author: Hrvoje Puzin
  * Author URI: https://github.com/hpuzin
  * Text Domain: cx-sidrena
@@ -19,8 +19,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CX_SIDRENA_VERSION', '0.4.0' );
-define( 'CX_SIDRENA_DB_VERSION', 1 );
+define( 'CX_SIDRENA_VERSION', '0.4.1' );
+define( 'CX_SIDRENA_DB_VERSION', 2 );
 define( 'CX_SIDRENA_FILE', __FILE__ );
 define( 'CX_SIDRENA_PATH', plugin_dir_path( __FILE__ ) );
 define( 'CX_SIDRENA_URL', plugin_dir_url( __FILE__ ) );
@@ -48,6 +48,8 @@ CX_Sidrena_Cron_Ping::early();
 CX_Sidrena_History::register();
 
 CX_Sidrena_Dates::register();
+
+CX_Sidrena_Catalog::register();
 
 CX_Sidrena_Bulk::register();
 

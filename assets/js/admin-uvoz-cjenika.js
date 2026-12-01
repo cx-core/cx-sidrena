@@ -203,12 +203,13 @@
 	];
 	var MORE = [
 		{ key: 'marka', label: T.fBrand },
+		{ key: 'barkod', label: T.fBarcode },
 		{ key: 'jedinica', label: T.fUnit },
 		{ key: 'jedinica_cijena', label: T.fUnitPrice },
 		{ key: 'oblik', label: T.fSpecial }
 	];
 	var ALL_KEYS = ['sku', 'id', 'name', 'url', 'regular', 'sale', 'sidrena', 'datum', 'vrsta', 'poslovnica', 'jedinica',
-		'jedinica_cijena', 'marka', 'oblik', 'cjm', 'cjm_suffix', 'dostupnost'];
+		'jedinica_cijena', 'marka', 'barkod', 'oblik', 'cjm', 'cjm_suffix', 'dostupnost'];
 
 	var TILES = [
 		['new', T.tNew],
@@ -597,7 +598,7 @@
 		if (later) {
 			return T.T97b;
 		}
-		return p && p.default_date ? endDot(sprintf(T.T97, fmtDate(p.default_date))) : '';
+		return p && p.default_date ? endDot(sprintf(p.default_from === 'dates' ? T.T97d : T.T97, fmtDate(p.default_date))) : '';
 	};
 
 	function syncColumns() {

@@ -6,9 +6,31 @@ class CX_Sidrena_Catalog {
 
 	const OPTION_KEY = 'cx_sidrena_catalog';
 
+	const BASE_OPTION = 'cx_sidrena_catalog_base';
+
+	const STEP_OPTION = 'cx_sidrena_catalog_base_step';
+
+	const STEP_FACTOR = 13.7;
+
+	const BIG_FACTOR = 5.9;
+
+	const NEED_STEP = 67108864;
+
+	const LOCK_STALE = 300;
+
+	const RETRY_TTL = 900;
+
 	const SERVICE_FROM = '10.09.2026.';
 
 	const TEXT_FIELDS = array( 'naziv', 'sku', 'marka', 'naziv_posebnog_oblika', 'jedinica_mjere' );
+
+	private $step = null;
+
+	private $step_reserve = null;
+
+	private $step_result = '';
+
+	private static $step_shutdown = false;
 
 	private static $instance = null;
 
@@ -81,6 +103,38 @@ class CX_Sidrena_Catalog {
 		return hash( 'sha256', null === $raw ? '' : $raw );
 	}
 
+	private function history_state() {
+		$raw    = $this->stored_raw();
+		$stored = null === $raw ? array() : maybe_unserialize( $raw );
+		unset( $raw );
+		$out = array();
+		foreach ( is_array( $stored ) ? $stored : array() as $row ) {
+			$item = is_array( $row ) ? $this->history_item( $row ) : null;
+			if ( null !== $item ) {
+				$out[] = $item;
+			}
+		}
+
+		return $out;
+	}
+
+	private function history_item( $row ) {
+		$clean = $this->sanitize_row( $row, false );
+		if ( null === $clean || '' === $clean['id'] ) {
+			return null;
+		}
+		$item = array(
+			'id'         => $clean['id'],
+			'naziv'      => empty( $row['tekst'] ) ? CX_Sidrena_Money::legacy_text( $clean['naziv'] ) : $clean['naziv'],
+			'poslovnica' => $clean['poslovnica'],
+		);
+		foreach ( CX_Sidrena_History::CATALOG_KEYS as $field ) {
+			$item[ $field ] = $clean[ $field ];
+		}
+
+		return $item;
+	}
+
 	private function stored_raw() {
 		global $wpdb;
 
@@ -126,8 +180,12 @@ class CX_Sidrena_Catalog {
 			}
 		}
 
+		$before = $this->history_state();
 		update_option( self::OPTION_KEY, $clean, false );
 		$this->cached_all = $clean;
+		if ( $this->stored_raw() === maybe_serialize( $clean ) ) {
+			CX_Sidrena_History::record_catalog( $before, $clean, $used_ids );
+		}
 
 		if ( $queue && class_exists( 'CX_Sidrena_Export' ) ) {
 			CX_Sidrena_Export::instance()->queue_public_xml();
@@ -160,6 +218,10 @@ class CX_Sidrena_Catalog {
 			}
 
 			$own = $this->normalize_date( $row['sidrena_datum'] );
+			if ( null === $before && 'da' !== $row['od_prije'] && '' !== $own && self::ymd( $own ) === self::ymd( $today ) ) {
+				$own                  = '';
+				$row['sidrena_datum'] = '';
+			}
 			if ( null === $before && 'da' !== $row['od_prije'] && '' === $own ) {
 				if ( '' === $row['sidrena_cijena'] || $this->same_amount( $row['sidrena_cijena'], $row['cijena_redovna'] ) ) {
 					$row['dodano']         = $today;
@@ -347,7 +409,7 @@ class CX_Sidrena_Catalog {
 				$item['id']               = $row['id'];
 				$item['url']              = $row['url'];
 				$item['marka']            = $this->shown_marka( isset( $row['marka'] ) ? $row['marka'] : '' );
-				$item['barkod']           = '';
+				$item['barkod']           = 'usluga' === $item['vrsta'] ? '' : $row['barkod'];
 				$item['dostupnost']       = isset( $row['dostupnost'] ) ? $row['dostupnost'] : 'dostupno';
 				$item['jedinica_mjere']   = $legal['jedinica_mjere'];
 				$item['cijena_jedinice_mjere'] = CX_Sidrena_Money::two_decimals( $legal['cijena_jedinice_mjere'] );
@@ -385,6 +447,7 @@ class CX_Sidrena_Catalog {
 				'naziv'           => isset( $data['naziv'] ) ? $data['naziv'] : '',
 				'sku'             => isset( $data['sku'] ) ? $data['sku'] : '',
 				'marka'           => isset( $data['marka'] ) ? $data['marka'] : '',
+				'barkod'          => isset( $data['barkod'] ) ? $data['barkod'] : '',
 				'url'             => isset( $data['url'] ) ? $data['url'] : '',
 				'cijena_redovna'        => isset( $data['cijena_redovna'] ) ? $data['cijena_redovna'] : '',
 				'cijena_akcijska'       => isset( $data['cijena_akcijska'] ) ? $data['cijena_akcijska'] : '',
@@ -472,6 +535,10 @@ class CX_Sidrena_Catalog {
 			$row['marka'] = isset( $existing['marka'] ) ? $existing['marka'] : '';
 		} elseif ( '' === $row['marka'] && isset( $existing['marka'] ) ) {
 			$row['marka'] = $existing['marka'];
+		}
+
+		if ( ! array_key_exists( 'barkod', $data ) || '' === $row['barkod'] ) {
+			$row['barkod'] = isset( $existing['barkod'] ) ? $existing['barkod'] : '';
 		}
 
 		$incoming_stock = ( isset( $data['dostupnost'] ) && '' !== trim( (string) $data['dostupnost'] ) );
@@ -564,6 +631,7 @@ class CX_Sidrena_Catalog {
 		$naziv  = isset( $row['naziv'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['naziv'] ) ) : '';
 		$sku    = isset( $row['sku'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['sku'] ) ) : '';
 		$marka  = isset( $row['marka'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['marka'] ) ) : '';
+		$barkod = isset( $row['barkod'] ) ? (string) preg_replace( '/\s+/', '', CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['barkod'] ) ) ) : '';
 		$url    = isset( $row['url'] ) ? esc_url_raw( trim( (string) $row['url'] ), array( 'http', 'https' ) ) : '';
 		$reg         = isset( $row['cijena_redovna'] ) ? $this->normalize_price( $row['cijena_redovna'] ) : '';
 		$sale        = isset( $row['cijena_akcijska'] ) ? $this->normalize_price( $row['cijena_akcijska'] ) : '';
@@ -605,6 +673,7 @@ class CX_Sidrena_Catalog {
 			'naziv'           => $naziv,
 			'sku'             => $sku,
 			'marka'           => $marka,
+			'barkod'          => $barkod,
 			'url'             => $url,
 			'cijena_redovna'  => $reg,
 			'cijena_akcijska' => $sale,
@@ -662,7 +731,437 @@ class CX_Sidrena_Catalog {
 			return $custom;
 		}
 
+		return $this->base_date();
+	}
+
+	public function base_date() {
+		$known = $this->known_base();
+
+		return null !== $known ? $known['date'] : $this->settings_base();
+	}
+
+	public function base_source() {
+		$known = $this->known_base();
+
+		return null !== $known ? $known['from'] : 'settings';
+	}
+
+	private function known_base() {
+		$known = get_option( self::BASE_OPTION, false );
+		if ( ! is_array( $known ) || ! isset( $known['date'] ) ) {
+			return null;
+		}
+
+		return array(
+			'date' => (string) $known['date'],
+			'from' => isset( $known['from'] ) && 'dates' === $known['from'] ? 'dates' : 'settings',
+		);
+	}
+
+	public function base_rule() {
+		if ( CX_Sidrena_Plugin::woocommerce_active() && class_exists( 'CX_Sidrena_Dates' ) ) {
+			$dates = CX_Sidrena_Dates::get();
+			if ( $dates ) {
+				return array(
+					'date' => $this->normalize_date( $dates['other'] ),
+					'from' => 'dates',
+				);
+			}
+		}
+
+		return $this->settings_rule();
+	}
+
+	private function settings_rule() {
+		return array(
+			'date' => $this->settings_base(),
+			'from' => 'settings',
+		);
+	}
+
+	private function settings_base() {
 		return $this->normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) );
+	}
+
+	public static function register() {
+		add_action( 'update_option_' . CX_Sidrena_Settings::OPTION_KEY, array( __CLASS__, 'on_settings_change' ), 5, 2 );
+		add_action( 'add_option_' . CX_Sidrena_Settings::OPTION_KEY, array( __CLASS__, 'on_option_change' ), 5, 0 );
+		add_action( 'update_option_' . CX_Sidrena_Dates::OPTION, array( __CLASS__, 'on_option_change' ), 5, 0 );
+		add_action( 'add_option_' . CX_Sidrena_Dates::OPTION, array( __CLASS__, 'on_option_change' ), 5, 0 );
+		add_action( 'init', array( __CLASS__, 'on_init' ), 100, 0 );
+		add_action( 'activated_plugin', array( __CLASS__, 'on_woocommerce_switched' ), 10, 1 );
+		add_action( 'deactivated_plugin', array( __CLASS__, 'on_woocommerce_switched' ), 10, 1 );
+	}
+
+	public static function on_woocommerce_switched( $plugin ) {
+		$woo = defined( 'WC_PLUGIN_FILE' ) ? plugin_basename( WC_PLUGIN_FILE ) : 'woocommerce/woocommerce.php';
+		if ( (string) $plugin !== $woo && 'woocommerce/woocommerce.php' !== (string) $plugin ) {
+			return;
+		}
+		CX_Sidrena_Settings::instance()->flush();
+		if ( doing_action( 'deactivated_plugin' ) ) {
+			self::instance()->reconcile_base( self::instance()->settings_rule() );
+		} else {
+			self::instance()->reconcile_base();
+		}
+	}
+
+	public static function on_settings_change( $old ) {
+		CX_Sidrena_Settings::instance()->flush();
+		if ( false === get_option( self::BASE_OPTION, false ) ) {
+			$was = is_array( $old ) && isset( $old['default_date'] ) && '' !== trim( (string) $old['default_date'] ) ? (string) $old['default_date'] : CX_Sidrena_Settings::defaults()['default_date'];
+			add_option(
+				self::BASE_OPTION,
+				array(
+					'date' => self::instance()->normalize_date( $was ),
+					'from' => 'settings',
+				),
+				'',
+				true
+			);
+		}
+		self::on_option_change();
+	}
+
+	public static function on_option_change() {
+		CX_Sidrena_Settings::instance()->flush();
+		if ( did_action( 'init' ) && self::may_reconcile() ) {
+			self::instance()->reconcile_base();
+		}
+	}
+
+	public static function on_init() {
+		if ( self::may_reconcile() ) {
+			self::instance()->reconcile_base();
+		}
+	}
+
+	private static function may_reconcile() {
+		if ( wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			return true;
+		}
+
+		return is_admin() && function_exists( 'wp_get_current_user' ) && CX_Sidrena_Plugin::current_user_can_manage();
+	}
+
+	public function reconcile_base( $rule = null, $retry = false ) {
+		global $wpdb;
+		$known = $this->known_base();
+		$shown = null !== $known ? $known['date'] : $this->settings_base();
+		$rule  = is_array( $rule ) ? $rule : $this->base_rule();
+		if ( $shown === $rule['date'] ) {
+			if ( null === $known || $known['from'] !== $rule['from'] ) {
+				update_option( self::BASE_OPTION, $rule, true );
+			}
+			$this->clear_step();
+			$this->step_result = 'done';
+			return 0;
+		}
+
+		$held = $this->lock_row();
+		if ( null !== $held ) {
+			$p = explode( "\n", $held );
+			if ( (int) $p[0] > time() - self::LOCK_STALE ) {
+				$this->step_result = 'busy';
+				return -1;
+			}
+			if ( 1 === (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::BASE_OPTION . '.lock', $held ) ) && count( $p ) >= 8 ) {
+				$this->put_step( 'died', $p[1], $p[2], array( 'date' => $p[3], 'from' => $p[4] ), $p[5], (int) $p[6], (int) $p[7], 'lock', 0, (int) substr( (string) strrchr( $p[2], '|' ), 1 ) );
+				$this->step_result = 'died';
+				return -1;
+			}
+		}
+
+		wp_raise_memory_limit( 'admin' );
+		$size  = $this->stored_size();
+		$limit = (int) wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
+		$key   = $rule['date'] . '|' . $rule['from'] . '|' . $shown . '|' . $limit;
+		$print = $key . '|' . $size;
+		$state = $this->step_state();
+		$asked = null !== $state && $state['retry'] > 0 && $state['retry'] >= time() - self::RETRY_TTL;
+		$owner = is_admin() && ! wp_doing_ajax() && ! wp_doing_cron() && ! ( defined( 'WP_CLI' ) && WP_CLI );
+		$retry = $retry || ( $asked && $owner );
+		$keep  = $asked && ! $retry ? $state['retry'] : 0;
+		if ( ! $retry && null !== $state && ( 'died' === $state['status'] ? $state['key'] === $key : $state['print'] === $print ) ) {
+			$this->step_result = $state['status'];
+			return -1;
+		}
+		$estimate = (int) apply_filters( 'cx_sidrena_catalog_base_memory', (int) ceil( $size * self::STEP_FACTOR ), $size );
+		$big   = (int) ceil( $size * self::BIG_FACTOR );
+		$total = self::in_use() + max( 0, $estimate, $big );
+		$same  = null !== $state && $state['key'] === $key;
+		$peak  = $same ? $state['peak'] : 0;
+		$oom   = $same && false !== strpos( $state['error'], 'Allowed memory size' ) ? $state['error'] : '';
+		$size0 = $same && $state['size0'] > 0 ? $state['size0'] : 0;
+		$scale = $size0 > 0 ? $size / $size0 : 1;
+		if ( $peak > 0 ) {
+			$total = max( $total, (int) ceil( $peak * 1.1 * $scale ) );
+		}
+		if ( '' !== $oom && $limit > 0 ) {
+			$whole = $size0 <= 0 || 10 * $size > 9 * $size0;
+			$total = max( $total, (int) ceil( ( $limit + 1 ) * ( $whole ? max( 1, $scale ) : $scale ) ) );
+		}
+		$need = (int) ( ceil( $total / self::NEED_STEP ) * self::NEED_STEP );
+		if ( $limit >= 0 && $total > $limit ) {
+			$this->put_step( 'memory', $key, $print, $rule, $shown, $need, $limit, $oom, $peak, $size0, $keep );
+			$this->step_result = 'memory';
+			return -1;
+		}
+		if ( $limit > 0 && memory_get_usage( true ) + $big > $limit ) {
+			$this->step_result = 'later';
+			return -1;
+		}
+		if ( ! $this->lock( $key, $print, $rule, $shown, $need, $limit ) ) {
+			$this->step_result = 'busy';
+			return -1;
+		}
+		$this->step = array( $key, $print, $rule, $shown, $need, $limit, $size, $keep );
+		if ( ! self::$step_shutdown ) {
+			self::$step_shutdown = true;
+			register_shutdown_function( array( __CLASS__, 'on_step_shutdown' ) );
+		}
+		$this->step_reserve = str_repeat( ' ', 262144 );
+		try {
+			CX_Sidrena_Archive::no_db_cache();
+			$hash     = self::db_hash( 'option_value' );
+			$suppress = $wpdb->suppress_errors( true );
+			$got      = $wpdb->get_row( $wpdb->prepare( "SELECT option_value, {$hash} FROM {$wpdb->options} WHERE option_name = %s", self::OPTION_KEY ), ARRAY_N );
+			$wpdb->suppress_errors( $suppress );
+			$err = self::short_error( (string) $wpdb->last_error );
+			$wpdb->flush();
+			if ( null === $got && '' !== $err ) {
+				$this->put_step( 'died', $key, $print, $rule, $shown, $need, $limit, $err, 0, $size, $keep );
+				$this->step_result = 'died';
+				return -1;
+			}
+			$raw    = is_array( $got ) ? (string) $got[0] : null;
+			$sha    = is_array( $got ) ? (string) $got[1] : '';
+			$got    = null;
+			$stored = null === $raw ? array() : maybe_unserialize( $raw );
+			$raw    = null;
+			$stored = is_array( $stored ) ? $stored : array();
+			$given  = array();
+			$follow = 0;
+			foreach ( $stored as $i => $row ) {
+				$clean = is_array( $row ) ? $this->sanitize_row( $row, false ) : null;
+				if ( null === $clean || '' === $clean['id'] || 'usluga' === $clean['vrsta'] || '' !== $clean['sidrena_datum'] ) {
+					continue;
+				}
+				if ( '' === $clean['sidrena_cijena'] || '' === $shown ) {
+					++$follow;
+					continue;
+				}
+				$stored[ $i ]['sidrena_datum'] = $shown;
+				$given[ $i ]                   = $clean['id'];
+			}
+			if ( $given ) {
+				$done = $this->swap_catalog( $stored, $sha );
+				if ( true !== $done ) {
+					if ( 'changed' === $done ) {
+						$this->step_result = 'changed';
+					} else {
+						$this->put_step( 'died', $key, $print, $rule, $shown, $need, $limit, $done, 0, $size, $keep );
+						$this->step_result = 'died';
+					}
+					return -1;
+				}
+				$this->forget_cached_catalog();
+				CX_Sidrena_History::with(
+					array( 'type' => 'dates' ),
+					function () use ( $stored, $given ) {
+						foreach ( array_chunk( $given, CX_Sidrena_History::CHUNK, true ) as $part ) {
+							$old = array();
+							$new = array();
+							foreach ( $part as $i => $id ) {
+								$item = $this->history_item( $stored[ $i ] );
+								$new[] = $item;
+								$item['sidrena_datum'] = '';
+								$old[] = $item;
+							}
+							CX_Sidrena_History::record_catalog( $old, $new, array_fill_keys( array_values( $part ), true ) );
+						}
+					}
+				);
+			}
+			if ( $follow > 0 && class_exists( 'CX_Sidrena_Export' ) ) {
+				CX_Sidrena_Export::instance()->queue_public_xml();
+			}
+			update_option( self::BASE_OPTION, $rule, true );
+			$this->clear_step();
+			$this->step_result = 'done';
+		} catch ( Throwable $e ) {
+			$this->put_step( 'died', $key, $print, $rule, $shown, $need, $limit, $e->getMessage(), 0, $size, $keep );
+			$this->step_result = 'died';
+			return -1;
+		} finally {
+			$this->step_reserve = null;
+			$this->step         = null;
+			$this->unlock();
+		}
+
+		return count( $given );
+	}
+
+	private function swap_catalog( $stored, $sha ) {
+		global $wpdb;
+		$sql      = "UPDATE {$wpdb->options} SET option_value = '" . esc_sql( maybe_serialize( $stored ) ) . "' WHERE option_name = '" . esc_sql( self::OPTION_KEY ) . "' AND " . self::db_hash( 'option_value' ) . " = '" . esc_sql( $sha ) . "'";
+		$errors   = isset( $GLOBALS['EZSQL_ERROR'] ) && is_array( $GLOBALS['EZSQL_ERROR'] ) ? count( $GLOBALS['EZSQL_ERROR'] ) : 0;
+		$suppress = $wpdb->suppress_errors( true );
+		$done     = $wpdb->query( $sql );
+		$wpdb->suppress_errors( $suppress );
+		$sql = null;
+		$err = self::short_error( (string) $wpdb->last_error );
+		$wpdb->flush();
+		if ( isset( $GLOBALS['EZSQL_ERROR'] ) && is_array( $GLOBALS['EZSQL_ERROR'] ) && count( $GLOBALS['EZSQL_ERROR'] ) > $errors ) {
+			array_splice( $GLOBALS['EZSQL_ERROR'], $errors );
+		}
+		if ( 1 === (int) $done ) {
+			return true;
+		}
+		if ( false === $done ) {
+			return '' !== $err ? $err : 'error';
+		}
+		CX_Sidrena_Archive::no_db_cache();
+		$now = $wpdb->get_var( $wpdb->prepare( 'SELECT ' . self::db_hash( 'option_value' ) . " FROM {$wpdb->options} WHERE option_name = %s", self::OPTION_KEY ) );
+
+		return (string) $now !== $sha ? 'changed' : 'cas';
+	}
+
+	private static function db_hash( $column ) {
+		return defined( 'DB_ENGINE' ) && 'sqlite' === DB_ENGINE ? "MD5({$column})" : "SHA2({$column}, 256)";
+	}
+
+	private static function short_error( $error ) {
+		return substr( trim( (string) preg_replace( '/\s+/', ' ', wp_strip_all_tags( $error ) ) ), 0, 300 );
+	}
+
+	public function step_result() {
+		return $this->step_result;
+	}
+
+	public function step_running() {
+		$held = $this->lock_row();
+
+		return null !== $held && (int) explode( "\n", $held )[0] > time() - self::LOCK_STALE;
+	}
+
+	private function lock_row() {
+		global $wpdb;
+		CX_Sidrena_Archive::no_db_cache();
+		$held = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::BASE_OPTION . '.lock' ) );
+
+		return is_string( $held ) ? $held : null;
+	}
+
+	private function stored_size() {
+		global $wpdb;
+		CX_Sidrena_Archive::no_db_cache();
+
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT LENGTH(option_value) FROM {$wpdb->options} WHERE option_name = %s", self::OPTION_KEY ) );
+	}
+
+	private function forget_cached_catalog() {
+		$this->cached_all = null;
+		wp_cache_delete( self::OPTION_KEY, 'options' );
+		$all = wp_cache_get( 'alloptions', 'options' );
+		if ( is_array( $all ) && isset( $all[ self::OPTION_KEY ] ) ) {
+			unset( $all[ self::OPTION_KEY ] );
+			wp_cache_set( 'alloptions', $all, 'options' );
+		}
+	}
+
+	public function step_state() {
+		$s = get_option( self::STEP_OPTION, false );
+		if ( ! is_array( $s ) || ! isset( $s['status'], $s['key'], $s['print'] ) || ! in_array( $s['status'], array( 'memory', 'died' ), true ) ) {
+			return null;
+		}
+
+		return array(
+			'status' => (string) $s['status'],
+			'key'    => (string) $s['key'],
+			'print'  => (string) $s['print'],
+			'date'   => isset( $s['date'] ) ? (string) $s['date'] : '',
+			'from'   => isset( $s['from'] ) && 'dates' === $s['from'] ? 'dates' : 'settings',
+			'shown'  => isset( $s['shown'] ) ? (string) $s['shown'] : '',
+			'need'   => isset( $s['need'] ) ? (int) $s['need'] : 0,
+			'have'   => isset( $s['have'] ) ? (int) $s['have'] : 0,
+			'at'     => isset( $s['at'] ) ? (int) $s['at'] : 0,
+			'peak'   => isset( $s['peak'] ) ? (int) $s['peak'] : 0,
+			'error'  => isset( $s['error'] ) ? (string) $s['error'] : '',
+			'size0'  => isset( $s['size0'] ) ? (int) $s['size0'] : 0,
+			'retry'  => isset( $s['retry'] ) ? (int) $s['retry'] : 0,
+		);
+	}
+
+	private function put_step( $status, $key, $print, $rule, $shown, $need, $have, $error = '', $peak = 0, $size0 = 0, $retry = 0 ) {
+		update_option(
+			self::STEP_OPTION,
+			array(
+				'status' => $status,
+				'key'    => $key,
+				'print'  => $print,
+				'date'   => $rule['date'],
+				'from'   => $rule['from'],
+				'shown'  => $shown,
+				'need'   => (int) $need,
+				'have'   => (int) $have,
+				'at'     => time(),
+				'peak'   => (int) $peak,
+				'error'  => substr( $error, 0, 300 ),
+				'size0'  => (int) $size0,
+				'retry'  => (int) $retry,
+			),
+			true
+		);
+	}
+
+	private static function in_use() {
+		return (int) ( ceil( memory_get_usage( false ) / 2097152 ) * 2097152 ) + 2097152;
+	}
+
+	public function ask_retry() {
+		$s = get_option( self::STEP_OPTION, false );
+		if ( ! is_array( $s ) || null === $this->step_state() || $this->step_running() ) {
+			return false;
+		}
+		$s['retry'] = time();
+		update_option( self::STEP_OPTION, $s, true );
+
+		return true;
+	}
+
+	private function clear_step() {
+		if ( false !== get_option( self::STEP_OPTION, false ) ) {
+			delete_option( self::STEP_OPTION );
+		}
+	}
+
+	public static function on_step_shutdown() {
+		$self = self::instance();
+		if ( null === $self->step ) {
+			return;
+		}
+		$self->step_reserve = null;
+		list( $key, $print, $rule, $shown, $need, $have, $size, $keep ) = $self->step;
+		$self->step = null;
+		$e          = error_get_last();
+		$self->put_step( 'died', $key, $print, $rule, $shown, $need, $have, is_array( $e ) ? (string) $e['message'] : '', memory_get_peak_usage( true ), $size, $keep );
+		$self->unlock();
+	}
+
+	private function lock( $key, $print, $rule, $shown, $need, $have ) {
+		global $wpdb;
+		$value    = implode( "\n", array( time(), $key, $print, $rule['date'], $rule['from'], $shown, (int) $need, (int) $have ) );
+		$suppress = $wpdb->suppress_errors( true );
+		$ins      = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", self::BASE_OPTION . '.lock', $value ) );
+		$wpdb->suppress_errors( $suppress );
+
+		return (bool) $ins;
+	}
+
+	private function unlock() {
+		global $wpdb;
+		$wpdb->delete( $wpdb->options, array( 'option_name' => self::BASE_OPTION . '.lock' ) );
 	}
 
 	public function normalize_date( $date ) {

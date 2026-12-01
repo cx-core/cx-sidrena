@@ -74,7 +74,7 @@ $fmt_time  = function ( $ts ) {
 			<p class="cx-status__headline"><?php echo esc_html__( 'The price list is not published: the OIB, MBO or MIBPG is missing.', 'cx-sidrena' ); ?></p>
 			<p>
 				<?php echo esc_html__( 'The Pravilnik requires it in the name of every price list file. Until you enter it, no new price list is made and price changes are not published.', 'cx-sidrena' ); ?>
-				<?php if ( $export->ever_published() ) : ?>
+				<?php if ( $export->live_published() ) : ?>
 					<?php echo esc_html__( 'The last published price list stays public.', 'cx-sidrena' ); ?>
 				<?php endif; ?>
 			</p>
@@ -174,6 +174,15 @@ $fmt_time  = function ( $ts ) {
 	<?php
 	if ( null !== $cron_late ) {
 		printf( "<p class=\"cx-status__line\" id=\"cx-cron-late\">%s</p>\n\t", esc_html( CX_Sidrena_Cron_Watch::late_text( $cron_late ) ) );
+	}
+	$base_view = CX_Sidrena_Admin::base_step_view();
+	if ( null !== $base_view && 'success' !== $base_view[0] ) {
+		if ( $base_view[2] ) {
+			printf( "<p class=\"cx-status__line\" id=\"cx-base-step\">%1\$s · %2\$s</p>\n\t", esc_html( $base_view[1] ), CX_Sidrena_Admin::base_retry_button( 'button-link' ) );
+			CX_Sidrena_Admin::base_retry_form( 'status' );
+		} else {
+			printf( "<p class=\"cx-status__line\" id=\"cx-base-step\">%s</p>\n\t", esc_html( $base_view[1] ) );
+		}
 	}
 	$unpub = CX_Sidrena_Catalog::instance()->unpublished_services();
 	$lines = array();

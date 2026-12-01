@@ -49,10 +49,13 @@
 		return box.top < 1 && box.height > 0 ? { row: shown[found], top: box.top, height: box.height } : null;
 	};
 	var place = null;
+	var corrected = null;
 	var remember = function () {
-		if (width() === measured) {
-			place = reader();
+		if (width() !== measured || window.pageYOffset === corrected) {
+			return;
 		}
+		corrected = null;
+		place = reader();
 	};
 	var layouts = function () {
 		return tables.map(function (table) {
@@ -82,6 +85,7 @@
 			}
 			frame.style.minHeight = held;
 		});
+		var kept = false;
 		if (anchor && layouts() !== before) {
 			var now = anchor.row.getBoundingClientRect();
 			if (now.height > 0) {
@@ -89,9 +93,16 @@
 				if (Math.abs(now.top - want) >= 1) {
 					window.scrollBy(0, now.top - want);
 				}
+				kept = true;
 			}
 		}
-		place = reader();
+		if (kept) {
+			place = anchor;
+			corrected = window.pageYOffset;
+		} else {
+			place = reader();
+			corrected = null;
+		}
 	};
 
 	var queued = false;

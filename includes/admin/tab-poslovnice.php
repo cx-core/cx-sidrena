@@ -41,6 +41,11 @@ defined( 'ABSPATH' ) || exit;
 		$woo = CX_Sidrena_Plugin::woocommerce_active();
 
 		?>
+		<?php
+		foreach ( CX_Sidrena_Admin::saved_notices( 'outlets' ) as $saved_notice ) :
+			?>
+			<div class="notice notice-<?php echo esc_attr( $saved_notice[0] ); ?> inline" role="status"><p><?php echo esc_html( $saved_notice[1] ); ?></p></div>
+		<?php endforeach; ?>
 		<?php ?>
 		<div id="sidrena-poslovnice-refused" class="cx-field__msg sidrena-poslovnice__refused" role="alert" hidden></div>
 		<?php ?>
