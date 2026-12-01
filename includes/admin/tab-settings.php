@@ -442,7 +442,7 @@ $sample     = CX_Sidrena_Money::customer_date( '10.09.2026.' );
 					<label><input type="checkbox" form="<?php echo esc_attr( $f ); ?>" name="cx_sidrena_daily_xml" value="yes" <?php checked( 'yes' === $settings->get( 'daily_xml' ) ); ?> /> <?php echo esc_html__( 'Make a new price list every morning', 'cx-sidrena' ); ?></label>
 					<p class="description">
 						<?php
-						echo esc_html__( 'On by default. After 00:05 Croatian time the morning price list is made, before the legal deadline of 08:00, and stored in the archive under its official name.', 'cx-sidrena' );
+						echo esc_html__( 'On by default. After 00:05 Croatian time the morning price list is made, before the legal deadline of 11:00, and stored in the archive under its official name.', 'cx-sidrena' );
 						echo ' ';
 						if ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) {
 							echo esc_html__( 'DISABLE_WP_CRON is enabled, so system cron at 00:05 calls wp-cron.php.', 'cx-sidrena' );
@@ -496,6 +496,9 @@ $sample     = CX_Sidrena_Money::customer_date( '10.09.2026.' );
 				<th scope="row"><?php echo esc_html__( 'Scheduled tasks', 'cx-sidrena' ); ?></th>
 				<td>
 					<?php
+					// When it last ran and its longest pause in the last 24 hours (CX-SID-70), then, on its own line, how it is
+					// started, as before (Norman).
+					echo esc_html( CX_Sidrena_Cron_Watch::summary() ) . '<br />';
 					echo esc_html(
 						( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON )
 							? __( 'WP-Cron is disabled in wp-config.php (a server cron job is required)', 'cx-sidrena' )

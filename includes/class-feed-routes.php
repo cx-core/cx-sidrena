@@ -12,12 +12,118 @@ defined( 'ABSPATH' ) || exit;
  */
 class CX_Sidrena_Feed_Routes {
 
+	/** The cooldown of a visit's build (CX-SID-126, take_row()): one options row, and how long it holds. */
+	const COOLDOWN_ROW = 'cx_sidrena_rebuild.cooldown';
+	const COOLDOWN     = 900;
+
+	/**
+	 * A reader's own build (CX-SID-72, freshen_for_reader()): its turn (one row, "<unix time>" when taken, ":1" added when
+	 * its build is over), how long after it the next reader may build, how long a reader waits for a build, how late
+	 * 00:05 may be before a reader builds it, and the header of an answer that is not the current price list.
+	 */
+	const READER_ROW   = 'cx_sidrena_rebuild.reader';
+	const READER_GAP   = 60;
+	const READER_WAIT  = 20;
+	const DAILY_GRACE  = 900;
+	const STALE_HEADER = 'X-CX-Sidrena-Stale';
+
+	/**
+	 * This request is a GET of the price list's own address whose cookies were dropped at our load (CX-SID-72).
+	 *
+	 * @var bool
+	 */
+	private static $stripped = false;
+
 	/**
 	 * Singleton.
 	 *
 	 * @var self|null
 	 */
 	private static $instance = null;
+
+	/**
+	 * At the plugin's load (cx-sidrena.php), before the rest of our plugin and the plugins after it run (CX-SID-72): a GET
+	 * of the price list's own address in the current format (the live file of the webshop, a place or services, and the
+	 * page /sidrena-cjenik/ with a place's) becomes a visitor's, as the owner's build on the front (CX-SID-210). Its
+	 * cookies are emptied for this request only, so nobody is logged in and no plugin prices a customer of its own; the
+	 * answer sets no cookie, so the browser keeps its session and cart. The answer of those addresses never depended on
+	 * who reads it, so this holds on every such request, not only when its reader builds. Nothing else is touched: the
+	 * shop's pages, the archive, the other format's address, admin, AJAX, REST, cron, WP-CLI (Rook 4831).
+	 *
+	 * Decided from the request alone (no query, no rewrite yet): the path relative to home_url's (a site in a folder),
+	 * or the plain permalinks' arguments. A request it does not match is not built in by its reader
+	 * (freshen_for_reader()), so a logged-in request never builds (Argus C72-routes).
+	 */
+	public static function strip_reader_cookies() {
+		if ( ! self::is_reader_request() ) {
+			return;
+		}
+
+		self::$stripped = true;
+		$_COOKIE        = array();
+		unset( $_SERVER['HTTP_COOKIE'] );
+		if ( function_exists( 'header_register_callback' ) ) {
+			// Right before the headers go: whatever set a cookie meanwhile (a plugin on init, a session) is not sent.
+			header_register_callback(
+				static function () {
+					header_remove( 'Set-Cookie' );
+				}
+			);
+		}
+	}
+
+	/**
+	 * Whether this request's cookies were dropped at our load (strip_reader_cookies()).
+	 *
+	 * @return bool
+	 */
+	public static function reader_stripped() {
+		return self::$stripped;
+	}
+
+	/**
+	 * A GET of the front, not admin, AJAX, cron, WP-CLI, XML-RPC or REST, for a price list address in the current format.
+	 *
+	 * @return bool
+	 */
+	private static function is_reader_request() {
+		if ( 'GET' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : '' ) ) { // phpcs:ignore WordPress.Security
+			return false;
+		}
+		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) || ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+			return false;
+		}
+		if ( isset( $GLOBALS['pagenow'] ) && 'index.php' !== $GLOBALS['pagenow'] ) {
+			return false;
+		}
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput
+		if ( isset( $_GET['rest_route'] ) ) {
+			return false;
+		}
+		$format = CX_Sidrena_Settings::instance()->export_format();
+		if ( isset( $_GET['sidrena_cijena_xml'] ) ) {
+			$ext = isset( $_GET['sidrena_cijena_ext'] ) && is_string( $_GET['sidrena_cijena_ext'] ) ? $_GET['sidrena_cijena_ext'] : $format;
+			return $ext === $format;
+		}
+		if ( isset( $_GET['sidrena_cijena_cjenik'] ) ) {
+			return true;
+		}
+		// phpcs:enable
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : ''; // phpcs:ignore WordPress.Security
+		$path = rawurldecode( (string) strtok( str_replace( "\0", '', $uri ), '?' ) );
+		$home = untrailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+		if ( '' !== $home ) {
+			if ( 0 !== strpos( $path, $home . '/' ) ) {
+				return false;
+			}
+			$path = substr( $path, strlen( $home ) );
+		}
+		$stem = preg_quote( CX_Sidrena_Export::PUBLIC_STEM, '#' );
+		$page = preg_quote( CX_Sidrena_Export::CJENIK_SLUG, '#' );
+
+		return 1 === preg_match( '#^/' . $stem . '(?:-[A-Za-z0-9-]+)?\\.' . $format . '$#', $path )
+			|| 1 === preg_match( '#^/' . $page . '(?:/[A-Za-z0-9-]+)?/?$#', $path );
+	}
 
 	/**
 	 * @return self
@@ -195,12 +301,294 @@ class CX_Sidrena_Feed_Routes {
 			return;
 		}
 
-		if ( get_transient( CX_Sidrena_Export::REBUILD_COOLDOWN ) || CX_Sidrena_Export::instance()->rebuild_running() ) {
+		// Within the cooldown: nothing written and no DONOTCACHEDB, so the visit keeps a database query cache (Rook, 2925).
+		$held = $this->row_value( self::COOLDOWN_ROW );
+		if ( $this->row_holds( $held, self::COOLDOWN ) || CX_Sidrena_Export::instance()->rebuild_running() ) {
 			return;
 		}
 
-		CX_Sidrena_Export::instance()->queue_public_xml();
-		set_transient( CX_Sidrena_Export::REBUILD_COOLDOWN, 1, 15 * MINUTE_IN_SECONDS );
+		if ( '' !== $this->take_row( self::COOLDOWN_ROW, $held ) ) {
+			CX_Sidrena_Export::instance()->queue_public_xml();
+		}
+	}
+
+	/**
+	 * A row such as the cooldown of a visit's build (CX-SID-126): one options row, autoload no, "<unix time it was
+	 * taken>", read and written with $wpdb straight, as the rebuild lock (CX-SID-119). It was a transient; on a shop with W3 Total Cache's
+	 * object-cache.php and its object cache off a transient lives one request only (CX-SID-124), so no visit ever saw a
+	 * cooldown: each one after a build queued the next, and pulled a failed build's retry (5/15/60 min) to 5 s.
+	 *
+	 * Read with get_row(), not get_var(): get_var() gives null for an empty value too, and a row holding '' would then
+	 * look missing for ever: INSERT IGNORE never takes a row that is there, so no visit would queue a build again.
+	 *
+	 * The reader's turn (CX-SID-72) is a row of the same kind.
+	 *
+	 * @param string $row COOLDOWN_ROW or READER_ROW.
+	 * @return string|null The row's value, or null when there is none.
+	 */
+	private function row_value( $row ) {
+		global $wpdb;
+
+		$found = $wpdb->get_row( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $row ) ); // phpcs:ignore WordPress.DB
+
+		return is_object( $found ) ? (string) $found->option_value : null;
+	}
+
+	/**
+	 * Whether a row taken at $held still holds for $seconds. A time ahead of now (the clock was set back) does not hold.
+	 *
+	 * @param string|null $held    row_value().
+	 * @param int         $seconds How long it holds.
+	 * @return bool
+	 */
+	private function row_holds( $held, $seconds ) {
+		if ( null === $held ) {
+			return false;
+		}
+		$at = (int) $held;
+
+		return $at <= time() && $at > time() - $seconds;
+	}
+
+	/**
+	 * Take the cooldown: only the request whose own write changed the row gets it, so of many visits at once one queues
+	 * the build. INSERT IGNORE when there was no row, else an UPDATE that only succeeds while the row still holds what
+	 * was read. The decision is the write's result, never a read (Argus U1): a SELECT on a public visit may come from a
+	 * database query cache (W3 Total Cache, 180 s on S10), but writes are never cached there and each one empties its
+	 * options group, so a cached read is only older than the row: the write then misses and this visit queues nothing.
+	 *
+	 * @param string      $row  COOLDOWN_ROW or READER_ROW.
+	 * @param string|null $held The value read (row_value()).
+	 * @return string The value written when this request took it, else ''.
+	 */
+	private function take_row( $row, $held ) {
+		global $wpdb;
+
+		$now = (string) time();
+		if ( null === $held ) {
+			$suppress = $wpdb->suppress_errors( true );
+			$took     = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", $row, $now ) ); // phpcs:ignore WordPress.DB
+			$wpdb->suppress_errors( $suppress );
+		} else {
+			$took = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $now, $row, $held ) ); // phpcs:ignore WordPress.DB
+		}
+
+		return 1 === (int) $took ? $now : '';
+	}
+
+	/**
+	 * Before a price list address in the current format answers with its live file or page (CX-SID-72): when the price
+	 * list is out of date, its reader gets the new one, built in this request, or the previous one, whole, with
+	 * STALE_HEADER. Hrvoje 14.11.: a reader never gets the old price list when it can be helped, and the archive file of
+	 * the change is made at once (the build archives what it publishes).
+	 *
+	 * Out of date: a build was queued since the last one started (CX_Sidrena_Export::CHANGE_FIRST), failed builds wait for
+	 * their retry, or 00:05 on the legal clock passed more than DAILY_GRACE ago with no build since (cron does not run).
+	 * A build running in another request: the reader waits for it, at most READER_WAIT seconds. Otherwise the reader builds,
+	 * only when all hold: its cookies were dropped at our load (a visitor's build, never a logged-in one's; Argus U3),
+	 * no failed builds wait for their retry (CX-SID-119), the last whole build took at most READER_WAIT seconds
+	 * (CX_Sidrena_Export::TOOK_ROW), and it takes the readers' turn (READER_ROW: one reader in READER_GAP seconds; the
+	 * write decides, as the visit's cooldown of CX-SID-126). Readers that lost the turn wait for that build.
+	 *
+	 * The price list's meta (the archive name of the live file, the time a page shows) is taken as the state read found
+	 * it (meta_as_read(), 72 return 1), not as this request loaded it before it looked. The caller reads the file or the
+	 * page after this.
+	 *
+	 * The state is read past a database query cache (DONOTCACHEDB, only on these addresses; Rook, 72 option (a)): one
+	 * SELECT of our rows; nothing is written while the price list is current.
+	 *
+	 * @return bool True when the answer is not the current price list (the header is sent).
+	 */
+	public function freshen_for_reader() {
+		$export = CX_Sidrena_Export::instance();
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() || $export->waiting_for_legal_id() ) {
+			return false; // nothing is built there (CX-SID-28, 159): the answer as before
+		}
+
+		CX_Sidrena_Archive::no_db_cache();
+		$until = microtime( true ) + self::READER_WAIT;
+		$built = false;
+		while ( true ) {
+			$st = $this->reader_state();
+			$this->meta_as_read( $st['meta'] ); // before reader_stale(), whose 00:05 case reads the meta's 'generated'
+			$running = null !== $st['lock'] && (int) $st['lock'] > time() - CX_Sidrena_Export::REBUILD_STALE;
+			$turn    = $this->row_holds( $st['reader'], self::READER_GAP );
+			$pending = $turn && ! $this->turn_done( $st['reader'] );
+			if ( ! $running && ! $pending ) {
+				if ( ! $this->reader_stale( $st ) ) {
+					return false;
+				}
+				if ( $built || $turn || ! $this->reader_may_build( $st ) ) {
+					break;
+				}
+				$mine = $this->take_row( self::READER_ROW, $st['reader'] );
+				if ( '' !== $mine ) {
+					$this->reader_build();
+					$this->finish_turn( $mine );
+					$built = true;
+					continue;
+				}
+				// Another reader took the turn between our read and our write: wait for its build.
+			}
+			if ( microtime( true ) >= $until ) {
+				break;
+			}
+			usleep( 500000 );
+		}
+
+		if ( ! headers_sent() ) {
+			header( self::STALE_HEADER . ': 1' );
+		}
+
+		return true;
+	}
+
+	/**
+	 * The price list's meta as the state read found it (72, return 1). This request's copy was loaded with WordPress's
+	 * options, before the reader looked: a build in another worker that ended since (while the reader waited for it, or
+	 * just before its first look, the fix's pair: 3 of 20 readers) left the new files with the old copy, so the answer
+	 * named the new file with the address's own name, and a page gave the previous price list's time. When the copy is
+	 * not what the database holds, it is dropped (CX_Sidrena_Export::forget_cached_meta()) and read again. The meta is
+	 * read in the state's one query, with the lock: no build was between its files and its meta at that instant (a build
+	 * writes both while it holds the lock), so the file read right after has the bytes the meta names. A copy that is
+	 * current is kept, so a reader of a current price list costs no query more.
+	 *
+	 * @param string|null $raw The meta's row as the database holds it (null: no row, nothing done).
+	 * @return bool The copy was dropped (it was not the database's).
+	 */
+	private function meta_as_read( $raw ) {
+		if ( null === $raw ) {
+			return false;
+		}
+		$export = CX_Sidrena_Export::instance();
+		if ( maybe_unserialize( $raw ) === $export->get_public_meta() ) {
+			return false;
+		}
+		$export->forget_cached_meta();
+
+		return true;
+	}
+
+	/**
+	 * The meta's row read from the database now, past a query cache (live_download_name()).
+	 *
+	 * @return string|null
+	 */
+	private function meta_row() {
+		global $wpdb;
+
+		CX_Sidrena_Archive::no_db_cache();
+		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", CX_Sidrena_Export::PUBLIC_OPTION ) ); // phpcs:ignore WordPress.DB
+
+		return null === $raw ? null : (string) $raw;
+	}
+
+	/**
+	 * Our rows the reader decides on, in one query: the rebuild lock, the run of changes, failed builds, how long the
+	 * last build took, the readers' turn, and the price list's meta (meta_as_read()). Each null when there is none.
+	 *
+	 * @return array{lock:?string, first:?string, fails:?string, took:?string, reader:?string, meta:?string}
+	 */
+	private function reader_state() {
+		global $wpdb;
+
+		$names = array(
+			'lock'   => CX_Sidrena_Export::REBUILD_LOCK_ROW,
+			'first'  => CX_Sidrena_Export::CHANGE_FIRST,
+			'fails'  => CX_Sidrena_Export::RETRY_OPTION,
+			'took'   => CX_Sidrena_Export::TOOK_ROW,
+			'reader' => self::READER_ROW,
+			'meta'   => CX_Sidrena_Export::PUBLIC_OPTION,
+		);
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name IN ( %s, %s, %s, %s, %s, %s )", array_values( $names ) ) ); // phpcs:ignore WordPress.DB
+		$by    = array();
+		foreach ( (array) $rows as $row ) {
+			$by[ (string) $row->option_name ] = (string) $row->option_value;
+		}
+		$out = array();
+		foreach ( $names as $key => $name ) {
+			$out[ $key ] = isset( $by[ $name ] ) ? $by[ $name ] : null;
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Whether the live price list may not be the current one (freshen_for_reader()).
+	 *
+	 * @param array<string, ?string> $st reader_state().
+	 * @return bool
+	 */
+	private function reader_stale( $st ) {
+		if ( null !== $st['first'] || (int) $st['fails'] > 0 ) {
+			return true;
+		}
+		if ( 'yes' !== CX_Sidrena_Settings::instance()->get( 'daily_xml' ) ) {
+			return false;
+		}
+		// Today's 00:05 on the legal clock, as Status's red banner (CX-SID-70): the build of the morning has not run.
+		$run = ( new DateTimeImmutable( 'now', CX_Sidrena_Archive::legal_timezone() ) )
+			->setTime( CX_Sidrena_Export::DAILY_HOUR, CX_Sidrena_Export::DAILY_MINUTE )
+			->getTimestamp();
+		if ( time() < $run + self::DAILY_GRACE ) {
+			return false;
+		}
+		$meta = CX_Sidrena_Export::instance()->get_public_meta();
+
+		return ( isset( $meta['generated'] ) ? (int) $meta['generated'] : 0 ) < $run;
+	}
+
+	/**
+	 * Whether this reader may build (freshen_for_reader()), the readers' turn aside.
+	 *
+	 * @param array<string, ?string> $st reader_state().
+	 * @return bool
+	 */
+	private function reader_may_build( $st ) {
+		return self::$stripped && (int) $st['fails'] < 1 && null !== $st['took'] && ctype_digit( $st['took'] ) && (int) $st['took'] <= self::READER_WAIT;
+	}
+
+	/**
+	 * @param string|null $held The readers' turn row.
+	 * @return bool Its build is over ("<time>:1").
+	 */
+	private function turn_done( $held ) {
+		return null !== $held && ':1' === substr( $held, -2 );
+	}
+
+	/**
+	 * The turn's build is over: only our own value is changed (a reader 60 s later may have taken it again).
+	 *
+	 * @param string $mine The value take_row() wrote.
+	 */
+	private function finish_turn( $mine ) {
+		global $wpdb;
+
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $mine . ':1', self::READER_ROW, $mine ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * The reader's build: the build cron runs (the lock, the fingerprint, the archive, the page caches), to its end also
+	 * when the reader goes away, with the memory an admin build had (as CX-SID-210's front build), and nothing it prints
+	 * reaches the answer. A failure leaves the previous files and queues its retry (CX-SID-119).
+	 */
+	private function reader_build() {
+		ignore_user_abort( true );
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 120 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, Squiz.PHP.DiscouragedFunctions
+		}
+		wp_raise_memory_limit( 'admin' );
+		$level = ob_get_level();
+		ob_start();
+		try {
+			CX_Sidrena_Export::instance()->regenerate_public_xml();
+		} catch ( Throwable $e ) {
+			unset( $e ); // the build turns its own failures into a WP_Error; anything else leaves the previous files
+		} finally {
+			while ( ob_get_level() > $level ) {
+				ob_end_clean();
+			}
+		}
 	}
 
 	/**
@@ -281,6 +669,7 @@ class CX_Sidrena_Feed_Routes {
 					$this->serve_no_services( '', $vrsta );
 					$this->serve_missing_public_feed( $ext );
 				}
+				$this->freshen_live( $ext );
 				$this->serve_live_file( $path, '', $vrsta, $ext );
 				return;
 			}
@@ -305,7 +694,20 @@ class CX_Sidrena_Feed_Routes {
 			$this->serve_missing_public_feed( $ext );
 		}
 
+		$this->freshen_live( $ext );
 		$this->serve_live_file( $path, '', $vrsta, $ext );
+	}
+
+	/**
+	 * A live file in the current format is about to be served: its reader may freshen it (CX-SID-72). The other format's
+	 * address is a redirect (serve_live_file()) and reads no state.
+	 *
+	 * @param string $ext Requested xml|csv.
+	 */
+	private function freshen_live( $ext ) {
+		if ( CX_Sidrena_Feed_Files::instance()->export_format() === $ext ) {
+			$this->freshen_for_reader();
+		}
 	}
 
 	/**
@@ -409,7 +811,8 @@ class CX_Sidrena_Feed_Routes {
 	 * (current_file_name()). Otherwise, as before 163, the last build's name of that file (services: the services file's,
 	 * never the goods file's), but only when no archive file of that name holds other bytes: a live file someone else
 	 * wrote (a move back to MJDD and over again) is never passed off as one of ours (Argus L6). Then the address's own
-	 * name, which claims nothing.
+	 * name, which claims nothing. Before those, when the bytes are not the file the meta names, the meta is read once
+	 * more from the database (CX-SID-72 return 1: a build in another worker that ended since).
 	 *
 	 * @param string                    $oznaka Outlet code, empty for the webshop.
 	 * @param string                    $vrsta  proizvod (main address) or usluga.
@@ -422,6 +825,15 @@ class CX_Sidrena_Feed_Routes {
 		$name = $this->current_file_name( $oznaka, $vrsta, $ext, $sha );
 		if ( '' !== $name ) {
 			return $name;
+		}
+		// The bytes are not the file this request's meta names (72 return 1; Argus, Addendum 5; Rook): a build in another
+		// worker may have ended after the reader's state read and before its file read, so the meta it took is the
+		// previous one. Read once more from the database, only here: a current read costs nothing more.
+		if ( $this->meta_as_read( $this->meta_row() ) ) {
+			$name = $this->current_file_name( $oznaka, $vrsta, $ext, $sha );
+			if ( '' !== $name ) {
+				return $name;
+			}
 		}
 
 		$arch = CX_Sidrena_Archive::instance();
@@ -715,6 +1127,7 @@ class CX_Sidrena_Feed_Routes {
 			$this->serve_missing_public_feed( $ext );
 		}
 
+		$this->freshen_live( $ext );
 		$this->serve_live_file( $path, $oznaka, $vrsta, $ext, $outlet );
 	}
 
@@ -1207,6 +1620,18 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	/**
+	 * A scope's page file is there as read_cjenik_snapshot() wants it (readable, not empty), not read yet.
+	 *
+	 * @param string $oznaka Outlet code, empty for the full catalog.
+	 * @return bool
+	 */
+	private function cjenik_page_written( $oznaka ) {
+		$path = CX_Sidrena_Feed_Files::instance()->get_cjenik_html_path( $oznaka );
+
+		return '' !== $path && is_readable( $path ) && filesize( $path ) > 0;
+	}
+
+	/**
 	 * Public HTML pricelist. Standalone catalogs always have it; Woo shops only when the setting is on.
 	 */
 	public function serve_cjenik_page() {
@@ -1231,7 +1656,14 @@ class CX_Sidrena_Feed_Routes {
 			}
 		}
 
-		$snapshot = CX_Sidrena_Feed_Files::instance()->read_cjenik_snapshot( $oznaka );
+		// Out of date: its reader may build it, or wait for a build in another worker (CX-SID-72), and the page is read
+		// after that, as the file is. Read before it, a reader that waited for another worker's build gave the previous
+		// table (Argus, 72 return 1). Whether there is a page at all is known before: a missing one stays as it was.
+		$snapshot = null;
+		if ( $this->cjenik_page_written( $oznaka ) ) {
+			$this->freshen_for_reader();
+			$snapshot = CX_Sidrena_Feed_Files::instance()->read_cjenik_snapshot( $oznaka );
+		}
 		if ( null === $snapshot ) {
 			$this->schedule_public_rebuild();
 			$this->serve_cjenik_pending_page();
@@ -1256,8 +1688,9 @@ class CX_Sidrena_Feed_Routes {
 			: CX_Sidrena_Archive::legal_date( 'd.m.Y.' );
 
 		header( 'Content-Type: text/html; charset=utf-8' );
-		header( 'Cache-Control: public, max-age=300' );
-		// Never kept by a page cache: the page changes at every build and nothing tells the cache (CX-SID-141).
+		// Not kept by a browser or a CDN either (CX-SID-72, G13): before 72 'public, max-age=300' let a browser show a
+		// price list five minutes old. Never kept by a page cache: the page changes at every build (CX-SID-141).
+		nocache_headers();
 		CX_Sidrena_Page_Cache::no_cache();
 
 		echo '<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" />';

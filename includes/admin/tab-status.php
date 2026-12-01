@@ -17,6 +17,7 @@ $settings_url = add_query_arg( array( 'page' => 'sidrena-cijena', 'tab' => 'sett
 $page_no   = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 $list      = $status->page_of_problems( $page_no );
 $takeover  = $status->takeover();
+$cron_late = $status->cron_late(); // CX-SID-70
 $ready     = $status->fill_ready();
 $running   = $status->running_fill();
 $n_missing = count( $scan['missing'] );
@@ -185,6 +186,12 @@ $fmt_time  = function ( $ts ) {
 	<?php endif; ?>
 
 	<?php
+	// CX-SID-70: WP-cron's longest pause in the last 24 hours was over an hour. Yellow like the address line: a warning that
+	// never blocks (Kai 3345). Printed here, not as a block of its own, so that with cron running the page is
+	// what it was, byte for byte (Argus C70-screen).
+	if ( null !== $cron_late ) {
+		printf( "<p class=\"cx-status__line\" id=\"cx-cron-late\">%s</p>\n\t", esc_html( CX_Sidrena_Cron_Watch::late_text( $cron_late ) ) );
+	}
 	// CX-SID-130 (Kai B, Norman 3113 S): a service that is offered but not in the price list is the owner's omission
 	// (1584 art. 3(1)), said one line per service, or one line for more than three.
 	$unpub = CX_Sidrena_Catalog::instance()->unpublished_services();

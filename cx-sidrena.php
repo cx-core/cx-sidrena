@@ -3,7 +3,7 @@
  * Plugin Name: CX Sidrena
  * Plugin URI: https://github.com/cx-core/cx-sidrena
  * Description: Bazna cijena (sidrena cijena) for Croatian WooCommerce shops, with the lowest price in the 30 days before a sale and a public pricelist. Based on MJDD Sidrena i bazna cijena 1.26.0 by Jure Zadravec / MJDD (GPL-2.0-or-later).
- * Version: 0.3.4
+ * Version: 0.4.0
  * Author: Hrvoje Puzin
  * Author URI: https://github.com/hpuzin
  * Text Domain: cx-sidrena
@@ -19,7 +19,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CX_SIDRENA_VERSION', '0.3.4' );
+define( 'CX_SIDRENA_VERSION', '0.4.0' );
 // Schema of our own tables (includes/class-history.php). Raise it when a table changes; plugins_loaded then upgrades.
 define( 'CX_SIDRENA_DB_VERSION', 1 );
 define( 'CX_SIDRENA_FILE', __FILE__ );
@@ -45,6 +45,12 @@ require_once CX_SIDRENA_PATH . 'includes/class-sale-rule.php';
 // The owner's price list build on the shop's front, as a visitor (CX-SID-210): a request with a valid token drops its
 // cookies here, before the rest of our plugin and the plugins after it run.
 CX_Sidrena_Export::front_build_early();
+// The price list's own addresses are read as a visitor (CX-SID-72): their cookies dropped here too, so a reader who builds
+// an out-of-date price list builds the customer's.
+CX_Sidrena_Feed_Routes::strip_reader_cookies();
+// Cron without a cron (CX-SID-223): a visitor's ping and the daily address on the front, ping 2 in wp-cron.php, decided
+// here, before the plugins after ours load (a ping turned away ends here), and the start of every cron request.
+CX_Sidrena_Cron_Ping::early();
 
 // Price history: hooked here, before other plugins load, so whatever they write while loading is recorded too.
 CX_Sidrena_History::register();

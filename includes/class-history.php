@@ -36,8 +36,14 @@ final class CX_Sidrena_History {
 	/** Failed writes to the history: count, last message, time. Shown on Status; a save never fails because of it. */
 	const ERRORS_OPTION = 'cx_sidrena_history_errors';
 
-	/** A failed schema install is retried after this transient expires, not on every request. */
-	const RETRY_TRANSIENT = 'cx_sidrena_schema_retry';
+	/**
+	 * A failed schema install is retried an hour after it failed, not on every request (CX-SID-126): one options row,
+	 * autoload no, "<unix time of the failure>", written and read with $wpdb straight. It was a transient, and on a shop
+	 * with W3 Total Cache's object-cache.php and its object cache off a transient lives one request only (CX-SID-124):
+	 * every request ran dbDelta again and wrote its error.
+	 */
+	const RETRY_ROW  = 'cx_sidrena_schema.retry';
+	const RETRY_WAIT = 3600; // an hour
 
 	/** Source of the bazna cijena of a product or variation. */
 	const IZVOR_META = '_cx_sidrena_izvor';
@@ -184,10 +190,44 @@ final class CX_Sidrena_History {
 		if ( (int) get_option( self::DB_VERSION_OPTION, 0 ) >= CX_SIDRENA_DB_VERSION ) {
 			return;
 		}
-		if ( get_transient( self::RETRY_TRANSIENT ) ) {
+		if ( self::retry_waits() ) {
 			return;
 		}
 		self::install();
+	}
+
+	/**
+	 * Whether the last failed install was less than RETRY_WAIT ago. A time ahead of now (the clock was set back) does not
+	 * wait. Nothing is taken before an attempt: a request that dies while installing must not keep the next attempt away
+	 * for an hour, while the price history records nothing. Two requests at once both run dbDelta, as before.
+	 *
+	 * @return bool
+	 */
+	private static function retry_waits() {
+		global $wpdb;
+
+		$failed = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::RETRY_ROW ) ); // phpcs:ignore WordPress.DB
+		if ( null === $failed ) {
+			return false;
+		}
+		$at = (int) $failed;
+
+		return $at <= time() && $at > time() - self::RETRY_WAIT;
+	}
+
+	/**
+	 * The install failed now: the next attempt in RETRY_WAIT. An UPDATE, or a new row when there was none.
+	 */
+	private static function retry_later() {
+		global $wpdb;
+
+		$now = (string) time();
+		$set = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s", $now, self::RETRY_ROW ) ); // phpcs:ignore WordPress.DB
+		if ( ! $set ) {
+			$suppress = $wpdb->suppress_errors( true );
+			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", self::RETRY_ROW, $now ) ); // phpcs:ignore WordPress.DB
+			$wpdb->suppress_errors( $suppress );
+		}
 	}
 
 	/**
@@ -254,10 +294,11 @@ KEY started_at (started_at)
 
 		if ( ! $ok ) {
 			self::fail( 'schema: ' . $wpdb->last_error );
-			set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+			self::retry_later();
 			return false;
 		}
 
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", self::RETRY_ROW ) ); // phpcs:ignore WordPress.DB
 		update_option( self::DB_VERSION_OPTION, CX_SIDRENA_DB_VERSION, true );
 		if ( ! get_option( self::SINCE_OPTION ) ) {
 			update_option( self::SINCE_OPTION, time(), false );

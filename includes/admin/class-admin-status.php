@@ -42,9 +42,11 @@ class CX_Sidrena_Admin_Status {
 	const DISPLAY_TTL = 7 * DAY_IN_SECONDS;
 
 	/**
-	 * Hour by which the day's price list must be public (NN 101/2026: before 08:00).
+	 * Hour by which the day's price list must be public, on the legal clock: a changed price list "najkasnije do
+	 * 11.00 sati na dan izmjene" (Pravilnik o cjeniku, NN 132/2026-1584, art. 3(5)). The earlier hour came from NN
+	 * 101/2026, which no longer applies; red before 11:00 would call a shop non-compliant that is not (Kai 3345, CX-SID-70).
 	 */
-	const DEADLINE_HOUR = 8;
+	const DEADLINE_HOUR = 11;
 
 	/**
 	 * A queued first build overdue by more than this means WP-cron does not run (CX-SID-68): a server cron every 15
@@ -485,7 +487,7 @@ class CX_Sidrena_Admin_Status {
 			return null;
 		}
 
-		// The morning build runs at 00:05 on the legal clock (CX_Sidrena_Export::next_daily_timestamp), and the 08:00
+		// The morning build runs at 00:05 on the legal clock (CX_Sidrena_Export::next_daily_timestamp), and the 11:00
 		// deadline is the law's: both on that clock, not the site's. On a site left on UTC the build runs at 23:05 UTC
 		// the evening before, which is earlier than "today 00:05 UTC", so the banner was red every morning.
 		$tz   = CX_Sidrena_Archive::legal_timezone();
@@ -504,6 +506,21 @@ class CX_Sidrena_Admin_Status {
 		}
 
 		return __( 'Scheduled tasks did not run.', 'cx-sidrena' );
+	}
+
+	/**
+	 * Yellow: WP-cron's longest pause in the last 24 hours was over an hour (CX_Sidrena_Cron_Watch, CX-SID-70). Not on
+	 * a B2B shop (it publishes no price list, CX-SID-28) and not without a bazna (nothing to build yet), as the red.
+	 *
+	 * @param int|null $now Unix time (tests); null = now.
+	 * @return array|null What CX_Sidrena_Cron_Watch::late() gives, or null when not yellow.
+	 */
+	public function cron_late( $now = null ) {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() || $this->scan()['with'] < 1 ) {
+			return null;
+		}
+
+		return CX_Sidrena_Cron_Watch::late( $now );
 	}
 
 	/**

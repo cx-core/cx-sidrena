@@ -26,8 +26,21 @@ class CX_Sidrena_Export {
 	const REWRITE_OPTION   = 'cx_sidrena_rewrite_ver';
 	const REWRITE_VERSION  = '11';
 	const REBUILD_LOCK     = 'cx_sidrena_rebuild_lock'; // the lock of 0.2.2 and before (a transient); still respected
-	const REBUILD_COOLDOWN = 'cx_sidrena_rebuild_cooldown';
 	const CHANGE_DELAY     = 60;
+	// A run of changes closer together than CHANGE_DELAY (stock every few seconds) pushes the build on, but never further
+	// than CHANGE_MAX_WAIT from the first change of the run, whose time is in CHANGE_FIRST (autoload no). Every build
+	// deletes it as it starts (CX-SID-71).
+	const CHANGE_FIRST     = 'cx_sidrena_change_first';
+	const CHANGE_MAX_WAIT  = 300;
+	// Since CX-SID-72 every queued build starts a run too (queue_public_xml()): while CHANGE_FIRST is there, the price
+	// list is out of date, and its reader may build it (CX_Sidrena_Feed_Routes::freshen_for_reader()). How long the last
+	// whole build took, in seconds (autoload no): a reader builds only when that fits in its wait.
+	const TOOK_ROW         = 'cx_sidrena_build_took';
+	// The tick (CX-SID-71): every 15 minutes, a build when what the price list is made of changed without a hook
+	// (CX_Sidrena_Fingerprint). Its own interval, as the server cron of the instructions.
+	const TICK_HOOK        = 'cx_sidrena_tick';
+	const TICK_SCHEDULE    = 'cx_sidrena_15min';
+	const TICK_INTERVAL    = 900;
 	// The rebuild lock (CX-SID-119): a row in the options table, "<time>:<token>". One request wins the insert; a lock
 	// older than REBUILD_STALE was left by a build that died, and exactly one request takes it over.
 	const REBUILD_LOCK_ROW = 'cx_sidrena_rebuild.lock';
@@ -94,6 +107,9 @@ class CX_Sidrena_Export {
 		add_action( 'init', array( $this, 'register_rewrite' ) );
 		add_action( 'admin_init', array( $this, 'maybe_flush_rewrites' ) );
 		add_action( 'init', array( $this, 'sync_daily_schedule' ), 20 );
+		add_filter( 'cron_schedules', array( __CLASS__, 'cron_schedules' ) );
+		add_action( 'init', array( $this, 'sync_tick' ), 20 );
+		add_action( self::TICK_HOOK, array( $this, 'run_tick' ) );
 		add_action( 'init', array( $this, 'maybe_ensure_public_xml_on_init' ), 30 );
 		add_action( self::DAILY_HOOK, array( $this, 'run_daily_regenerate' ) );
 		add_action( self::GENERATE_HOOK, array( $this, 'run_queued_generate' ) );
@@ -108,9 +124,14 @@ class CX_Sidrena_Export {
 			add_action( 'untrashed_post', array( $this, 'queue_feed_after_product_post' ) );
 			add_action( 'before_delete_post', array( $this, 'queue_feed_after_product_post' ) );
 		}
-		// A settings change that changes what is published: B2B on or off, the availability column (CX-SID-28). Caught
-		// on the option itself, so it works whoever writes it (the Settings form, CX-SID-31's switch, WP-CLI).
+		// A settings change: B2B on or off (CX-SID-28), anything else queues a build (CX-SID-71). Caught on the option
+		// itself, so it works whoever writes it (the Settings form, CX-SID-31's switch, WP-CLI). The option written for
+		// the first time (add_option: after a purge) fires add_option_*, not update_option_*.
 		add_action( 'update_option_' . CX_Sidrena_Settings::OPTION_KEY, array( $this, 'after_settings_change' ), 10, 2 );
+		add_action( 'add_option_' . CX_Sidrena_Settings::OPTION_KEY, array( $this, 'after_settings_added' ), 10, 2 );
+		// Dates (CX-SID-71, 137): the date of every product without one of its own follows them.
+		add_action( 'update_option_' . CX_Sidrena_Dates::OPTION, array( $this, 'queue_public_xml' ), 10, 0 );
+		add_action( 'add_option_' . CX_Sidrena_Dates::OPTION, array( $this, 'queue_public_xml' ), 10, 0 );
 		add_action( 'cx_sidrena_b2b_only_changed', array( $this, 'apply_b2b_only' ) );
 		add_filter( 'query_vars', array( $this, 'register_query_var' ) );
 		add_action( 'parse_request', array( $this, 'maybe_serve_public_xml' ), 0 );
@@ -407,6 +428,68 @@ class CX_Sidrena_Export {
 	}
 
 	/**
+	 * The tick's interval (CX-SID-71). Its name is not translated: only cron tools show it.
+	 *
+	 * @param array<string, array<string, mixed>> $schedules WordPress's schedules.
+	 * @return array<string, array<string, mixed>>
+	 */
+	public static function cron_schedules( $schedules ) {
+		$schedules = is_array( $schedules ) ? $schedules : array();
+		$schedules[ self::TICK_SCHEDULE ] = array(
+			'interval' => self::TICK_INTERVAL,
+			'display'  => 'CX Sidrena: 15 min',
+		);
+
+		return $schedules;
+	}
+
+	/**
+	 * One tick event every 15 minutes, none on a B2B shop (nothing is published there). A request that finds it in place
+	 * reads the cron array WordPress already holds and writes nothing.
+	 */
+	public function sync_tick() {
+		$next = wp_next_scheduled( self::TICK_HOOK );
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			if ( $next ) {
+				wp_clear_scheduled_hook( self::TICK_HOOK );
+			}
+			return;
+		}
+
+		if ( $next && self::TICK_SCHEDULE === wp_get_schedule( self::TICK_HOOK ) ) {
+			return;
+		}
+
+		wp_clear_scheduled_hook( self::TICK_HOOK );
+		wp_schedule_event( time() + self::TICK_INTERVAL, self::TICK_SCHEDULE, self::TICK_HOOK );
+	}
+
+	/**
+	 * The tick (CX-SID-71): a build when what the price list is made of differs from what the last build was made of,
+	 * e.g. a price an ERP wrote straight into the database. Pravilnik 1584 art. 3(5): a changed price list is published
+	 * by 11:00 on the day of the change, not at the next 00:05.
+	 *
+	 * Nothing while there is no reason to look: a B2B shop (a stale event), a build already queued (it saves its own
+	 * fingerprint) or running, failed builds waiting for their retry (CX-SID-119's 5, 15, 60 minutes rule; a build from
+	 * every tick would be every 15 minutes, Rook Q1), and a shop without its OIB, whose builds are refused (CX-SID-159).
+	 */
+	public function run_tick() {
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() || wp_next_scheduled( self::GENERATE_HOOK ) ) {
+			return;
+		}
+		if ( (int) get_option( self::RETRY_OPTION, 0 ) > 0 || $this->waiting_for_legal_id() || $this->rebuild_running() ) {
+			return;
+		}
+
+		$now = CX_Sidrena_Fingerprint::compute();
+		if ( '' === $now || CX_Sidrena_Fingerprint::stored() === $now ) {
+			return;
+		}
+
+		$this->queue_public_xml();
+	}
+
+	/**
 	 * Cron callback, 00:05: the morning file. The build archives what it publishes (CX_Sidrena_Archive::publish()),
 	 * then the archive's upkeep (CX_Sidrena_Archive::maintain()).
 	 */
@@ -428,7 +511,8 @@ class CX_Sidrena_Export {
 	}
 
 	/**
-	 * Queue a one-off public XML build (activation / first run).
+	 * Queue a one-off public XML build (activation, a setting, Dates, places, the tick, a visit to a missing file). The
+	 * price list is out of date from now until a build starts (CHANGE_FIRST, CX-SID-72).
 	 */
 
 	public function queue_public_xml() {
@@ -436,8 +520,26 @@ class CX_Sidrena_Export {
 			return;
 		}
 
+		$this->change_started( time() );
 		// A build already due within a minute is enough (a change's); a retry an hour away is not (CX-SID-119).
 		$this->queue_build( 5, self::CHANGE_DELAY );
+	}
+
+	/**
+	 * The start of the run of changes (CHANGE_FIRST): the one there is, or this change's.
+	 *
+	 * @param int $now Now.
+	 * @return int The run's start.
+	 */
+	private function change_started( $now ) {
+		$first = get_option( self::CHANGE_FIRST, false );
+		// None yet, or not a time this code wrote (a string, a time ahead of the clock): this change starts the run.
+		if ( ! is_numeric( $first ) || (int) $first > $now ) {
+			update_option( self::CHANGE_FIRST, $now, false );
+			return $now;
+		}
+
+		return (int) $first;
 	}
 
 	/**
@@ -805,16 +907,38 @@ class CX_Sidrena_Export {
 	/**
 	 * Rebuild the public file a minute after the last price, sale, or stock change.
 	 *
-	 * Each new change pushes the single cron event forward, so a burst of saves
-	 * writes the catalog once. The daily 00:05 job is a separate hook and stays.
+	 * Each new change pushes the single cron event forward, so a burst of saves writes the catalog once, but never
+	 * further than CHANGE_MAX_WAIT after the first change since the last build (CX-SID-71: stock that changes every
+	 * few seconds would otherwise hold the build off until 00:05). The daily 00:05 job is a separate hook and stays.
 	 */
 	public function queue_feed_after_change() {
 		if ( $this->suppress_change_queue || CX_Sidrena_Settings::instance()->is_b2b_only() ) {
 			return;
 		}
 
+		$now  = time();
+		$wait = min( self::CHANGE_DELAY, max( 0, $this->change_started( $now ) + self::CHANGE_MAX_WAIT - $now ) );
+
 		wp_clear_scheduled_hook( self::GENERATE_HOOK );
-		wp_schedule_single_event( time() + self::CHANGE_DELAY, self::GENERATE_HOOK );
+		wp_schedule_single_event( $now + $wait, self::GENERATE_HOOK );
+	}
+
+	/**
+	 * Run $fn with the product hooks' build queue off (CX-SID-223, Rook 4990/5001): WooCommerce's scheduled-sale job, run
+	 * by a ping right before our own build in the same request, saves the products it changes; that build has them, so
+	 * they queue no second one (on S14 a build takes 250 of 256 MB).
+	 *
+	 * @param callable $fn What to run.
+	 * @return mixed What $fn returns.
+	 */
+	public function without_change_queue( $fn ) {
+		$was                         = $this->suppress_change_queue;
+		$this->suppress_change_queue = true;
+		try {
+			return $fn();
+		} finally {
+			$this->suppress_change_queue = $was;
+		}
 	}
 
 	/**
@@ -1034,7 +1158,7 @@ class CX_Sidrena_Export {
 	}
 
 	/**
-	 * Next 00:05 on the legal clock (after midnight, before the 08:00 deadline).
+	 * Next 00:05 on the legal clock (after midnight, before the 11:00 deadline).
 	 *
 	 * @return int
 	 */
@@ -1063,6 +1187,17 @@ class CX_Sidrena_Export {
 	}
 
 	/**
+	 * Drop this request's copy of the meta, so the next get_public_meta() reads it from the database (CX-SID-72, return
+	 * 1): a reader whose copy is older than the database's, after a build in another worker. The option is stored with
+	 * update_option() and no autoload argument, so its copy is in alloptions (autoloaded) or under its own name; both go.
+	 * A persistent object cache loses them too and fills them again on the next read.
+	 */
+	public function forget_cached_meta() {
+		wp_cache_delete( self::PUBLIC_OPTION, 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+	}
+
+	/**
 	 * Write the public catalog XML to uploads.
 	 *
 	 * @return array<string, mixed>|WP_Error
@@ -1083,6 +1218,16 @@ class CX_Sidrena_Export {
 		if ( ! $this->acquire_rebuild_lock() ) {
 			return $this->busy();
 		}
+		$started = microtime( true );
+
+		// What this build is made of (CX-SID-71), read before its rows, so a change written while it runs differs from it
+		// and the next tick queues a build. A change from now on starts a new run of changes (CHANGE_FIRST).
+		try {
+			$fingerprint = CX_Sidrena_Fingerprint::compute();
+		} catch ( Throwable $e ) {
+			$fingerprint = '';
+		}
+		delete_option( self::CHANGE_FIRST );
 
 		$this->suppress_change_queue = true;
 
@@ -1105,6 +1250,13 @@ class CX_Sidrena_Export {
 		}
 
 		$this->after_build( $result );
+		// Kept after a build that published, or that read everything and found nothing to publish (no bazna yet, places
+		// without products): the tick would otherwise queue the same full build every 15 minutes. Never after a failure.
+		if ( ! is_wp_error( $result ) || in_array( $result->get_error_code(), array( 'sidrena_no_bazna', 'sidrena_poslovnice_empty' ), true ) ) {
+			CX_Sidrena_Fingerprint::save( $fingerprint );
+			// How long a whole build takes on this shop (CX-SID-72), its fingerprint included: what a reader would wait.
+			update_option( self::TOOK_ROW, (string) max( 1, (int) ceil( microtime( true ) - $started ) ), false );
+		}
 		// A page cache keeps the pages with our shortcodes: they show the new price list once cleared (CX-SID-141).
 		if ( ! is_wp_error( $result ) && ! $this->defer_cache_purge ) {
 			CX_Sidrena_Page_Cache::purge();
@@ -1467,7 +1619,7 @@ class CX_Sidrena_Export {
 	}
 
 	/**
-	 * The settings option changed: B2B on or off, or the availability column (CX-SID-28).
+	 * The settings option changed: B2B on or off (CX-SID-28), or anything else, which queues a build (CX-SID-71).
 	 *
 	 * @param mixed $old Old value.
 	 * @param mixed $new New value.
@@ -1486,11 +1638,19 @@ class CX_Sidrena_Export {
 			return;
 		}
 
-		$col_was = isset( $old['feed_dostupnost'] ) && 'yes' === $old['feed_dostupnost'];
-		$col_is  = isset( $new['feed_dostupnost'] ) && 'yes' === $new['feed_dostupnost'];
-		if ( $col_was !== $col_is ) {
-			$this->queue_public_xml();
-		}
+		// Any other change (CX-SID-71): the default date (137), the brand, the unit price, the availability column (28).
+		// No list of keys, it would go stale; a build that finds the price list the same writes no new file (CX-SID-27).
+		$this->queue_public_xml();
+	}
+
+	/**
+	 * The settings option written for the first time (after a purge, or by code): as a change from nothing.
+	 *
+	 * @param string $option Option name.
+	 * @param mixed  $value  New value.
+	 */
+	public function after_settings_added( $option, $value ) {
+		$this->after_settings_change( array(), $value );
 	}
 
 	/**
