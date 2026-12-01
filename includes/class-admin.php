@@ -151,8 +151,9 @@ class CX_Sidrena_Admin {
 			?>
 			<hr class="wp-header-end" />
 
-			<?php if ( isset( $_GET['cx_dates_error'] ) ) : ?>
-				<div class="notice notice-error"><p><?php echo esc_html__( 'Dates were not saved. Choose one of the two dates for every category.', 'cx-sidrena' ); ?></p></div>
+			<?php $dates_error = self::dates_error_notice(); ?>
+			<?php if ( null !== $dates_error ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html( $dates_error ); ?></p></div>
 			<?php endif; ?>
 
 			<?php
@@ -390,7 +391,12 @@ class CX_Sidrena_Admin {
 		$unpub = isset( $_GET['cx_unpub'] ) ? absint( wp_unslash( $_GET['cx_unpub'] ) ) : 0;
 		$nobazna = isset( $_GET['cx_nobazna'] ) ? absint( wp_unslash( $_GET['cx_nobazna'] ) ) : 0;
 		if ( 0 === $unpub && 0 === $nobazna ) {
-			return array( array( 'success', __( 'Additional items saved.', 'cx-sidrena' ) ) );
+			return array(
+				array(
+					'success',
+					CX_Sidrena_Plugin::woocommerce_active() ? __( 'Additional items saved.', 'cx-sidrena' ) : __( 'Products saved.', 'cx-sidrena' ),
+				),
+			);
 		}
 		$notices = array();
 		if ( $unpub > 0 ) {
@@ -429,6 +435,14 @@ class CX_Sidrena_Admin {
 		return esc_attr( is_string( $json ) ? $json : '[]' );
 	}
 
+	public static function dates_error_notice() {
+		if ( ! isset( $_GET['cx_dates_error'] ) ) {
+			return null;
+		}
+
+		return __( 'Dates were not saved. Choose one of the two dates for every category.', 'cx-sidrena' );
+	}
+
 	public static function items_refused_notice() {
 		if ( ! isset( $_GET['cx_items_error'] ) ) {
 			return null;
@@ -451,6 +465,10 @@ class CX_Sidrena_Admin {
 		$args[] = 'cx_base_was';
 		$args[] = 'cx_oib';
 		$args[] = 'cx_oib_typed';
+		$args[] = 'sidrena_xml';
+		$args[] = 'cx_updated';
+		$args[] = 'cx_dates_error';
+		$args[] = CX_Sidrena_Export::FRONT_FALLBACK;
 
 		return $args;
 	}
@@ -880,6 +898,7 @@ class CX_Sidrena_Admin {
 						'upitProductWarn'  => __( 'A product must have a displayed price (ZZP art. 7(1)). Enter it with its price, like your other products.', 'cx-sidrena' ),
 						'datumHelpUsluga'  => sprintf( __( 'If you already offer this service, enter the day you started offering it (for an earlier day, %s) and, as the bazna cijena, its price on that day. Without it, the service is not in the price list.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::SERVICE_FROM ) ),
 						'unpubRow'         => __( 'Not in the price list: no date or bazna cijena.', 'cx-sidrena' ),
+						'badDate'          => __( 'This is not a real date, but it can be saved. Correct it, e.g. 10.9.2026.', 'cx-sidrena' ),
 						'noBaznaRow'       => __( 'No bazna cijena.', 'cx-sidrena' ),
 						'todayDate'        => CX_Sidrena_Money::customer_date( CX_Sidrena_Archive::legal_date( 'd.m.Y.' ) ),
 						'serviceFrom'      => CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::SERVICE_FROM ),
@@ -916,12 +935,13 @@ class CX_Sidrena_Admin {
 						'outletCodeWebshop' =>  __( 'The webshop already has the label %s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
 						'outletCodeTaken' =>  __( 'The outlet %2$s already has the label %1$s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
 						'outletCodeOther' =>  __( 'Another outlet already has the label %s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
+						'outletCodeArchive' =>  __( 'Old price lists in the archive have the label %s, so this outlet would show them in its archive. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
 						'outletNoProducts' => __( 'Choose at least one product, or All published webshop products.', 'cx-sidrena' ),
 						'outletsRefused' => __( 'The outlets are not saved. The reason is next to the outlet below.', 'cx-sidrena' ),
 						'outletsRefusedStored' =>  __( 'The outlets are not saved, so you see the state before your changes. Reason: %s', 'cx-sidrena' ),
 						'outletsWhyAddress' => __( 'An outlet without an address can\'t be saved, because the address goes into the official name of its price list file.', 'cx-sidrena' ),
 						'outletsWhyOblik'   => __( 'An outlet without a type can\'t be saved, because the type goes into the official name of its price list file.', 'cx-sidrena' ),
-						'outletsWhyCode'    => __( 'The webshop or another outlet already has the label you entered, or the outlet has published a price list in the meantime, so its label no longer changes.', 'cx-sidrena' ),
+						'outletsWhyCode'    => __( 'The webshop, another outlet or old price lists in the archive already have the label you entered, or the outlet has published a price list in the meantime, so its label no longer changes.', 'cx-sidrena' ),
 						'outletWebCodeTaken' =>  __( 'The outlet %2$s already has the label %1$s. Enter another label for the webshop: the address of the webshop\'s price list has no label, so it stays the same.', 'cx-sidrena' ),
 						'outletWebCodeOther' =>  __( 'Another outlet already has the label %s. Enter another label for the webshop: the address of the webshop\'s price list has no label, so it stays the same.', 'cx-sidrena' ),
 						'outletWebCodeEmpty' => __( 'An empty field means the label 001.', 'cx-sidrena' ),
@@ -1168,6 +1188,8 @@ class CX_Sidrena_Admin {
 					'T95'         => __( 'Like an existing SKU', 'cx-sidrena' ),
 					'T95a'        => __( 'The same as the existing SKU %s, apart from a dot, leading zeros, spaces or letter case. To import it as an item of its own, add its bazna cijena and date to the file.', 'cx-sidrena' ),
 					'T95b'        => __( 'SKUs that match existing ones apart from a dot, leading zeros or spaces: %d. These are not imported. If they are the same items, their SKUs were probably changed when the file was saved again in Excel (12.050 → 12050, 0345 → 345): upload the file as your till gave it. If they are different items, add their bazna cijena and date to the file.', 'cx-sidrena' ),
+					'W2'          => __( '%s (not a real date)', 'cx-sidrena' ),
+					'W3'          => __( 'Items whose date is not a real date (%1$d) will be imported with that date as it is. Their lines in the file: %2$s. You can correct the date there, e.g. 10.9.2026., and upload the file again.', 'cx-sidrena' ),
 					'T88b'        => __( 'New items dated today: %1$d. Their bazna cijena is dated %2$s, the day they were first offered. If any of them was offered before, add its bazna cijena and date to the file and upload it again.', 'cx-sidrena' ),
 					'T88c'        => __( 'New, dated today: %d.', 'cx-sidrena' ),
 					'T95c'        => __( 'SKUs like existing ones are not imported: %d. If they are the same items under a changed SKU, their old SKUs are under Will be removed, and confirming removes them from the price list.', 'cx-sidrena' ),

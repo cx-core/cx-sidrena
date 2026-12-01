@@ -889,6 +889,7 @@
 			num(S.run.returned_earlier) ? el('p', { class: 'cx-ui__muted', 'data-state': 'returned', text: sprintf(T.T89a, num(S.run.returned_earlier)) }) : null,
 			sw ? el('p', { class: 'cx-ui__warn', 'data-state': 'switch', text: hasWebRows(sw) ? sprintf(T.T80p, num(sw.web_rows)) : T.T80pn }) : null,
 			num(c.like_code) ? el('p', { class: 'cx-ui__warn', 'data-state': 'like_code', text: sprintf(T.T95b, num(c.like_code)) }) : null,
+			badDateLine(),
 			tiles,
 			el('p', { class: 'cx-ui__muted', 'data-state': 'list-note', hidden: true }),
 			el('table', { class: 'cx-ui__table cx-uvoz__table' }, [el('thead'), el('tbody')]),
@@ -940,7 +941,7 @@
 				el('td', { class: 'cx-uvoz__nw', text: r.vrsta === 'usluga' ? T.T45 : (r.vrsta === 'roba' ? T.T44 : '') }),
 				el('td', { class: 'cx-uvoz__nw', text: change(pair(r, 'cijena'), fmtPrice) }),
 				el('td', { class: 'cx-uvoz__nw', text: change(pair(r, 'bazna'), fmtPrice) }),
-				el('td', { class: 'cx-uvoz__nw', text: dateCell(r.datum, r.returned) })
+				r.bad_date ? el('td', { text: sprintf(T.W2, r.bad_date) }) : el('td', { class: 'cx-uvoz__nw', text: dateCell(r.datum, r.returned) })
 			];
 			if (why) {
 				cells.push(el('td', { text: reasonText(r.reason, list) }));
@@ -965,6 +966,17 @@
 		var n = f(v.new);
 		return v.old !== null && v.old !== undefined && v.old !== '' && o !== n && n !== '' ? o + ' → ' + n : (n || o);
 	};
+	var badDateLine = function () {
+		var b = S.run && S.run.bad_date;
+		if (!b || !num(b.count)) {
+			return null;
+		}
+		var lines = (b.lines || []).map(function (n) {
+			return String(num(n));
+		}).join(', ') + (b.more ? ', …' : '');
+		return el('p', { class: 'cx-ui__warn', 'data-state': 'bad_date', text: sprintf(T.W3, num(b.count), lines) });
+	};
+
 	var dateCell = function (d, rowReturned) {
 		if (!d) {
 			return '';
@@ -1037,6 +1049,7 @@
 			num(c.removed) ? el('p', { class: 'cx-ui__warn', 'data-state': 'removed', text: sprintf(T.T48b, num(c.removed)) }) : null,
 			num(c.like_code) && num(c.removed) ? el('p', { class: 'cx-ui__warn', 'data-state': 'like_code', text: sprintf(T.T95c, num(c.like_code)) }) : null,
 			num(c.od_danas) ? el('p', { class: 'cx-ui__warn', 'data-state': 'od_danas', text: sprintf(T.T88b, num(c.od_danas), fmtDate(serverToday())) }) : null,
+			badDateLine(),
 			errLine(),
 			el('div', { class: 'cx-ui__foot' }, [back, el('span', { class: 'cx-ui__sp' }), go])
 		];

@@ -799,7 +799,8 @@ class CX_Sidrena_Feed_Files {
 
 			$html .= '<tr data-search="' . ( $exact ? $this->text_html( $search, true ) : esc_attr( $search ) ) . '"' . $hidden . '>';
 			foreach ( $columns as $key => $column ) {
-				$html .= '<td data-label="' . esc_attr( $column['label'] ) . '">' . $cells[ $key ] . '</td>';
+				$sku_class = 'sku' === $key ? ' class="cjenik-col-sku"' : '';
+				$html     .= '<td data-label="' . esc_attr( $column['label'] ) . '"' . $sku_class . '>' . $cells[ $key ] . '</td>';
 			}
 			$html .= '</tr>';
 		}

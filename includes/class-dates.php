@@ -905,21 +905,28 @@ final class CX_Sidrena_Dates {
 		);
 		$ids = array_map( 'intval', (array) $ids );
 		update_object_term_cache( $ids, 'product' );
-		$hit = array();
+		$two  = array();
+		$kids = array();
 		foreach ( $ids as $id ) {
-			$id = (int) $id;
 			if ( ! self::rule_for( $id )['two'] ) {
 				continue;
 			}
 			$type = get_the_terms( $id, 'product_type' );
 			$var  = is_array( $type ) && in_array( $type[0]->slug, array( 'variable', 'variable-subscription' ), true );
+			$two[ $id ] = $var;
 			if ( $var ) {
-				$kids = get_posts( array( 'post_type' => 'product_variation', 'post_parent' => $id, 'post_status' => 'any', 'fields' => 'ids', 'numberposts' => -1 ) );
-				$own  = false === array_search( '', array_map( static function ( $k ) { return trim( (string) get_post_meta( $k, CX_SIDRENA_META_DATE, true ) ); }, $kids ), true );
-				if ( $kids && $own ) {
+				$kids[ $id ] = array_map( 'intval', get_posts( array( 'post_type' => 'product_variation', 'post_parent' => $id, 'post_status' => 'any', 'fields' => 'ids', 'numberposts' => -1 ) ) );
+			}
+		}
+		$own = self::own_dates( array_merge( array_keys( $two ), $kids ? array_merge( ...array_values( $kids ) ) : array() ) );
+		$hit = array();
+		foreach ( $two as $id => $var ) {
+			if ( $var ) {
+				$every = false === array_search( '', array_map( static function ( $k ) use ( $own ) { return isset( $own[ $k ] ) ? $own[ $k ] : ''; }, $kids[ $id ] ), true );
+				if ( $kids[ $id ] && $every ) {
 					continue;
 				}
-			} elseif ( '' !== trim( (string) get_post_meta( $id, CX_SIDRENA_META_DATE, true ) ) ) {
+			} elseif ( isset( $own[ $id ] ) && '' !== $own[ $id ] ) {
 				continue;
 			}
 			$hit[] = $id;
@@ -930,6 +937,27 @@ final class CX_Sidrena_Dates {
 			'ids'   => array_slice( $hit, ( max( 1, (int) $page ) - 1 ) * $per_page, $per_page ),
 			'total' => count( $hit ),
 		);
+	}
+
+	private static function own_dates( array $ids ) {
+		global $wpdb;
+		$out = array();
+		foreach ( array_chunk( array_values( array_unique( array_map( 'intval', $ids ) ) ), 1000 ) as $chunk ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id IN (" . implode( ',', array_fill( 0, count( $chunk ), '%d' ) ) . ') ORDER BY meta_id ASC',
+					array_merge( array( CX_SIDRENA_META_DATE ), $chunk )
+				)
+			);
+			foreach ( (array) $rows as $r ) {
+				$id = (int) $r->post_id;
+				if ( ! isset( $out[ $id ] ) ) {
+					$out[ $id ] = trim( (string) maybe_unserialize( $r->meta_value ) );
+				}
+			}
+		}
+
+		return $out;
 	}
 
 	private static function no_own( array $products ) {

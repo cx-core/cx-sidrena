@@ -398,6 +398,11 @@ class CX_Sidrena_Poslovnice {
 				$taken[ self::code_key( $row['oznaka'] ) ] = 'kept';
 			}
 		}
+		foreach ( array_keys( $this->published_oznake() ) as $code ) {
+			if ( ! isset( $taken[ self::code_key( $code ) ] ) ) {
+				$taken[ self::code_key( $code ) ] = 'arhiva';
+			}
+		}
 
 		$errors = array();
 		$out    = array();
@@ -429,7 +434,7 @@ class CX_Sidrena_Poslovnice {
 			} elseif ( '' !== $typed ) {
 				$oznaka = strtoupper( $typed );
 				if ( isset( $taken[ self::code_key( $oznaka ) ] ) ) {
-					$errors[] = 'oznaka:' . $n;
+					$errors[] = ( 'arhiva' === $taken[ self::code_key( $oznaka ) ] ? 'arhiva:' : 'oznaka:' ) . $n;
 				}
 				$taken[ self::code_key( $oznaka ) ] = $n;
 			}
@@ -489,9 +494,6 @@ class CX_Sidrena_Poslovnice {
 			return new WP_Error( 'cx_outlet_error', implode( '|', $errors ) );
 		}
 
-		foreach ( array_keys( $this->published_oznake() ) as $code ) {
-			$taken[ self::code_key( $code ) ] = 'archive';
-		}
 		$next = 2;
 		foreach ( $out as $i => $row ) {
 			if ( '' !== $row['oznaka'] ) {

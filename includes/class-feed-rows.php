@@ -10,6 +10,8 @@ class CX_Sidrena_Feed_Rows {
 
 	const OTHER_CODE_KEYS = array( '_global_unique_id', '_gtin', '_ean', '_upc', '_isbn', '_barcode', 'barcode', '_alg_ean', '_wpm_gtin_code', 'hwp_product_gtin' );
 
+	const META_BATCH = 25;
+
 	private static $instance = null;
 
 	private $id_codes_taken = null;
@@ -150,29 +152,34 @@ class CX_Sidrena_Feed_Rows {
 					break;
 				}
 
-				update_meta_cache( 'post', $ids );
+				foreach ( array_chunk( $ids, self::META_BATCH ) as $chunk ) {
+					update_meta_cache( 'post', $chunk );
 
-				foreach ( $ids as $product_id ) {
-					$product = wc_get_product( $product_id );
-					if ( ! $product ) {
-						continue;
-					}
-
-					if ( $product->is_type( 'variable' ) || $product->is_type( 'variable-subscription' ) ) {
-						$children = $product->get_children();
-						if ( ! empty( $children ) ) {
-							update_meta_cache( 'post', $children );
+					foreach ( $chunk as $product_id ) {
+						$product = wc_get_product( $product_id );
+						if ( ! $product ) {
+							continue;
 						}
-						foreach ( $children as $variation_id ) {
-							$variation = wc_get_product( $variation_id );
-							if ( $variation ) {
-								$this->maybe_add_row( $rows, $variation, $meta, $missing_only, $public );
+
+						if ( $product->is_type( 'variable' ) || $product->is_type( 'variable-subscription' ) ) {
+							$children = $product->get_children();
+							if ( ! empty( $children ) ) {
+								update_meta_cache( 'post', $children );
 							}
+							foreach ( $children as $variation_id ) {
+								$variation = wc_get_product( $variation_id );
+								if ( $variation ) {
+									$this->maybe_add_row( $rows, $variation, $meta, $missing_only, $public );
+								}
+							}
+							$this->forget_meta( $children );
+							continue;
 						}
-						continue;
+
+						$this->maybe_add_row( $rows, $product, $meta, $missing_only, $public );
 					}
 
-					$this->maybe_add_row( $rows, $product, $meta, $missing_only, $public );
+					$this->forget_meta( $chunk );
 				}
 
 				if ( count( $ids ) < CX_Sidrena_Export::BATCH_SIZE ) {
@@ -253,46 +260,61 @@ class CX_Sidrena_Feed_Rows {
 			return array();
 		}
 
-		update_meta_cache( 'post', array_map( 'intval', array_keys( $lookup ) ) );
-
 		$meta = CX_Sidrena_Product_Meta::instance();
 		$rows = array();
 		$seen = array();
 
-		foreach ( array_keys( $lookup ) as $id ) {
-			$product = wc_get_product( (int) $id );
-			if ( ! $product ) {
-				continue;
+		foreach ( array_chunk( array_map( 'intval', array_keys( $lookup ) ), self::META_BATCH ) as $chunk ) {
+			update_meta_cache( 'post', $chunk );
+			$parents = array();
+
+			foreach ( $chunk as $id ) {
+				$product = wc_get_product( $id );
+				if ( ! $product ) {
+					continue;
+				}
+
+				if ( $product->is_type( 'variable' ) || $product->is_type( 'variable-subscription' ) ) {
+					$children = $product->get_children();
+					if ( ! empty( $children ) ) {
+						update_meta_cache( 'post', $children );
+					}
+					foreach ( $children as $variation_id ) {
+						$variation_id = (int) $variation_id;
+						if ( isset( $seen[ $variation_id ] ) ) {
+							continue;
+						}
+						$seen[ $variation_id ] = true;
+						$variation             = wc_get_product( $variation_id );
+						if ( $variation ) {
+							$this->maybe_add_row( $rows, $variation, $meta, $missing_only, $public );
+						}
+					}
+					$this->forget_meta( $children );
+					continue;
+				}
+
+				if ( $product->get_parent_id() ) {
+					$parents[] = (int) $product->get_parent_id();
+				}
+				$product_id = (int) $product->get_id();
+				if ( isset( $seen[ $product_id ] ) ) {
+					continue;
+				}
+				$seen[ $product_id ] = true;
+				$this->maybe_add_row( $rows, $product, $meta, $missing_only, $public );
 			}
 
-			if ( $product->is_type( 'variable' ) || $product->is_type( 'variable-subscription' ) ) {
-				$children = $product->get_children();
-				if ( ! empty( $children ) ) {
-					update_meta_cache( 'post', $children );
-				}
-				foreach ( $children as $variation_id ) {
-					$variation_id = (int) $variation_id;
-					if ( isset( $seen[ $variation_id ] ) ) {
-						continue;
-					}
-					$seen[ $variation_id ] = true;
-					$variation             = wc_get_product( $variation_id );
-					if ( $variation ) {
-						$this->maybe_add_row( $rows, $variation, $meta, $missing_only, $public );
-					}
-				}
-				continue;
-			}
-
-			$product_id = (int) $product->get_id();
-			if ( isset( $seen[ $product_id ] ) ) {
-				continue;
-			}
-			$seen[ $product_id ] = true;
-			$this->maybe_add_row( $rows, $product, $meta, $missing_only, $public );
+			$this->forget_meta( array_merge( $chunk, $parents ) );
 		}
 
 		return $rows;
+	}
+
+	private function forget_meta( $ids ) {
+		if ( array() !== $ids ) {
+			wp_cache_delete_multiple( array_map( 'intval', $ids ), 'post_meta' );
+		}
 	}
 
 	public function maybe_add_row( &$rows, $product, $meta, $missing_only, $public = false ) {

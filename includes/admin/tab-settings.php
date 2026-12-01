@@ -46,6 +46,12 @@ $sample     = CX_Sidrena_Money::customer_date( '10.09.2026.' );
 			<h2><?php echo esc_html__( 'Dates', 'cx-sidrena' ); ?></h2>
 			<p><?php echo esc_html__( 'The date of the bazna cijena for each product category. A product added later gets the day it was added.', 'cx-sidrena' ); ?></p>
 		</div>
+		<?php
+		$dates_error = CX_Sidrena_Admin::dates_error_notice();
+		?>
+		<?php if ( null !== $dates_error ) : ?>
+			<div class="notice notice-error inline" role="alert"><p><?php echo esc_html( $dates_error ); ?></p></div>
+		<?php endif; ?>
 		<?php if ( 'saved' === $dates_state['state'] ) : ?>
 			<?php  ?>
 			<p class="cx-dates__state"><?php echo esc_html( sprintf( __( 'Saved by %1$s on %2$s', 'cx-sidrena' ), $dates_state['by'], wp_date( 'j.n.Y.', (int) $dates_state['on'] ) ) ); ?></p>

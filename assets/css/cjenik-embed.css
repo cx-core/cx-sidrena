@@ -7,6 +7,10 @@
 	margin: 0 0 14px;
 }
 
+.sidrena-cjenik .cjenik-search {
+	display: block;
+}
+
 .sidrena-cjenik .cjenik-search input {
 	width: 100%;
 	max-width: 360px;
@@ -111,6 +115,10 @@
 .sidrena-cjenik .cjenik-table td:nth-child(n + 3) {
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
+}
+
+.sidrena-cjenik .cjenik-table td:where(.cjenik-col-sku) {
+	white-space: nowrap;
 }
 
 .sidrena-cjenik .cjenik-upit-note {

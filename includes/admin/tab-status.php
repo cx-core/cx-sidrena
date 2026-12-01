@@ -199,6 +199,16 @@ $fmt_time  = function ( $ts ) {
 			}
 		}
 	}
+	$bad = CX_Sidrena_Catalog::instance()->bad_dates();
+	if ( $bad['count'] > 3 ) {
+		$lines[] = sprintf( __( 'Items in the price list whose date is not a real date: %d. Correct them in the table.', 'cx-sidrena' ), $bad['count'] );
+	} else {
+		foreach ( $bad['first'] as $one ) {
+			$lines[] = 'usluga' === $one['vrsta']
+				? sprintf( __( 'Service %1$s is in the price list, but its date is not a real date: %2$s. Correct it to the day you started offering it, e.g. 10.9.2026.', 'cx-sidrena' ), $one['naziv'], $one['date'] )
+				: sprintf( __( 'Product %1$s is in the price list, but its date is not a real date: %2$s. Correct it to the day you started offering it, e.g. 10.9.2026.', 'cx-sidrena' ), $one['naziv'], $one['date'] );
+		}
+	}
 	?>
 	<?php foreach ( $lines as $line ) : ?>
 		<p class="cx-status__line">
@@ -313,6 +323,18 @@ $fmt_time  = function ( $ts ) {
 				<span class="cx-status__num">—</span>
 				<span class="cx-status__desc">
 					<?php echo esc_html__( 'Price list', 'cx-sidrena' ); ?>: <?php echo esc_html__( 'Not created yet.', 'cx-sidrena' ); ?>
+					<?php if ( $next ) : ?>
+						<?php  ?>
+						<?php echo esc_html( sprintf( __( 'Next: %s.', 'cx-sidrena' ), CX_Sidrena_Archive::legal_date( 'j.n.Y. H:i', $next ) ) ); ?>
+					<?php endif; ?>
+				</span>
+			<?php elseif ( ! $export->live_published() ) : ?>
+				<?php
+				$next = ( $export->waiting_for_legal_id() || CX_Sidrena_Settings::instance()->is_b2b_only() ) ? 0 : $export->get_next_daily_timestamp();
+				?>
+				<span class="cx-status__num">—</span>
+				<span class="cx-status__desc">
+					<?php echo esc_html__( 'Price list', 'cx-sidrena' ); ?>: <?php echo esc_html__( 'not published.', 'cx-sidrena' ); ?>
 					<?php if ( $next ) : ?>
 						<?php  ?>
 						<?php echo esc_html( sprintf( __( 'Next: %s.', 'cx-sidrena' ), CX_Sidrena_Archive::legal_date( 'j.n.Y. H:i', $next ) ) ); ?>

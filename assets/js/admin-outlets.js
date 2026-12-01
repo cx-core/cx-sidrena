@@ -15,6 +15,7 @@
 		var $json = $("#sidrena-poslovnice-json");
 		var $loaded = $("#sidrena-poslovnice-loaded");
 		var $refused = $("#sidrena-poslovnice-refused");
+		var $archive = $("#sidrena-poslovnice-archive");
 		var $webCode = $("#sidrena_cijena_file_oznaka");
 		var $webMsg = $webCode.siblings(".js-msg");
 		if (!$list.length || !$json.length) {
@@ -48,6 +49,14 @@
 		function idList(value) {
 			return ($.isArray(value) ? value : []).map(String);
 		}
+
+		var archiveKeys = (function () {
+			try {
+				return idList(JSON.parse($archive.val() || "[]")).map(codeKey);
+			} catch (e) {
+				return [];
+			}
+		})();
 
 		function field(cls, label, $control, helpText, wide) {
 			var id = "sidrena-p" + $control.data("uid") + "-" + cls;
@@ -462,6 +471,11 @@
 					taken[c.key] = { card: c };
 				}
 			});
+			archiveKeys.forEach(function (k) {
+				if (k && !taken[k]) {
+					taken[k] = { archive: true };
+				}
+			});
 			var out = {};
 			cards.forEach(function (c) {
 				if (c.skip || c.unchanged) {
@@ -549,6 +563,9 @@
 				return i18n.outletCodeLocked || "";
 			}
 			var holder = problem.holder || {};
+			if (holder.archive) {
+				return fmt(i18n.outletCodeArchive, [problem.code]);
+			}
 			if (holder.webshop) {
 				return fmt(i18n.outletCodeWebshop, [problem.code]);
 			}
@@ -708,7 +725,7 @@
 			String(text || "")
 				.split("|")
 				.forEach(function (part) {
-					var m = /^(adresa|vrsta|oznaka):(\d+)$/.exec(part.trim());
+					var m = /^(adresa|vrsta|oznaka|arhiva):(\d+)$/.exec(part.trim());
 					var isti = /^isti:([A-Za-z0-9-]+)$/.exec(part.trim());
 					if (isti) {
 						out.push({ reason: "isti", code: isti[1] });
@@ -823,6 +840,9 @@
 				} else if ("vrsta" === r.reason) {
 					$c = $card.find(".js-oblik");
 					text = i18n.outletNoOblik;
+				} else if ("arhiva" === r.reason) {
+					$c = $card.find(".js-oznaka");
+					text = codeMessage({ holder: { archive: true }, code: codeKey($c.val()) });
 				} else {
 					$c = $card.find(".js-oznaka");
 					var problem;
@@ -855,7 +875,7 @@
 			if (has.vrsta) {
 				why.push(i18n.outletsWhyOblik || "");
 			}
-			if (has.oznaka) {
+			if (has.oznaka || has.arhiva) {
 				why.push(i18n.outletsWhyCode || "");
 			}
 			if (has.webshop) {

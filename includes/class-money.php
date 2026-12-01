@@ -142,6 +142,18 @@ class CX_Sidrena_Money {
 		return rtrim( $date, '.' ) . '.';
 	}
 
+	public static function is_real_date( $date ) {
+		$date = (string) preg_replace( '/^[ \t\n\x0B\f\r]+|[ \t\n\x0B\f\r]+$/', '', (string) $date );
+		if ( '' === $date ) {
+			return true;
+		}
+		if ( ! preg_match( '/^(\d{1,2})\.[ \t\n\x0B\f\r]*(\d{1,2})\.[ \t\n\x0B\f\r]*(\d{4})$/', rtrim( $date, '.' ), $m ) ) {
+			return false;
+		}
+
+		return checkdate( (int) $m[2], (int) $m[1], (int) $m[3] );
+	}
+
 	public static function normalize_date_display( $date ) {
 		$date = trim( (string) $date );
 		if ( '' === $date ) {

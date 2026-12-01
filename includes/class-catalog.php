@@ -18,6 +18,8 @@ class CX_Sidrena_Catalog {
 
 	const LOCK_STALE = 300;
 
+	const HISTORY_ID_LIMIT = 2147483646;
+
 	const RETRY_TTL = 900;
 
 	const SERVICE_FROM = '10.09.2026.';
@@ -37,6 +39,10 @@ class CX_Sidrena_Catalog {
 	private $working = null;
 
 	private $cached_all = null;
+
+	private $status_rows = null;
+
+	private $status_bad = null;
 
 	private $last_upsert = array();
 
@@ -172,15 +178,16 @@ class CX_Sidrena_Catalog {
 
 		$clean = $this->service_rules( $clean );
 
-		$next = $this->next_id( $clean );
+		$before = $this->history_state();
+		$next   = null;
 		foreach ( $clean as $index => $item ) {
 			if ( '' === $item['id'] ) {
+				$next                  = null === $next ? $this->next_id( $clean, $before ) : $next;
 				$clean[ $index ]['id'] = (string) $next;
 				++$next;
 			}
 		}
 
-		$before = $this->history_state();
 		update_option( self::OPTION_KEY, $clean, false );
 		$this->cached_all = $clean;
 		if ( $this->stored_raw() === maybe_serialize( $clean ) ) {
@@ -297,7 +304,7 @@ class CX_Sidrena_Catalog {
 
 	public function unpublished_services() {
 		$out = array();
-		foreach ( $this->all() as $row ) {
+		foreach ( $this->status_rows() as $row ) {
 			if ( 'usluga' !== $this->row_vrsta( $row ) ) {
 				continue;
 			}
@@ -313,6 +320,72 @@ class CX_Sidrena_Catalog {
 		}
 
 		return $out;
+	}
+
+	public function bad_dates() {
+		if ( null !== $this->cached_all ) {
+			$bad = array( 'count' => 0, 'first' => array() );
+			foreach ( $this->cached_all as $row ) {
+				$this->add_bad_date( $bad, $row );
+			}
+
+			return $bad;
+		}
+		$this->status_rows();
+
+		return $this->status_bad;
+	}
+
+	private function add_bad_date( &$bad, $row ) {
+		if ( CX_Sidrena_Money::is_real_date( $row['sidrena_datum'] ) || ! $this->is_public_row( $row ) ) {
+			return;
+		}
+		++$bad['count'];
+		if ( count( $bad['first'] ) < 4 ) {
+			$bad['first'][] = array(
+				'naziv' => $row['naziv'],
+				'vrsta' => $this->row_vrsta( $row ),
+				'date'  => rtrim( $row['sidrena_datum'], '.' ),
+				'id'    => $row['id'],
+			);
+		}
+	}
+
+	private function status_rows() {
+		global $wpdb;
+
+		if ( null !== $this->cached_all ) {
+			return $this->cached_all;
+		}
+		if ( null !== $this->status_rows ) {
+			return $this->status_rows;
+		}
+		$raw = $this->stored_raw();
+		$wpdb->flush();
+		$stored = null === $raw ? array() : maybe_unserialize( $raw );
+		unset( $raw );
+		$keep = array();
+		$bad  = array( 'count' => 0, 'first' => array() );
+		foreach ( is_array( $stored ) ? $stored : array() as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$service = 'usluga' === $this->row_vrsta( $row );
+			if ( ! $service && CX_Sidrena_Money::is_real_date( isset( $row['sidrena_datum'] ) && is_scalar( $row['sidrena_datum'] ) ? $row['sidrena_datum'] : '' ) ) {
+				continue;
+			}
+			foreach ( $this->rows_from( array( $row ) ) as $clean ) {
+				if ( $service ) {
+					$keep[] = $clean;
+				}
+				$this->add_bad_date( $bad, $clean );
+			}
+		}
+		unset( $stored, $row, $clean );
+		$this->status_rows = $keep;
+		$this->status_bad  = $bad;
+
+		return $this->status_rows;
 	}
 
 	private function later_date( $a, $b ) {
@@ -1061,7 +1134,9 @@ class CX_Sidrena_Catalog {
 	}
 
 	private function forget_cached_catalog() {
-		$this->cached_all = null;
+		$this->cached_all  = null;
+		$this->status_rows = null;
+		$this->status_bad  = null;
 		wp_cache_delete( self::OPTION_KEY, 'options' );
 		$all = wp_cache_get( 'alloptions', 'options' );
 		if ( is_array( $all ) && isset( $all[ self::OPTION_KEY ] ) ) {
@@ -1196,6 +1271,73 @@ class CX_Sidrena_Catalog {
 		return '' !== $id && isset( $assigned_ids[ $id ] ) && '' === $this->row_poslovnica( $row );
 	}
 
+	public function history_lists() {
+		$field = static function ( $row ) {
+			return isset( $row['poslovnica'] ) ? (string) $row['poslovnica'] : '';
+		};
+		if ( CX_Sidrena_Plugin::woocommerce_active() || ! class_exists( 'CX_Sidrena_Poslovnice' ) || CX_Sidrena_Settings::instance()->is_isti_cjenik() ) {
+			return $field;
+		}
+		$places   = CX_Sidrena_Poslovnice::instance();
+		$ids      = static function ( $list ) {
+			$out = array();
+			foreach ( (array) $list as $id ) {
+				$id = preg_replace( '/\D/', '', (string) $id );
+				if ( is_string( $id ) && '' !== $id ) {
+					$out[ $id ] = true;
+				}
+			}
+			return $out;
+		};
+		$taken = $ids( array_keys( $places->assigned_ids_lookup() ) );
+		$cards = array();
+		foreach ( $places->all() as $place ) {
+			$code = CX_Sidrena_Settings::instance()->normalize_oznaka( isset( $place['oznaka'] ) ? $place['oznaka'] : '' );
+			if ( '' !== $code ) {
+				$cards[] = array( $code, 'svi' === $places->dodjela( $place ), $ids( isset( $place['products'] ) ? $place['products'] : array() ) );
+			}
+		}
+		$self = $this;
+
+		return static function ( $row ) use ( $self, $field, $taken, $cards ) {
+			if ( ! is_array( $row ) || '' !== $self->row_poslovnica( $row ) ) {
+				return $field( $row );
+			}
+			$id    = isset( $row['id'] ) ? (string) preg_replace( '/\D/', '', (string) $row['id'] ) : '';
+			$web   = $self->belongs_to_webshop( $row, $taken );
+			$codes = array();
+			foreach ( $cards as $card ) {
+				if ( $card[1] ? $web : ( '' !== $id && isset( $card[2][ $id ] ) ) ) {
+					$codes[] = $card[0];
+				}
+			}
+			if ( ! $codes ) {
+				return $field( $row );
+			}
+			if ( $web ) {
+				array_unshift( $codes, 'webshop' );
+			}
+
+			return self::codes_within( $codes, 191 );
+		};
+	}
+
+	public static function codes_within( $codes, $max ) {
+		$all = implode( ',', $codes );
+		if ( strlen( $all ) <= $max ) {
+			return $all;
+		}
+		for ( $keep = count( $codes ) - 1; $keep >= 0; $keep-- ) {
+			$text = implode( ',', array_slice( $codes, 0, $keep ) );
+			$text = ( '' === $text ? '' : $text . ',' ) . '+' . ( count( $codes ) - $keep );
+			if ( strlen( $text ) <= $max ) {
+				return $text;
+			}
+		}
+
+		return '+' . count( $codes );
+	}
+
 	public function to_export_rows_for( $missing_only, $public, $oznaka, $assigned_ids = array() ) {
 		$lookup = array();
 		foreach ( $assigned_ids as $id ) {
@@ -1241,12 +1383,22 @@ class CX_Sidrena_Catalog {
 		return CX_Sidrena_Money::normalize_dostupnost( $value );
 	}
 
-	private function next_id( $rows ) {
+	private function next_id( $rows, $stored = array() ) {
 		$max = 0;
-		foreach ( $rows as $row ) {
+		foreach ( array_merge( $rows, $stored ) as $row ) {
 			$id = isset( $row['id'] ) ? (int) $row['id'] : 0;
 			if ( $id > $max ) {
 				$max = $id;
+			}
+		}
+
+		$hist = class_exists( 'CX_Sidrena_History' ) ? CX_Sidrena_History::catalog_max_item() : null;
+		if ( null !== $hist ) {
+			$digits = ltrim( $hist, '0' );
+			if ( ! preg_match( '/^\d+$/', $hist ) || strlen( $digits ) > 10 || (int) $digits > self::HISTORY_ID_LIMIT ) {
+				error_log( sprintf( 'CX Sidrena: the manual rows history names id %s, above %d; new rows start at %d.', substr( $hist, 0, 40 ), self::HISTORY_ID_LIMIT, $max + 1 ) );
+			} elseif ( (int) $digits > $max ) {
+				$max = (int) $digits;
 			}
 		}
 

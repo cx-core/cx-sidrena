@@ -95,6 +95,52 @@
 			return m ? parseInt(m[3], 10) * 10000 + parseInt(m[2], 10) * 100 + parseInt(m[1], 10) : 0;
 		}
 
+		function isRealDate(value) {
+			var t = String(value === undefined || value === null ? "" : value).replace(/^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g, "");
+			if (!t) {
+				return true;
+			}
+			var m = /^(\d{1,2})\.[ \t\n\v\f\r]*(\d{1,2})\.[ \t\n\v\f\r]*(\d{4})$/.exec(t.replace(/\.+$/, ""));
+			if (!m) {
+				return false;
+			}
+			var d = parseInt(m[1], 10);
+			var mo = parseInt(m[2], 10);
+			var y = parseInt(m[3], 10);
+			var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+			var days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+			return y >= 1 && mo >= 1 && mo <= 12 && d >= 1 && d <= days[mo - 1];
+		}
+
+		function badDateHtml(row, id) {
+			var bad = !isRealDate(dateValue(row));
+			return (
+				'<p class="sidrena-cijena-unpub sidrena-cijena-datum-bad js-datum-bad" role="status" id="' +
+				id +
+				'"' +
+				(bad ? "" : " hidden") +
+				">" +
+				escAttr(i18n.badDate || "") +
+				"</p>"
+			);
+		}
+
+		function syncBadDate($tr) {
+			var $datum = $tr.find(".js-datum");
+			var $bad = $tr.find(".js-datum-bad");
+			var $help = $tr.find(".js-datum-help");
+			var bad = !isRealDate($datum.val());
+			$bad.prop("hidden", !bad);
+			$help.prop("hidden", bad);
+			if (bad) {
+				$datum.attr("aria-describedby", $bad.attr("id"));
+			} else if ($help.length) {
+				$datum.attr("aria-describedby", $help.attr("id"));
+			} else {
+				$datum.removeAttr("aria-describedby");
+			}
+		}
+
 		function newFromToday(row) {
 			return (
 				isService(row) &&
@@ -115,7 +161,9 @@
 			return (
 				'<p class="description sidrena-cijena-datum-help js-datum-help" id="' +
 				id +
-				'">' +
+				'"' +
+				(isRealDate(dateValue(row)) ? "" : " hidden") +
+				">" +
 				escAttr(dateHelpText(row)) +
 				"</p>"
 			);
@@ -278,6 +326,8 @@
 			row = emptyRow(row);
 			var helpId = "sidrena-cijena-datum-help-" + ++helpSeq;
 			var help = dateHelpHtml(row, helpId);
+			var badId = "sidrena-cijena-datum-bad-" + helpSeq;
+			var described = !isRealDate(dateValue(row)) ? badId : help ? helpId : "";
 			return (
 				"<tr>" +
 				'<td><input type="hidden" class="js-id" value="' +
@@ -308,13 +358,14 @@
 				escAttr(row.datum_usluge || "") +
 				'"' +
 				(row.datum_auto && !row.id ? ' data-datum-auto="1"' : "") +
-				(help ? ' aria-describedby="' + helpId + '"' : "") +
+				(described ? ' aria-describedby="' + described + '"' : "") +
 				' placeholder="' +
 				escAttr(datePlaceholder(row)) +
 				'" value="' +
 				escAttr(dateValue(row)) +
 				'" />' +
 				help +
+				badDateHtml(row, badId) +
 				"</td>" +
 				shortcodeCell(row.id) +
 				'<td><input type="text" class="js-sale" inputmode="decimal" value="' +
@@ -397,6 +448,7 @@
 					neobjavljeno: $tr.find(".js-unpub").length > 0,
 					bez_bazne: $tr.find(".js-nobazna").length > 0,
 					datum_auto: $tr.find(".js-datum").attr("data-datum-auto") === "1",
+					datum_usluge: $tr.find(".js-datum").attr("data-datum-usluge") || "",
 				});
 			});
 			return rows;
@@ -838,6 +890,13 @@
 		$tbody.on("input", ".js-datum", function () {
 			$(this).removeAttr("data-datum-auto");
 			syncServiceRow($(this).closest("tr"));
+			if (isRealDate($(this).val())) {
+				syncBadDate($(this).closest("tr"));
+			}
+		});
+
+		$tbody.on("change", ".js-datum", function () {
+			syncBadDate($(this).closest("tr"));
 		});
 
 		$tbody.on("change", ".js-vrsta", function () {

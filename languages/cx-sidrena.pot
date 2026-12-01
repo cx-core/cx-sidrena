@@ -16,11 +16,11 @@ msgstr ""
 #: includes/class-admin.php:141
 #: includes/class-admin.php:187
 #: includes/class-admin.php:190
-#: includes/class-admin.php:991
-#: includes/class-admin.php:1154
-#: includes/class-admin.php:1401
-#: includes/class-admin.php:1412
-#: includes/class-feed-files.php:1269
+#: includes/class-admin.php:1023
+#: includes/class-admin.php:1186
+#: includes/class-admin.php:1438
+#: includes/class-admin.php:1449
+#: includes/class-feed-files.php:1273
 #: includes/class-i18n.php:469
 #: includes/class-product-fields.php:332
 #: includes/class-product-fields.php:339
@@ -29,7 +29,7 @@ msgid "Bazna cijena"
 msgstr ""
 
 #: includes/admin/class-admin-products.php:117
-#: includes/admin/class-admin-status.php:441
+#: includes/admin/class-admin-status.php:464
 msgid "No bazna cijena"
 msgstr ""
 
@@ -50,7 +50,7 @@ msgstr ""
 msgid "Bazna cijena: needs attention"
 msgstr ""
 
-#: includes/admin/class-admin-status.php:298
+#: includes/admin/class-admin-status.php:321
 #: includes/class-archive.php:1555
 #: includes/class-import.php:1466
 #: includes/class-import.php:1718
@@ -58,83 +58,83 @@ msgstr ""
 msgid "You are not allowed to do this."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:312
+#: includes/admin/class-admin-status.php:335
 #, php-format
 msgid "Bazna cijena set from the regular price. Products and variations: %d."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:324
-#: includes/admin/tab-status.php:393
+#: includes/admin/class-admin-status.php:347
+#: includes/admin/tab-status.php:424
 #: includes/class-fill.php:194
 #: includes/class-sale-rule.php:80
 msgid "Save Dates in Settings first. They set each product's date."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:333
-#: includes/class-admin.php:979
-#: includes/class-admin.php:1372
+#: includes/admin/class-admin-status.php:356
+#: includes/class-admin.php:1011
+#: includes/class-admin.php:1409
 #: includes/class-fill.php:105
-#: includes/class-history.php:1378
+#: includes/class-history.php:1382
 msgid "Enter the name of who confirmed."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:336
-#: includes/class-admin.php:980
-#: includes/class-admin.php:1373
-#: includes/class-bulk-import.php:2386
+#: includes/admin/class-admin-status.php:359
+#: includes/class-admin.php:1012
+#: includes/class-admin.php:1410
+#: includes/class-bulk-import.php:2403
 #: includes/class-fill.php:113
 #: includes/class-import.php:1080
 msgid "Tick the confirmation."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:339
+#: includes/admin/class-admin-status.php:362
 #: includes/class-fill.php:145
 msgid "Nothing to fill: these products already have a bazna cijena."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:363
+#: includes/admin/class-admin-status.php:386
 msgid "This fill is not running any more. Reload the page."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:443
+#: includes/admin/class-admin-status.php:466
 msgid "Two categories, two dates: using the earlier one."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:445
+#: includes/admin/class-admin-status.php:468
 msgid "Bazna cijena date is later than expected"
 msgstr ""
 
-#: includes/admin/class-admin-status.php:447
+#: includes/admin/class-admin-status.php:470
 msgid "The sale price is not lower than the lowest price in the 30 days before the sale. Customers see it as a sale. If it is not a reduction, enter it as the regular price."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:510
+#: includes/admin/class-admin-status.php:533
 msgid "Scheduled tasks did not run."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:635
+#: includes/admin/class-admin-status.php:658
 msgid "Report a bug"
 msgstr ""
 
-#: includes/admin/class-admin-status.php:639
+#: includes/admin/class-admin-status.php:662
 msgid "Suggest a feature"
 msgstr ""
 
-#: includes/admin/class-admin-status.php:643
+#: includes/admin/class-admin-status.php:666
 msgid "Email us"
 msgstr ""
 
-#: includes/admin/class-admin-status.php:864
-#: includes/admin/class-admin-status.php:892
+#: includes/admin/class-admin-status.php:887
+#: includes/admin/class-admin-status.php:915
 msgid "Only on a phone."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:867
-#: includes/admin/class-admin-status.php:893
+#: includes/admin/class-admin-status.php:890
+#: includes/admin/class-admin-status.php:916
 msgid "Only on a computer."
 msgstr ""
 
-#: includes/admin/class-admin-status.php:907
+#: includes/admin/class-admin-status.php:930
 #: includes/admin/tab-status.php:112
 msgid "No product has a bazna cijena yet."
 msgstr ""
@@ -169,21 +169,21 @@ msgstr ""
 
 #: includes/admin/tab-import.php:40
 #: includes/admin/tab-import.php:195
-#: includes/admin/tab-settings.php:299
-#: includes/class-admin.php:1430
+#: includes/admin/tab-settings.php:307
+#: includes/class-admin.php:1467
 msgid "File"
 msgstr ""
 
 #: includes/admin/tab-import.php:41
 #: includes/admin/tab-import.php:90
 #: includes/admin/tab-uvoz-izvoz.php:115
-#: includes/class-admin.php:1432
+#: includes/class-admin.php:1469
 msgid "Preview"
 msgstr ""
 
 #: includes/admin/tab-import.php:42
 #: includes/admin/tab-import.php:118
-#: includes/class-admin.php:1433
+#: includes/class-admin.php:1470
 msgid "Confirm"
 msgstr ""
 
@@ -203,12 +203,12 @@ msgstr ""
 #: includes/admin/tab-import.php:165
 #: includes/admin/tab-status.php:92
 #: includes/admin/tab-status.php:184
-#: includes/admin/tab-status.php:232
-#: includes/admin/tab-status.php:242
-#: includes/admin/tab-status.php:250
-#: includes/admin/tab-status.php:298
-#: includes/admin/tab-status.php:306
-#: includes/admin/tab-status.php:394
+#: includes/admin/tab-status.php:247
+#: includes/admin/tab-status.php:257
+#: includes/admin/tab-status.php:265
+#: includes/admin/tab-status.php:313
+#: includes/admin/tab-status.php:321
+#: includes/admin/tab-status.php:425
 msgid "Open Settings"
 msgstr ""
 
@@ -217,12 +217,12 @@ msgid "File (CSV)"
 msgstr ""
 
 #: includes/admin/tab-import.php:62
-#: includes/class-admin.php:1377
+#: includes/class-admin.php:1414
 msgid "Upload"
 msgstr ""
 
 #: includes/admin/tab-import.php:63
-#: includes/class-admin.php:1378
+#: includes/class-admin.php:1415
 msgid "Download template"
 msgstr ""
 
@@ -263,7 +263,7 @@ msgid "Not found"
 msgstr ""
 
 #: includes/admin/tab-import.php:100
-#: includes/class-admin.php:1418
+#: includes/class-admin.php:1455
 msgid "Unchanged"
 msgstr ""
 
@@ -272,22 +272,22 @@ msgid "Invalid"
 msgstr ""
 
 #: includes/admin/tab-import.php:119
-#: includes/class-admin.php:1388
+#: includes/class-admin.php:1425
 msgid "Who confirmed this file for the shop. Kept with the import as proof."
 msgstr ""
 
 #: includes/admin/tab-import.php:122
 #: includes/admin/tab-import.php:193
-#: includes/admin/tab-status.php:460
-#: includes/class-admin.php:1389
+#: includes/admin/tab-status.php:491
+#: includes/class-admin.php:1426
 msgid "Confirmed by"
 msgstr ""
 
 #: includes/admin/tab-import.php:126
 #: includes/admin/tab-import.php:190
-#: includes/admin/tab-settings.php:71
-#: includes/admin/tab-settings.php:298
-#: includes/class-admin.php:1413
+#: includes/admin/tab-settings.php:79
+#: includes/admin/tab-settings.php:306
+#: includes/class-admin.php:1450
 #: includes/class-product-fields.php:343
 msgid "Date"
 msgstr ""
@@ -297,17 +297,17 @@ msgid "Choose another file"
 msgstr ""
 
 #: includes/admin/tab-import.php:141
-#: includes/class-admin.php:1169
+#: includes/class-admin.php:1201
 msgid "Import in progress…"
 msgstr ""
 
 #: includes/admin/tab-import.php:145
-#: includes/class-admin.php:1381
+#: includes/class-admin.php:1418
 msgid "Importing…"
 msgstr ""
 
 #: includes/admin/tab-import.php:147
-#: includes/admin/tab-status.php:381
+#: includes/admin/tab-status.php:412
 msgid "You may close this page. The work continues, and this bar shows it again when you come back."
 msgstr ""
 
@@ -320,13 +320,13 @@ msgid "Stop import"
 msgstr ""
 
 #: includes/admin/tab-import.php:172
-#: includes/class-admin.php:1028
+#: includes/class-admin.php:1060
 #: includes/class-product-fields.php:320
 msgid "Open Status"
 msgstr ""
 
 #: includes/admin/tab-import.php:173
-#: includes/class-admin.php:1387
+#: includes/class-admin.php:1424
 msgid "Import another file"
 msgstr ""
 
@@ -354,110 +354,110 @@ msgstr ""
 msgid "File fingerprint"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:79
+#: includes/admin/tab-poslovnice.php:85
 #. translators: 1: opening link to the bug report, 2: closing link
 #, php-format
 msgid "The outlets did not load, so they cannot be edited or saved here right now. Your saved outlets and their price lists have not changed. Refresh the page. If this message comes back, %1$stell us%2$s."
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:94
+#: includes/admin/tab-poslovnice.php:100
 #. translators: %s: the heading of the section with the manual items ("Additional items" or "Products")
 #, php-format
 msgid "The Pravilnik (NN 132/2026-1584) requires a price list for each outlet. The webshop is the first outlet. If you also sell elsewhere, for example in a shop, add that outlet below. Each outlet has its own public price list at a permanent address and its own archive: a price list stays public for 15 days after a newer one replaces it, as the Pravilnik requires. Assign manual items (services, shipping) to an outlet with the choice above the table in %s. Removing an outlet also deletes its manual items, and the archive of its price lists stays."
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:95
+#: includes/admin/tab-poslovnice.php:101
 #: includes/admin/tab-proizvodi.php:63
-#: includes/admin/tab-settings.php:527
-#: includes/class-admin.php:652
+#: includes/admin/tab-settings.php:535
+#: includes/class-admin.php:684
 msgid "Additional items"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:95
+#: includes/admin/tab-poslovnice.php:101
 #: includes/admin/tab-proizvodi.php:63
-#: includes/admin/tab-settings.php:70
-#: includes/admin/tab-settings.php:331
-#: includes/class-admin.php:652
-#: includes/class-admin.php:1231
+#: includes/admin/tab-settings.php:78
+#: includes/admin/tab-settings.php:339
+#: includes/class-admin.php:684
+#: includes/class-admin.php:1265
 msgid "Products"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:118
+#: includes/admin/tab-poslovnice.php:125
 #: includes/class-feed-routes.php:1594
 msgid "The same price list for all places of sale"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:121
+#: includes/admin/tab-poslovnice.php:128
 msgid "Turn this on only if every place of sale has the same prices as the webshop. Then one price list is published for all of them, with ZA_SVA_PRODAJNA_MJESTA in its name. The plugin does not check the prices in your shops."
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:122
+#: includes/admin/tab-poslovnice.php:129
 msgid "While this is on, every place of sale publishes the webshop's whole price list, whatever products were selected for it."
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:128
+#: includes/admin/tab-poslovnice.php:135
 #: includes/admin/tab-proizvodi.php:114
 #: includes/admin/tab-uvoz-izvoz.php:124
-#: includes/class-admin.php:1216
-#: includes/class-bulk-import.php:2266
+#: includes/class-admin.php:1250
+#: includes/class-bulk-import.php:2272
 msgid "Webshop"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:129
+#: includes/admin/tab-poslovnice.php:136
 msgid "The webshop's price list is at the permanent address /sidrena-cijena.xml (or .csv). It has all published products and the manual items that are not assigned to another outlet."
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:135
-#: includes/class-admin.php:1220
+#: includes/admin/tab-poslovnice.php:142
+#: includes/class-admin.php:1254
 msgid "Outlet type"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:137
+#: includes/admin/tab-poslovnice.php:144
 msgid "Goes into the file name exactly as written, e.g. webshop."
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:140
-#: includes/class-admin.php:1224
+#: includes/admin/tab-poslovnice.php:147
+#: includes/class-admin.php:1258
 msgid "Outlet label"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:143
+#: includes/admin/tab-poslovnice.php:150
 msgid "E.g. 001: letters without diacritics, digits and hyphens. Goes into the file name."
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:146
-#: includes/class-admin.php:1229
+#: includes/admin/tab-poslovnice.php:153
+#: includes/class-admin.php:1263
 msgid "Next storage number"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:148
-#: includes/class-admin.php:1230
+#: includes/admin/tab-poslovnice.php:155
+#: includes/class-admin.php:1264
 msgid "Goes up by one with each new price list file. You can raise it, but not lower it."
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:156
+#: includes/admin/tab-poslovnice.php:163
 #. translators: %s: the name of the next price list file
 #, php-format
 msgid "Next official name: %s"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:166
+#: includes/admin/tab-poslovnice.php:173
 msgid "Additional outlets"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:169
+#: includes/admin/tab-poslovnice.php:176
 msgid "Add outlet"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:172
+#: includes/admin/tab-poslovnice.php:179
 msgid "Each outlet's price list is at the permanent address /sidrena-cijena-LABEL.xml (or .csv)."
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:178
+#: includes/admin/tab-poslovnice.php:185
 msgid "Save outlets"
 msgstr ""
 
-#: includes/admin/tab-poslovnice.php:179
+#: includes/admin/tab-poslovnice.php:186
 #: includes/admin/tab-proizvodi.php:195
 msgid "Saving is off because not everything loaded. See the message above."
 msgstr ""
@@ -507,18 +507,18 @@ msgid "Add item"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:124
-#: includes/class-admin.php:1187
+#: includes/class-admin.php:1219
 msgid "Add product"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:135
 #: includes/admin/tab-proizvodi.php:182
 #: includes/admin/tab-uvoz-izvoz.php:49
-#: includes/class-admin.php:1218
-#: includes/class-admin.php:1396
-#: includes/class-admin.php:1409
-#: includes/class-feed-files.php:1220
-#: includes/class-feed-files.php:1258
+#: includes/class-admin.php:1252
+#: includes/class-admin.php:1433
+#: includes/class-admin.php:1446
+#: includes/class-feed-files.php:1224
+#: includes/class-feed-files.php:1262
 msgid "Name"
 msgstr ""
 
@@ -529,13 +529,13 @@ msgstr ""
 
 #: includes/admin/tab-proizvodi.php:137
 #: includes/admin/tab-uvoz-izvoz.php:57
-#: includes/class-admin.php:1215
-#: includes/class-admin.php:1397
+#: includes/class-admin.php:1249
+#: includes/class-admin.php:1434
 msgid "Regular price"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:139
-#: includes/class-feed-files.php:1270
+#: includes/class-feed-files.php:1274
 msgid "Date of bazna cijena"
 msgstr ""
 
@@ -545,54 +545,54 @@ msgstr ""
 
 #: includes/admin/tab-proizvodi.php:141
 #: includes/admin/tab-uvoz-izvoz.php:61
-#: includes/class-admin.php:1400
+#: includes/class-admin.php:1437
 msgid "Sale price"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:142
 #: includes/admin/tab-proizvodi.php:184
 #: includes/admin/tab-uvoz-izvoz.php:73
-#: includes/class-admin.php:1399
-#: includes/class-admin.php:1411
+#: includes/class-admin.php:1436
+#: includes/class-admin.php:1448
 msgid "Type"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:143
 #: includes/admin/tab-uvoz-izvoz.php:41
-#: includes/class-admin.php:986
-#: includes/class-admin.php:1398
-#: includes/class-admin.php:1410
-#: includes/class-feed-files.php:1259
+#: includes/class-admin.php:1018
+#: includes/class-admin.php:1435
+#: includes/class-admin.php:1447
+#: includes/class-feed-files.php:1263
 msgid "SKU"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:144
-#: includes/admin/tab-settings.php:423
+#: includes/admin/tab-settings.php:431
 #: includes/admin/tab-uvoz-izvoz.php:89
-#: includes/class-admin.php:1039
-#: includes/class-admin.php:1403
-#: includes/class-feed-files.php:1260
+#: includes/class-admin.php:1071
+#: includes/class-admin.php:1440
+#: includes/class-feed-files.php:1264
 msgid "Brand"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:146
 #: includes/admin/tab-uvoz-izvoz.php:93
-#: includes/class-admin.php:1041
-#: includes/class-admin.php:1404
-#: includes/class-feed-files.php:1266
+#: includes/class-admin.php:1073
+#: includes/class-admin.php:1441
+#: includes/class-feed-files.php:1270
 msgid "Barcode"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:147
 #: includes/admin/tab-uvoz-izvoz.php:97
-#: includes/class-admin.php:1407
+#: includes/class-admin.php:1444
 msgid "Special form"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:148
 #: includes/admin/tab-uvoz-izvoz.php:81
-#: includes/class-admin.php:1405
-#: includes/class-feed-files.php:1262
+#: includes/class-admin.php:1442
+#: includes/class-feed-files.php:1266
 #: includes/class-import-export.php:63
 #: includes/class-import-export.php:157
 #: includes/class-import-export.php:178
@@ -604,7 +604,7 @@ msgstr ""
 
 #: includes/admin/tab-proizvodi.php:149
 #: includes/admin/tab-uvoz-izvoz.php:85
-#: includes/class-admin.php:1406
+#: includes/class-admin.php:1443
 msgid "Price per unit"
 msgstr ""
 
@@ -613,9 +613,9 @@ msgid "CJM unit"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:153
-#: includes/admin/tab-settings.php:241
+#: includes/admin/tab-settings.php:249
 #: includes/admin/tab-uvoz-izvoz.php:109
-#: includes/class-feed-files.php:1271
+#: includes/class-feed-files.php:1275
 msgid "Availability"
 msgstr ""
 
@@ -625,19 +625,19 @@ msgid "Actions"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:162
-#: includes/class-admin.php:1001
-#: includes/class-admin.php:1394
+#: includes/class-admin.php:1033
+#: includes/class-admin.php:1431
 msgid "Previous"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:164
-#: includes/class-admin.php:1002
-#: includes/class-admin.php:1395
+#: includes/class-admin.php:1034
+#: includes/class-admin.php:1432
 msgid "Next"
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:169
-#: includes/class-feed-files.php:1213
+#: includes/class-feed-files.php:1217
 msgid "Services with price by agreement"
 msgstr ""
 
@@ -646,7 +646,7 @@ msgid "Only for services whose price is set case by case. A service with a known
 msgstr ""
 
 #: includes/admin/tab-proizvodi.php:183
-#: includes/class-feed-files.php:1221
+#: includes/class-feed-files.php:1225
 msgid "Criteria"
 msgstr ""
 
@@ -697,466 +697,466 @@ msgstr ""
 msgid "The date of the bazna cijena for each product category. A product added later gets the day it was added."
 msgstr ""
 
-#: includes/admin/tab-settings.php:61
+#: includes/admin/tab-settings.php:69
 #, php-format
 msgid "Saved by %1$s on %2$s"
 msgstr ""
 
-#: includes/admin/tab-settings.php:63
+#: includes/admin/tab-settings.php:71
 msgid "Taken from your existing data. Used only for products without a date."
 msgstr ""
 
-#: includes/admin/tab-settings.php:65
+#: includes/admin/tab-settings.php:73
 msgid "Suggested from category names. Check them and save."
 msgstr ""
 
-#: includes/admin/tab-settings.php:69
+#: includes/admin/tab-settings.php:77
 msgid "Category"
 msgstr ""
 
-#: includes/admin/tab-settings.php:85
+#: includes/admin/tab-settings.php:93
 #, php-format
 msgid "same as %s"
 msgstr ""
 
-#: includes/admin/tab-settings.php:89
+#: includes/admin/tab-settings.php:97
 msgid "Check: this category may hold goods with either date"
 msgstr ""
 
-#: includes/admin/tab-settings.php:96
+#: includes/admin/tab-settings.php:104
 #, php-format
 msgid "Date for %s"
 msgstr ""
 
-#: includes/admin/tab-settings.php:106
+#: includes/admin/tab-settings.php:114
 msgid "Applies to products that get a bazna cijena from now on. Products that already have one keep their date."
 msgstr ""
 
-#: includes/admin/tab-settings.php:107
+#: includes/admin/tab-settings.php:115
 msgid "A product on sale on its date: for 2.5.2025. the bazna cijena is the lowest price in the 30 days before, for 10.9.2026. the regular price before the sale."
 msgstr ""
 
-#: includes/admin/tab-settings.php:113
+#: includes/admin/tab-settings.php:121
 msgid "Label shown to customers"
 msgstr ""
 
-#: includes/admin/tab-settings.php:118
+#: includes/admin/tab-settings.php:126
 msgid "Words only. The date is added per product."
 msgstr ""
 
-#: includes/admin/tab-settings.php:119
-#: includes/admin/tab-settings.php:120
+#: includes/admin/tab-settings.php:127
+#: includes/admin/tab-settings.php:128
 msgid "Preview:"
 msgstr ""
 
-#: includes/admin/tab-settings.php:130
+#: includes/admin/tab-settings.php:138
 msgid "Colour"
 msgstr ""
 
-#: includes/admin/tab-settings.php:131
+#: includes/admin/tab-settings.php:139
 msgid "Shop's text colour"
 msgstr ""
 
-#: includes/admin/tab-settings.php:132
-#: includes/admin/tab-settings.php:133
+#: includes/admin/tab-settings.php:140
+#: includes/admin/tab-settings.php:141
 msgid "Own colour"
 msgstr ""
 
-#: includes/admin/tab-settings.php:134
+#: includes/admin/tab-settings.php:142
 msgid "Hard to read on a white background."
 msgstr ""
 
-#: includes/admin/tab-settings.php:136
+#: includes/admin/tab-settings.php:144
 msgid "Also applies to the lowest-price line on products on sale."
 msgstr ""
 
-#: includes/admin/tab-settings.php:145
+#: includes/admin/tab-settings.php:153
 msgid "Show percentage (calculated from the regular price)"
 msgstr ""
 
-#: includes/admin/tab-settings.php:146
+#: includes/admin/tab-settings.php:154
 msgid "Show \"Akcija\" only"
 msgstr ""
 
-#: includes/admin/tab-settings.php:147
+#: includes/admin/tab-settings.php:155
 msgid "Hide"
 msgstr ""
 
-#: includes/admin/tab-settings.php:152
+#: includes/admin/tab-settings.php:160
 msgid "Discount badge"
 msgstr ""
 
-#: includes/admin/tab-settings.php:153
+#: includes/admin/tab-settings.php:161
 msgid "The badge on products on sale. Example: 7,90 € before, 6,90 € now."
 msgstr ""
 
-#: includes/admin/tab-settings.php:161
+#: includes/admin/tab-settings.php:169
 msgid "(default for your theme)"
 msgstr ""
 
-#: includes/admin/tab-settings.php:163
+#: includes/admin/tab-settings.php:171
 msgid "no badge"
 msgstr ""
 
-#: includes/admin/tab-settings.php:172
+#: includes/admin/tab-settings.php:180
 msgid "Public price list"
 msgstr ""
 
-#: includes/admin/tab-settings.php:178
+#: includes/admin/tab-settings.php:186
 msgid "Price list file: goods"
 msgstr ""
 
-#: includes/admin/tab-settings.php:180
+#: includes/admin/tab-settings.php:188
 msgid "Price list file: services"
 msgstr ""
 
-#: includes/admin/tab-settings.php:182
+#: includes/admin/tab-settings.php:190
 msgid "Price list file"
 msgstr ""
 
-#: includes/admin/tab-settings.php:185
+#: includes/admin/tab-settings.php:193
 msgid "HTML price list"
 msgstr ""
 
-#: includes/admin/tab-settings.php:185
-#: includes/class-admin.php:1386
+#: includes/admin/tab-settings.php:193
+#: includes/class-admin.php:1423
 msgid "Open price list"
 msgstr ""
 
-#: includes/admin/tab-settings.php:187
+#: includes/admin/tab-settings.php:195
 #: includes/class-feed-routes.php:1737
 msgid "Archive"
 msgstr ""
 
-#: includes/admin/tab-settings.php:187
+#: includes/admin/tab-settings.php:195
 msgid "Open archive"
 msgstr ""
 
-#: includes/admin/tab-settings.php:192
+#: includes/admin/tab-settings.php:200
 msgid "Export format"
 msgstr ""
 
-#: includes/admin/tab-settings.php:198
+#: includes/admin/tab-settings.php:206
 msgid "Changes only the current public link and new generations. Files in the archive remain in the format they were created in."
 msgstr ""
 
-#: includes/admin/tab-settings.php:202
+#: includes/admin/tab-settings.php:210
 msgid "Shop address"
 msgstr ""
 
-#: includes/admin/tab-settings.php:205
+#: includes/admin/tab-settings.php:213
 msgid "Street and city, for the official name of the price list file. Empty: the store address from WooCommerce settings is used, or the web address."
 msgstr ""
 
-#: includes/admin/tab-settings.php:209
+#: includes/admin/tab-settings.php:217
 msgid "OIB, MBO or MIBPG"
 msgstr ""
 
-#: includes/admin/tab-settings.php:230
+#: includes/admin/tab-settings.php:238
 msgid "Company (d.o.o., j.d.o.o.): OIB, 11 digits. Craft: MBO. Family farm: MIBPG. For the official name of the price list file. Without it, no new price list is published."
 msgstr ""
 
-#: includes/admin/tab-settings.php:234
+#: includes/admin/tab-settings.php:242
 msgid "Link on the shop"
 msgstr ""
 
-#: includes/admin/tab-settings.php:236
+#: includes/admin/tab-settings.php:244
 msgid "Show a \"Cjenik\" link at the bottom of every page"
 msgstr ""
 
-#: includes/admin/tab-settings.php:237
+#: includes/admin/tab-settings.php:245
 msgid "Inspectors and price comparison services need to find your price list."
 msgstr ""
 
-#: includes/admin/tab-settings.php:243
+#: includes/admin/tab-settings.php:251
 msgid "Show in stock / out of stock in the price list"
 msgstr ""
 
-#: includes/admin/tab-settings.php:244
+#: includes/admin/tab-settings.php:252
 msgid "Off by default. Only the earlier Decision on prices, which no longer applies, asked for this column."
 msgstr ""
 
-#: includes/admin/tab-settings.php:252
+#: includes/admin/tab-settings.php:260
 msgid "30 days (minimum)"
 msgstr ""
 
-#: includes/admin/tab-settings.php:253
+#: includes/admin/tab-settings.php:261
 msgid "1 year"
 msgstr ""
 
-#: includes/admin/tab-settings.php:254
+#: includes/admin/tab-settings.php:262
 msgid "2 years"
 msgstr ""
 
-#: includes/admin/tab-settings.php:255
+#: includes/admin/tab-settings.php:263
 msgid "3 years"
 msgstr ""
 
-#: includes/admin/tab-settings.php:256
+#: includes/admin/tab-settings.php:264
 msgid "4 years (recommended)"
 msgstr ""
 
-#: includes/admin/tab-settings.php:257
+#: includes/admin/tab-settings.php:265
 msgid "5 years"
 msgstr ""
 
-#: includes/admin/tab-settings.php:258
+#: includes/admin/tab-settings.php:266
 msgid "10 years"
 msgstr ""
 
-#: includes/admin/tab-settings.php:259
+#: includes/admin/tab-settings.php:267
 msgid "Forever"
 msgstr ""
 
-#: includes/admin/tab-settings.php:263
+#: includes/admin/tab-settings.php:271
 #, php-format
 msgid "%d days"
 msgstr ""
 
-#: includes/admin/tab-settings.php:274
+#: includes/admin/tab-settings.php:282
 msgid "Keep older price lists"
 msgstr ""
 
-#: includes/admin/tab-settings.php:281
+#: includes/admin/tab-settings.php:289
 msgid "A price list stops being public 15 days after a newer one replaces it. It then stays stored on your server, out of public reach, until the period you choose here has passed since it was published. The default is 4 years, the limitation period for a misdemeanour. If you shorten it, older price lists are deleted for good the next morning."
 msgstr ""
 
-#: includes/admin/tab-settings.php:282
+#: includes/admin/tab-settings.php:290
 msgid "Saved older price lists"
 msgstr ""
 
-#: includes/admin/tab-settings.php:284
+#: includes/admin/tab-settings.php:292
 msgid "No older price lists yet. A price list appears here once it is no longer public, 15 days after a newer one replaces it."
 msgstr ""
 
-#: includes/admin/tab-settings.php:289
+#: includes/admin/tab-settings.php:297
 msgid "Month"
 msgstr ""
 
-#: includes/admin/tab-settings.php:300
+#: includes/admin/tab-settings.php:308
 msgid "Size"
 msgstr ""
 
-#: includes/admin/tab-settings.php:301
 #: includes/admin/tab-settings.php:309
+#: includes/admin/tab-settings.php:317
 msgid "Download"
 msgstr ""
 
-#: includes/admin/tab-settings.php:316
+#: includes/admin/tab-settings.php:324
 #, php-format
 msgid "Showing the newest %1$d of %2$d in this month."
 msgstr ""
 
-#: includes/admin/tab-settings.php:325
-#: includes/admin/tab-settings.php:521
+#: includes/admin/tab-settings.php:333
+#: includes/admin/tab-settings.php:529
 msgid "Save"
 msgstr ""
 
-#: includes/admin/tab-settings.php:336
+#: includes/admin/tab-settings.php:344
 msgid "Import/Export"
 msgstr ""
 
-#: includes/admin/tab-settings.php:342
+#: includes/admin/tab-settings.php:350
 msgid "Show advanced settings"
 msgstr ""
 
-#: includes/admin/tab-settings.php:346
+#: includes/admin/tab-settings.php:354
 msgid "Display and price list"
 msgstr ""
 
-#: includes/admin/tab-settings.php:354
+#: includes/admin/tab-settings.php:362
 #. translators: %s detected 30-day lowest price plugin name
 #, php-format
 msgid "%s was detected. This plugin works with it: one bazna cijena row, between the current price and the “Lowest price in the last 30 days” row."
 msgstr ""
 
-#: includes/admin/tab-settings.php:364
+#: includes/admin/tab-settings.php:372
 msgid "Automatic display of bazna cijena"
 msgstr ""
 
-#: includes/admin/tab-settings.php:366
+#: includes/admin/tab-settings.php:374
 msgid "Show below the price"
 msgstr ""
 
-#: includes/admin/tab-settings.php:367
+#: includes/admin/tab-settings.php:375
 msgid "The plugin automatically shows the bazna cijena below the current price. If this is off, use the shortcode [sidrena-cijena] or [sidrena-cijena id=\"x\"] to show it outside product loops. For a single amount add prikaz=\"redovna\", prikaz=\"akcijska\" or prikaz=\"sidrena\"."
 msgstr ""
 
-#: includes/admin/tab-settings.php:378
-#: includes/class-admin.php:1021
+#: includes/admin/tab-settings.php:386
+#: includes/class-admin.php:1053
 msgid "Lowest price in 30 days"
 msgstr ""
 
-#: includes/admin/tab-settings.php:381
+#: includes/admin/tab-settings.php:389
 msgid "Show the lowest price in 30 days on products on sale"
 msgstr ""
 
-#: includes/admin/tab-settings.php:384
+#: includes/admin/tab-settings.php:392
 msgid "Another plugin shows the lowest price in 30 days, so this choice does not change what customers see. It applies once that plugin is turned off."
 msgstr ""
 
-#: includes/admin/tab-settings.php:386
+#: includes/admin/tab-settings.php:394
 msgid "When this is off, products on sale show the struck regular price and the sale price, without the line with the lowest price in the 30 days before the discount. The law requires the lowest price in 30 days while a sale, a clearance sale or another reduction lasts, so turn this off only if you show it another way. The price history is recorded either way."
 msgstr ""
 
-#: includes/admin/tab-settings.php:392
+#: includes/admin/tab-settings.php:400
 msgid "Date format"
 msgstr ""
 
-#: includes/admin/tab-settings.php:395
+#: includes/admin/tab-settings.php:403
 msgid "Prefix date"
 msgstr ""
 
-#: includes/admin/tab-settings.php:396
+#: includes/admin/tab-settings.php:404
 msgid "Prefix (date)"
 msgstr ""
 
-#: includes/admin/tab-settings.php:401
+#: includes/admin/tab-settings.php:409
 msgid "Default reference date"
 msgstr ""
 
-#: includes/admin/tab-settings.php:404
+#: includes/admin/tab-settings.php:412
 msgid "For products without their own date. For FMCG (food, beverages, cosmetics…) enter 02.05.2025."
 msgstr ""
 
-#: includes/admin/tab-settings.php:408
+#: includes/admin/tab-settings.php:416
 msgid "Tooltip"
 msgstr ""
 
-#: includes/admin/tab-settings.php:410
+#: includes/admin/tab-settings.php:418
 msgid "Show tooltip on storefront"
 msgstr ""
 
-#: includes/admin/tab-settings.php:411
+#: includes/admin/tab-settings.php:419
 msgid "Shown on mouse hover over the bazna cijena."
 msgstr ""
 
-#: includes/admin/tab-settings.php:412
+#: includes/admin/tab-settings.php:420
 msgid "Tooltip text"
 msgstr ""
 
-#: includes/admin/tab-settings.php:416
+#: includes/admin/tab-settings.php:424
 msgid "Unit price (CJM)"
 msgstr ""
 
-#: includes/admin/tab-settings.php:418
+#: includes/admin/tab-settings.php:426
 msgid "Enable unit of measure next to the bazna cijena"
 msgstr ""
 
-#: includes/admin/tab-settings.php:419
+#: includes/admin/tab-settings.php:427
 msgid "When this is on, the unit price (CJM) appears next to the bazna cijena: on the Woo product and variation, and on every row of the Products or Additional items tab. Turn it on for the row and enter a suffix (e.g. \"za kg/l\"), and the shop shows \"Cijena za kg/l (10.09.2026.)\". The same unit of measure goes into the public XML/CSV and the HTML table."
 msgstr ""
 
-#: includes/admin/tab-settings.php:427
+#: includes/admin/tab-settings.php:435
 msgid "No taxonomy"
 msgstr ""
 
-#: includes/admin/tab-settings.php:432
+#: includes/admin/tab-settings.php:440
 msgid "For WooCommerce products, the brand in the price list is the name of the term from the selected taxonomy (e.g. product_brand or pa_marka). A variation without a term takes the parent's brand."
 msgstr ""
 
-#: includes/admin/tab-settings.php:434
+#: includes/admin/tab-settings.php:442
 msgid "Manual brand"
 msgstr ""
 
-#: includes/admin/tab-settings.php:436
+#: includes/admin/tab-settings.php:444
 msgid "Used when the product has no term in the taxonomy, and when the Brand field on a manual row is empty. Manual rows (Products or Additional items) have their own field."
 msgstr ""
 
-#: includes/admin/tab-settings.php:440
+#: includes/admin/tab-settings.php:448
 msgid "Daily price list"
 msgstr ""
 
-#: includes/admin/tab-settings.php:442
+#: includes/admin/tab-settings.php:450
 msgid "Make a new price list every morning"
 msgstr ""
 
-#: includes/admin/tab-settings.php:445
+#: includes/admin/tab-settings.php:453
 msgid "On by default. After 00:05 Croatian time the morning price list is made, before the legal deadline of 11:00, and stored in the archive under its official name."
 msgstr ""
 
-#: includes/admin/tab-settings.php:448
+#: includes/admin/tab-settings.php:456
 msgid "DISABLE_WP_CRON is enabled, so system cron at 00:05 calls wp-cron.php."
 msgstr ""
 
-#: includes/admin/tab-settings.php:450
+#: includes/admin/tab-settings.php:458
 msgid "WordPress cron runs that job only on the next PHP request."
 msgstr ""
 
-#: includes/admin/tab-settings.php:456
+#: includes/admin/tab-settings.php:464
 #, php-format
 msgid "Last successful generation: %s."
 msgstr ""
 
-#: includes/admin/tab-settings.php:460
+#: includes/admin/tab-settings.php:468
 #, php-format
 msgid "Next automatic generation: %s."
 msgstr ""
 
-#: includes/admin/tab-settings.php:462
+#: includes/admin/tab-settings.php:470
 msgid "Save and generate the price list now"
 msgstr ""
 
-#: includes/admin/tab-settings.php:466
+#: includes/admin/tab-settings.php:474
 msgid "Shortcodes"
 msgstr ""
 
-#: includes/admin/tab-settings.php:475
+#: includes/admin/tab-settings.php:483
 #: includes/check.php:149
 msgid "CX Sidrena version"
 msgstr ""
 
-#: includes/admin/tab-settings.php:484
+#: includes/admin/tab-settings.php:492
 #: includes/check.php:98
 #, php-format
 msgid "version %s available"
 msgstr ""
 
-#: includes/admin/tab-settings.php:488
+#: includes/admin/tab-settings.php:496
 #: includes/check.php:102
 #, php-format
 msgid "last checked %s"
 msgstr ""
 
-#: includes/admin/tab-settings.php:491
+#: includes/admin/tab-settings.php:499
 #: includes/check.php:150
 msgid "Updates"
 msgstr ""
 
-#: includes/admin/tab-settings.php:496
+#: includes/admin/tab-settings.php:504
 #: includes/check.php:151
 msgid "Scheduled tasks"
 msgstr ""
 
-#: includes/admin/tab-settings.php:504
+#: includes/admin/tab-settings.php:512
 #: includes/check.php:91
 msgid "WP-Cron is disabled in wp-config.php (a server cron job is required)"
 msgstr ""
 
-#: includes/admin/tab-settings.php:505
+#: includes/admin/tab-settings.php:513
 #: includes/check.php:92
 msgid "WP-Cron runs on site visits (recommended: a server cron job every 15 minutes)"
 msgstr ""
 
-#: includes/admin/tab-settings.php:533
+#: includes/admin/tab-settings.php:541
 msgid "Outlets"
 msgstr ""
 
-#: includes/admin/tab-settings.php:540
+#: includes/admin/tab-settings.php:548
 msgid "Export"
 msgstr ""
 
-#: includes/admin/tab-settings.php:546
+#: includes/admin/tab-settings.php:554
 msgid "Deleting the plugin keeps your bazna cijene and the price list archive."
 msgstr ""
 
-#: includes/admin/tab-settings.php:548
+#: includes/admin/tab-settings.php:556
 msgid "Export bazna cijene"
 msgstr ""
 
 #: includes/admin/tab-status.php:39
-#: includes/class-admin.php:239
-#: includes/class-admin.php:768
+#: includes/class-admin.php:240
+#: includes/class-admin.php:800
 msgid "The public price list has been generated."
 msgstr ""
 
@@ -1165,12 +1165,12 @@ msgid "The price list is being generated right now. As soon as that is done, it 
 msgstr ""
 
 #: includes/admin/tab-status.php:52
-#: includes/class-admin.php:785
+#: includes/class-admin.php:817
 msgid "The public price list could not be generated. Check uploads folder permissions."
 msgstr ""
 
 #: includes/admin/tab-status.php:54
-#: includes/class-admin.php:788
+#: includes/class-admin.php:820
 msgid "The public price list was not generated."
 msgstr ""
 
@@ -1307,97 +1307,113 @@ msgstr ""
 msgid "Service %s is not in the price list because it has no date and no bazna cijena. Enter the day you started offering it (10.9.2026. for any day before) and its price on that day."
 msgstr ""
 
-#: includes/admin/tab-status.php:241
+#: includes/admin/tab-status.php:232
+#, php-format
+msgid "Items in the price list whose date is not a real date: %d. Correct them in the table."
+msgstr ""
+
+#: includes/admin/tab-status.php:237
+#, php-format
+msgid "Service %1$s is in the price list, but its date is not a real date: %2$s. Correct it to the day you started offering it, e.g. 10.9.2026."
+msgstr ""
+
+#: includes/admin/tab-status.php:239
+#, php-format
+msgid "Product %1$s is in the price list, but its date is not a real date: %2$s. Correct it to the day you started offering it, e.g. 10.9.2026."
+msgstr ""
+
+#: includes/admin/tab-status.php:256
 #, php-format
 msgid "Products without a displayed price, in Services with price by agreement: %d."
 msgstr ""
 
-#: includes/admin/tab-status.php:249
+#: includes/admin/tab-status.php:264
 msgid "The same price list for all places of sale is on: the webshop and every place of sale publish one price list."
-msgstr ""
-
-#: includes/admin/tab-status.php:265
-#, php-format
-msgid "Outlet %s has no address, so that part of its price list's file name is empty. Enter the address."
-msgstr ""
-
-#: includes/admin/tab-status.php:269
-#, php-format
-msgid "Outlet %s has no type, so that part of its price list's file name is empty. Enter the type, e.g. prodavaonica."
-msgstr ""
-
-#: includes/admin/tab-status.php:273
-#, php-format
-msgid "Outlet %s has no address and no type, so those parts of its price list's file name are empty. Enter both."
-msgstr ""
-
-#: includes/admin/tab-status.php:278
-#, php-format
-msgid "Outlet %1$s has the label %2$s, which the webshop also has, so their price lists share one archive and one storage number. %1$s has already published a price list, so its label no longer changes: give the webshop another label in Outlets. The address of the webshop's price list stays the same."
 msgstr ""
 
 #: includes/admin/tab-status.php:280
 #, php-format
+msgid "Outlet %s has no address, so that part of its price list's file name is empty. Enter the address."
+msgstr ""
+
+#: includes/admin/tab-status.php:284
+#, php-format
+msgid "Outlet %s has no type, so that part of its price list's file name is empty. Enter the type, e.g. prodavaonica."
+msgstr ""
+
+#: includes/admin/tab-status.php:288
+#, php-format
+msgid "Outlet %s has no address and no type, so those parts of its price list's file name are empty. Enter both."
+msgstr ""
+
+#: includes/admin/tab-status.php:293
+#, php-format
+msgid "Outlet %1$s has the label %2$s, which the webshop also has, so their price lists share one archive and one storage number. %1$s has already published a price list, so its label no longer changes: give the webshop another label in Outlets. The address of the webshop's price list stays the same."
+msgstr ""
+
+#: includes/admin/tab-status.php:295
+#, php-format
 msgid "Outlet %1$s has the label %2$s, which the webshop also has, so their price lists share one archive and one storage number. %1$s has not published a price list yet: give it another label in Outlets. The webshop keeps %2$s."
 msgstr ""
 
-#: includes/admin/tab-status.php:285
+#: includes/admin/tab-status.php:300
 #, php-format
 msgid "Outlets %1$s and %2$s have the labels %3$s and %4$s, which differ only in letter case, so their price lists share one archive and one storage number. Both have already published price lists, so their labels no longer change here. Tell us and we will correct it."
 msgstr ""
 
-#: includes/admin/tab-status.php:287
+#: includes/admin/tab-status.php:302
 #, php-format
 msgid "Outlets %1$s and %2$s have the labels %3$s and %4$s, which differ only in letter case, so their price lists share one archive and one storage number. %2$s has not published a price list yet: give it another label in Outlets."
 msgstr ""
 
-#: includes/admin/tab-status.php:291
+#: includes/admin/tab-status.php:306
 #, php-format
 msgid "Place of sale %s has no products, so it has no price list."
 msgstr ""
 
-#: includes/admin/tab-status.php:296
-#: includes/admin/tab-status.php:314
+#: includes/admin/tab-status.php:311
+#: includes/admin/tab-status.php:329
 msgid "Tell us"
 msgstr ""
 
-#: includes/admin/tab-status.php:305
+#: includes/admin/tab-status.php:320
 msgid "Customers do not see the lowest price in 30 days on products on sale: showing it is turned off."
 msgstr ""
 
-#: includes/admin/tab-status.php:312
+#: includes/admin/tab-status.php:327
 msgid "Your theme shows its own discount percentage. CX Sidrena cannot check how it is calculated."
 msgstr ""
 
-#: includes/admin/tab-status.php:313
+#: includes/admin/tab-status.php:328
 msgid "Hide it"
 msgstr ""
 
-#: includes/admin/tab-status.php:321
+#: includes/admin/tab-status.php:336
 #, php-format
 msgid "%1$d of %2$d"
 msgstr ""
 
-#: includes/admin/tab-status.php:322
+#: includes/admin/tab-status.php:337
 msgid "Products with bazna cijena"
 msgstr ""
 
-#: includes/admin/tab-status.php:326
-#: includes/admin/tab-status.php:375
+#: includes/admin/tab-status.php:341
+#: includes/admin/tab-status.php:406
 msgid "Needs attention"
 msgstr ""
 
-#: includes/admin/tab-status.php:330
+#: includes/admin/tab-status.php:345
 msgid "On sale now"
 msgstr ""
 
-#: includes/admin/tab-status.php:330
+#: includes/admin/tab-status.php:345
 msgid "On sale now, with the lowest price in 30 days"
 msgstr ""
 
-#: includes/admin/tab-status.php:336
-#: includes/admin/tab-status.php:353
-#: includes/admin/tab-status.php:362
+#: includes/admin/tab-status.php:351
+#: includes/admin/tab-status.php:368
+#: includes/admin/tab-status.php:384
+#: includes/admin/tab-status.php:393
 #: includes/class-feed-routes.php:1386
 #: includes/class-feed-routes.php:1680
 #: includes/class-feed-routes.php:1896
@@ -1407,81 +1423,86 @@ msgstr ""
 msgid "Price list"
 msgstr ""
 
-#: includes/admin/tab-status.php:336
+#: includes/admin/tab-status.php:351
 msgid "not published. No product has a bazna cijena."
 msgstr ""
 
-#: includes/admin/tab-status.php:353
+#: includes/admin/tab-status.php:368
 msgid "Not created yet."
 msgstr ""
 
-#: includes/admin/tab-status.php:356
+#: includes/admin/tab-status.php:371
+#: includes/admin/tab-status.php:387
 #, php-format
 msgid "Next: %s."
 msgstr ""
 
-#: includes/admin/tab-status.php:366
+#: includes/admin/tab-status.php:384
+msgid "not published."
+msgstr ""
+
+#: includes/admin/tab-status.php:397
 #, php-format
 msgid "next: %s"
 msgstr ""
 
-#: includes/admin/tab-status.php:369
+#: includes/admin/tab-status.php:400
 msgid "Page"
 msgstr ""
 
-#: includes/admin/tab-status.php:378
+#: includes/admin/tab-status.php:409
 msgid "Setting bazna cijena from the regular price…"
 msgstr ""
 
-#: includes/admin/tab-status.php:388
+#: includes/admin/tab-status.php:419
 #, php-format
 msgid "Fix all (%d)"
 msgstr ""
 
-#: includes/admin/tab-status.php:400
+#: includes/admin/tab-status.php:431
 msgid "Nothing needs attention."
 msgstr ""
 
-#: includes/admin/tab-status.php:404
+#: includes/admin/tab-status.php:435
 #: includes/check.php:164
-#: includes/class-admin.php:985
-#: includes/class-admin.php:1204
+#: includes/class-admin.php:1017
+#: includes/class-admin.php:1236
 #: includes/class-feed-files.php:1128
 msgid "Product"
 msgstr ""
 
-#: includes/admin/tab-status.php:405
+#: includes/admin/tab-status.php:436
 msgid "Problem"
 msgstr ""
 
-#: includes/admin/tab-status.php:406
+#: includes/admin/tab-status.php:437
 msgid "Fix"
 msgstr ""
 
-#: includes/admin/tab-status.php:421
+#: includes/admin/tab-status.php:452
 #, php-format
 msgid "%1$s: the bazna cijena will be %2$s."
 msgstr ""
 
-#: includes/admin/tab-status.php:424
-#: includes/admin/tab-status.php:467
+#: includes/admin/tab-status.php:455
+#: includes/admin/tab-status.php:498
 msgid "Use regular price"
 msgstr ""
 
-#: includes/admin/tab-status.php:426
+#: includes/admin/tab-status.php:457
 msgid "Keep earlier"
 msgstr ""
 
-#: includes/admin/tab-status.php:428
+#: includes/admin/tab-status.php:459
 msgid "Open product"
 msgstr ""
 
-#: includes/admin/tab-status.php:457
+#: includes/admin/tab-status.php:488
 msgid "Use the regular price as bazna cijena?"
 msgstr ""
 
-#: includes/admin/tab-status.php:466
-#: includes/class-admin.php:1380
+#: includes/admin/tab-status.php:497
+#: includes/class-admin.php:1417
 msgid "Cancel"
 msgstr ""
 
@@ -1498,12 +1519,12 @@ msgid "Upload a CSV or XML file. Rows are matched first by SKU in the selected o
 msgstr ""
 
 #: includes/admin/tab-uvoz-izvoz.php:26
-#: includes/class-admin.php:1375
+#: includes/class-admin.php:1412
 msgid "Select CSV or XML"
 msgstr ""
 
 #: includes/admin/tab-uvoz-izvoz.php:27
-#: includes/class-admin.php:1376
+#: includes/class-admin.php:1413
 msgid "or drop the file here"
 msgstr ""
 
@@ -1517,12 +1538,12 @@ msgstr ""
 
 #: includes/admin/tab-uvoz-izvoz.php:69
 #: includes/check.php:165
-#: includes/class-admin.php:1402
+#: includes/class-admin.php:1439
 msgid "Bazna cijena date"
 msgstr ""
 
 #: includes/admin/tab-uvoz-izvoz.php:101
-#: includes/class-admin.php:1195
+#: includes/class-admin.php:1227
 #: includes/class-product-fields.php:382
 #: includes/class-product-fields.php:417
 msgid "CJM"
@@ -1626,1187 +1647,1211 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
-#: includes/class-admin.php:209
-msgid "Dates were not saved. Choose one of the two dates for every category."
-msgstr ""
-
-#: includes/class-admin.php:237
-#: includes/class-admin.php:767
+#: includes/class-admin.php:238
+#: includes/class-admin.php:799
 msgid "Public outlet price lists have been generated."
 msgstr ""
 
-#: includes/class-admin.php:298
+#: includes/class-admin.php:299
 msgid "Status"
 msgstr ""
 
-#: includes/class-admin.php:310
+#: includes/class-admin.php:311
 msgid "Import"
 msgstr ""
 
-#: includes/class-admin.php:316
+#: includes/class-admin.php:317
 msgid "Settings"
 msgstr ""
 
-#: includes/class-admin.php:518
+#: includes/class-admin.php:519
 msgid "Other settings saved."
 msgstr ""
 
-#: includes/class-admin.php:518
+#: includes/class-admin.php:519
 msgid "Settings saved."
 msgstr ""
 
-#: includes/class-admin.php:521
+#: includes/class-admin.php:522
 msgid "Outlets saved."
 msgstr ""
 
-#: includes/class-admin.php:531
+#: includes/class-admin.php:537
 msgid "Additional items saved."
 msgstr ""
 
-#: includes/class-admin.php:536
+#: includes/class-admin.php:537
+msgid "Products saved."
+msgstr ""
+
+#: includes/class-admin.php:544
 #, php-format
 msgid "Saved. Services not in the price list yet, because they have no date or bazna cijena: %d. They are marked in the table."
 msgstr ""
 
-#: includes/class-admin.php:543
+#: includes/class-admin.php:551
 #, php-format
 msgid "Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column."
 msgstr ""
 
-#: includes/class-admin.php:546
+#: includes/class-admin.php:554
 #, php-format
 msgid "Saved. Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column."
 msgstr ""
 
-#: includes/class-admin.php:566
+#: includes/class-admin.php:574
 #, php-format
 msgid "The OIB %s was not saved: its check digit does not match. Check the number."
 msgstr ""
 
-#: includes/class-admin.php:568
+#: includes/class-admin.php:576
 msgid "The OIB, MBO or MIBPG was not saved: enter digits only."
 msgstr ""
 
-#: includes/class-admin.php:571
+#: includes/class-admin.php:579
 #, php-format
 msgid "The number %s was saved, but check it: it does not look like an OIB, MBO or MIBPG."
 msgstr ""
 
-#: includes/class-admin.php:609
+#: includes/class-admin.php:612
+msgid "Dates were not saved. Choose one of the two dates for every category."
+msgstr ""
+
+#: includes/class-admin.php:632
 msgid "Nothing was saved, because the items were changed somewhere else after this page was opened, for example by an import or in another browser tab. The page now shows them as they are saved. Make your changes again and save."
 msgstr ""
 
-#: includes/class-admin.php:612
+#: includes/class-admin.php:635
 msgid "Nothing was saved, because the page did not confirm that it had loaded all items, and saving could have deleted the ones it did not show. Your saved items and your price list have not changed. Refresh the page and make your changes again."
 msgstr ""
 
-#: includes/class-admin.php:650
+#: includes/class-admin.php:682
 msgid "The change to the new date is running right now. Refresh the page in a few minutes."
 msgstr ""
 
-#: includes/class-admin.php:660
+#: includes/class-admin.php:692
 #, php-format
 msgid "The change to the new date %1$s is done. Products with a bazna cijena in the “%3$s” table that had %2$s kept it, and it is now entered in their row. The date %1$s applies to products with no bazna cijena and no date entered."
 msgstr ""
 
-#: includes/class-admin.php:668
+#: includes/class-admin.php:700
 msgid "Tried again, without success."
 msgstr ""
 
-#: includes/class-admin.php:685
+#: includes/class-admin.php:717
 msgid "“Other goods” in Dates"
 msgstr ""
 
-#: includes/class-admin.php:685
+#: includes/class-admin.php:717
 msgid "“Default reference date” in Settings"
 msgstr ""
 
-#: includes/class-admin.php:691
+#: includes/class-admin.php:723
 #. translators: 1: the new date, 2: where it comes from, 3: memory limit needed (MB), 4: memory limit the server gives (MB), 5: the table's name, 6: the date the rows have (no dot of its own)
 #, php-format
 msgid "The new date %1$s (%2$s) does not apply yet, because there is not enough memory: it needs at least %3$d MB, and the server gives %4$d MB. Until then nothing changes: products with no date entered in the “%5$s” table still have %6$s. Raise WP_MAX_MEMORY_LIMIT in wp-config.php to at least %3$d MB (or ask your hosting), then click “Try again”. When this message is gone, the new date applies."
 msgstr ""
 
-#: includes/class-admin.php:694
+#: includes/class-admin.php:726
 #, php-format
 msgid "The new date %1$s (%2$s) does not apply yet: the change to it stopped %3$s and did not finish. Nothing has changed: products with no date entered in the “%4$s” table still have %5$s. Click “Try again”. If it stops again, ask your hosting to check the PHP error log for that time."
 msgstr ""
 
-#: includes/class-admin.php:697
+#: includes/class-admin.php:729
 #, php-format
 msgid "The attempt used %1$d of %2$d MB of memory."
 msgstr ""
 
-#: includes/class-admin.php:726
+#: includes/class-admin.php:758
 msgid "Try again"
 msgstr ""
 
-#: includes/class-admin.php:736
+#: includes/class-admin.php:768
 msgid "It will be tried again automatically in a few minutes."
 msgstr ""
 
-#: includes/class-admin.php:751
+#: includes/class-admin.php:783
 msgid "The shop's public pages did not open to a visitor (because of a maintenance or security plugin, for example), so discounts that a plugin gives only to customers may be missing from the price list. If you use such a plugin, generate the price list again once the pages are open."
 msgstr ""
 
-#: includes/class-admin.php:771
+#: includes/class-admin.php:803
 msgid "No additional outlet has products. Below, open Show advanced settings and, in Outlets, choose All published webshop products or at least one product for each outlet."
 msgstr ""
 
-#: includes/class-admin.php:782
+#: includes/class-admin.php:814
 msgid "The price list is being generated right now. As soon as that is done, it will be generated once more, with what you just saved."
 msgstr ""
 
-#: includes/class-admin.php:825
+#: includes/class-admin.php:857
 msgid "Copy"
 msgstr ""
 
-#: includes/class-admin.php:858
+#: includes/class-admin.php:890
 msgid "Archive shortcode"
 msgstr ""
 
-#: includes/class-admin.php:879
+#: includes/class-admin.php:911
 msgid "Table shortcode"
 msgstr ""
 
-#: includes/class-admin.php:954
+#: includes/class-admin.php:986
 #. translators: 1: current prefix, 2: suggested prefix
 #, php-format
 msgid "The label next to the price is “%1$s”. Customers may confuse it with the price they pay. The legal name is bazna cijena. Suggested label: %2$s."
 msgstr ""
 
-#: includes/class-admin.php:959
+#: includes/class-admin.php:991
 #. translators: %s: prefix
 #, php-format
 msgid "Set “%s”"
 msgstr ""
 
-#: includes/class-admin.php:960
+#: includes/class-admin.php:992
 msgid "Keep current label"
 msgstr ""
 
-#: includes/class-admin.php:978
-#: includes/class-admin.php:1160
-#: includes/class-admin.php:1369
+#: includes/class-admin.php:1010
+#: includes/class-admin.php:1192
+#: includes/class-admin.php:1406
 msgid "An error occurred. Please try again."
 msgstr ""
 
-#: includes/class-admin.php:981
-#: includes/class-admin.php:1371
+#: includes/class-admin.php:1013
+#: includes/class-admin.php:1408
 #: includes/class-import.php:1491
 msgid "Choose a file."
 msgstr ""
 
-#: includes/class-admin.php:982
-#: includes/class-admin.php:1374
+#: includes/class-admin.php:1014
+#: includes/class-admin.php:1411
 msgid "Enter the date of the confirmation."
 msgstr ""
 
-#: includes/class-admin.php:983
-#: includes/class-admin.php:1379
+#: includes/class-admin.php:1015
+#: includes/class-admin.php:1416
 msgid "Reading the file…"
 msgstr ""
 
-#: includes/class-admin.php:984
-#: includes/class-admin.php:1370
+#: includes/class-admin.php:1016
+#: includes/class-admin.php:1407
 msgid "Connection lost. Trying again…"
 msgstr ""
 
-#: includes/class-admin.php:987
-#: includes/class-admin.php:1408
+#: includes/class-admin.php:1019
+#: includes/class-admin.php:1445
 msgid "Line"
 msgstr ""
 
-#: includes/class-admin.php:988
+#: includes/class-admin.php:1020
 msgid "Name in the file"
 msgstr ""
 
-#: includes/class-admin.php:989
+#: includes/class-admin.php:1021
 msgid "Now"
 msgstr ""
 
-#: includes/class-admin.php:990
-#: includes/class-admin.php:1417
+#: includes/class-admin.php:1022
+#: includes/class-admin.php:1454
 msgid "New"
 msgstr ""
 
-#: includes/class-admin.php:992
-#: includes/class-admin.php:1414
+#: includes/class-admin.php:1024
+#: includes/class-admin.php:1451
 msgid "Why"
 msgstr ""
 
-#: includes/class-admin.php:993
+#: includes/class-admin.php:1025
 msgid "none"
 msgstr ""
 
-#: includes/class-admin.php:994
+#: includes/class-admin.php:1026
 #: includes/class-product-fields.php:306
 msgid "(from category)"
 msgstr ""
 
-#: includes/class-admin.php:995
+#: includes/class-admin.php:1027
 #: includes/class-product-fields.php:306
 msgid "(day added)"
 msgstr ""
 
-#: includes/class-admin.php:996
+#: includes/class-admin.php:1028
 msgid "waits for Dates"
 msgstr ""
 
-#: includes/class-admin.php:997
+#: includes/class-admin.php:1029
 msgid "Nothing here."
 msgstr ""
 
-#: includes/class-admin.php:998
-#: includes/class-admin.php:1390
+#: includes/class-admin.php:1030
+#: includes/class-admin.php:1427
 msgid "No imports yet."
 msgstr ""
 
-#: includes/class-admin.php:1000
-#: includes/class-admin.php:1166
-#: includes/class-admin.php:1393
+#: includes/class-admin.php:1032
+#: includes/class-admin.php:1198
+#: includes/class-admin.php:1430
 #, php-format
 msgid "Page %1$d of %2$d"
 msgstr ""
 
-#: includes/class-admin.php:1004
+#: includes/class-admin.php:1036
 #, php-format
 msgid "Confirmed by %1$s on %2$s"
 msgstr ""
 
-#: includes/class-admin.php:1006
+#: includes/class-admin.php:1038
 #, php-format
 msgid "File fingerprint: %s"
 msgstr ""
 
-#: includes/class-admin.php:1008
+#: includes/class-admin.php:1040
 #, php-format
 msgid "Products and variations: %d"
 msgstr ""
 
-#: includes/class-admin.php:1011
-#: includes/class-admin.php:1383
+#: includes/class-admin.php:1043
+#: includes/class-admin.php:1420
 #, php-format
 msgid "Import (%d)"
 msgstr ""
 
-#: includes/class-admin.php:1013
+#: includes/class-admin.php:1045
 #, php-format
 msgid "Imported: %d."
 msgstr ""
 
-#: includes/class-admin.php:1015
-#: includes/class-admin.php:1385
+#: includes/class-admin.php:1047
+#: includes/class-admin.php:1422
 #, php-format
 msgid "Not imported: %d."
 msgstr ""
 
-#: includes/class-admin.php:1017
+#: includes/class-admin.php:1049
 #, php-format
 msgid "Rows that take their date from Dates: %d. They wait until Dates are saved in Settings; the other rows can be imported now."
 msgstr ""
 
-#: includes/class-admin.php:1019
+#: includes/class-admin.php:1051
 #, php-format
 msgid "Not imported (they wait for Dates): %d. Save Dates in Settings, then import the same file again."
 msgstr ""
 
-#: includes/class-admin.php:1023
+#: includes/class-admin.php:1055
 #, php-format
 msgid "Confirmed by %1$s, started %2$s."
 msgstr ""
 
-#: includes/class-admin.php:1024
+#: includes/class-admin.php:1056
 msgid "Stop the import? What is already imported stays; the rest is not imported."
 msgstr ""
 
-#: includes/class-admin.php:1026
+#: includes/class-admin.php:1058
 #, php-format
 msgid "Stopped. Not imported: %d."
 msgstr ""
 
-#: includes/class-admin.php:1027
+#: includes/class-admin.php:1059
 msgid "The other import has finished. You can import your file now."
 msgstr ""
 
-#: includes/class-admin.php:1029
-#: includes/class-admin.php:1391
+#: includes/class-admin.php:1061
+#: includes/class-admin.php:1428
 msgid "In progress"
 msgstr ""
 
-#: includes/class-admin.php:1032
+#: includes/class-admin.php:1064
 msgid "Another import is running"
 msgstr ""
 
-#: includes/class-admin.php:1034
+#: includes/class-admin.php:1066
 #, php-format
 msgid "Stop the import (confirmed by %1$s, started %2$s)? What is already imported stays; the rest is not imported."
 msgstr ""
 
-#: includes/class-admin.php:1035
+#: includes/class-admin.php:1067
 msgid "Not stopped yet: some rows are being saved right now. The import goes on; press Stop import again in a moment."
 msgstr ""
 
-#: includes/class-admin.php:1037
+#: includes/class-admin.php:1069
 msgid "Brand · EAN · Barcode"
 msgstr ""
 
-#: includes/class-admin.php:1040
+#: includes/class-admin.php:1072
 #: includes/class-import.php:525
 msgid "EAN"
 msgstr ""
 
-#: includes/class-admin.php:1044
+#: includes/class-admin.php:1076
 #, php-format
 msgid "%1$s: %2$s → %3$s"
 msgstr ""
 
-#: includes/class-admin.php:1046
+#: includes/class-admin.php:1078
 #, php-format
 msgid "%1$s: %2$s from WooCommerce stays"
 msgstr ""
 
-#: includes/class-admin.php:1047
+#: includes/class-admin.php:1079
 msgid "no change"
 msgstr ""
 
-#: includes/class-admin.php:1048
+#: includes/class-admin.php:1080
 msgid "The connection to the shop was lost. The import goes on without this page. Press Continue to show its progress again, or reload the page later."
 msgstr ""
 
-#: includes/class-admin.php:1050
+#: includes/class-admin.php:1082
 msgid "The amounts come from your price list, with VAT, and the table shows them that way. Your shop enters prices without VAT, so the bazna cijena is saved without VAT, and the product page shows it as in this table."
 msgstr ""
 
-#: includes/class-admin.php:1155
+#: includes/class-admin.php:1187
 msgid "Your changes in Settings are not saved yet. This button saves only its own section, and those changes will be lost. Continue?"
 msgstr ""
 
-#: includes/class-admin.php:1161
+#: includes/class-admin.php:1193
 msgid "Copied"
 msgstr ""
 
-#: includes/class-admin.php:1162
+#: includes/class-admin.php:1194
 #: includes/class-bulk-import.php:94
 msgid "Select a CSV or XML file."
 msgstr ""
 
-#: includes/class-admin.php:1163
+#: includes/class-admin.php:1195
 msgid "Reading file…"
 msgstr ""
 
-#: includes/class-admin.php:1164
+#: includes/class-admin.php:1196
 msgid "Select the column/node that contains SKU."
 msgstr ""
 
-#: includes/class-admin.php:1165
+#: includes/class-admin.php:1197
 #: includes/class-bulk-import.php:661
 #: includes/class-bulk-import.php:1863
 msgid "Select the column for SKU or ID."
 msgstr ""
 
-#: includes/class-admin.php:1167
+#: includes/class-admin.php:1199
 msgid "Do not import"
 msgstr ""
 
-#: includes/class-admin.php:1168
+#: includes/class-admin.php:1200
 msgid "Select SKU field"
 msgstr ""
 
-#: includes/class-admin.php:1170
+#: includes/class-admin.php:1202
 msgid "Import complete."
 msgstr ""
 
-#: includes/class-admin.php:1171
+#: includes/class-admin.php:1203
 msgid "rows"
 msgstr ""
 
-#: includes/class-admin.php:1172
+#: includes/class-admin.php:1204
 msgid "updated"
 msgstr ""
 
-#: includes/class-admin.php:1173
+#: includes/class-admin.php:1205
 msgid "skipped"
 msgstr ""
 
-#: includes/class-admin.php:1174
+#: includes/class-admin.php:1206
 msgid "SKU not found"
 msgstr ""
 
-#: includes/class-admin.php:1175
+#: includes/class-admin.php:1207
 msgid "added"
 msgstr ""
 
-#: includes/class-admin.php:1177
+#: includes/class-admin.php:1209
 #, php-format
 msgid "Services imported but not in the price list yet, because the file has no date or bazna cijena for them: %d. Today's price would be wrong for a service you already offer. Fill in what is missing in the table above; a service goes into the price list when you save."
 msgstr ""
 
-#: includes/class-admin.php:1178
+#: includes/class-admin.php:1210
 msgid "not imported: the retail price is a special form of sale, and the file has no name of that form (column naziv_posebnog_oblika), so it is not known which price it is. Import the price list downloaded from this page."
 msgstr ""
 
-#: includes/class-admin.php:1180
+#: includes/class-admin.php:1212
 msgid "not imported: these rows belong to another price list (another outlet or the webshop) and were left as they were. To change them, import the file into that outlet."
 msgstr ""
 
-#: includes/class-admin.php:1182
+#: includes/class-admin.php:1214
 msgid "not imported: a price in the row cannot be read for sure (1.234 can be one thousand two hundred and thirty-four or one point two three four). Nothing in these rows was changed. Write the price with its decimals, e.g. 1234,00 or 1,23, and import the file again."
 msgstr ""
 
-#: includes/class-admin.php:1184
-#: includes/class-admin.php:1416
+#: includes/class-admin.php:1216
+#: includes/class-admin.php:1453
 #, php-format
 msgid "Row %d"
 msgstr ""
 
-#: includes/class-admin.php:1186
+#: includes/class-admin.php:1218
 #, php-format
 msgid "Item %d"
 msgstr ""
 
-#: includes/class-admin.php:1188
+#: includes/class-admin.php:1220
 msgid "Duplicate"
 msgstr ""
 
-#: includes/class-admin.php:1189
+#: includes/class-admin.php:1221
 msgid "Remove"
 msgstr ""
 
-#: includes/class-admin.php:1190
+#: includes/class-admin.php:1222
 msgid "Add row"
 msgstr ""
 
-#: includes/class-admin.php:1191
+#: includes/class-admin.php:1223
 msgid "Copy shortcode"
 msgstr ""
 
-#: includes/class-admin.php:1192
+#: includes/class-admin.php:1224
 msgid "Save price list for shortcode"
 msgstr ""
 
-#: includes/class-admin.php:1193
+#: includes/class-admin.php:1225
 #: includes/class-feed-files.php:1133
 msgid "In stock"
 msgstr ""
 
-#: includes/class-admin.php:1194
+#: includes/class-admin.php:1226
 #: includes/class-feed-files.php:1132
 msgid "Out of stock"
 msgstr ""
 
-#: includes/class-admin.php:1196
+#: includes/class-admin.php:1228
 #: includes/class-product-fields.php:393
 #: includes/class-product-fields.php:430
 msgid "per kg/l"
 msgstr ""
 
-#: includes/class-admin.php:1203
+#: includes/class-admin.php:1235
 #, php-format
 msgid "If you already offer this product, enter the day you started offering it (for an earlier day, %s). Its bazna cijena is its price on that day."
 msgstr ""
 
-#: includes/class-admin.php:1205
+#: includes/class-admin.php:1237
 #: includes/class-feed-files.php:1128
 #: includes/class-product-fields.php:492
 msgid "Service"
 msgstr ""
 
-#: includes/class-admin.php:1206
+#: includes/class-admin.php:1238
 msgid "A product must have a displayed price (ZZP art. 7(1)). Enter it with its price, like your other products."
 msgstr ""
 
-#: includes/class-admin.php:1210
+#: includes/class-admin.php:1242
 #, php-format
 msgid "If you already offer this service, enter the day you started offering it (for an earlier day, %s) and, as the bazna cijena, its price on that day. Without it, the service is not in the price list."
 msgstr ""
 
-#: includes/class-admin.php:1211
+#: includes/class-admin.php:1243
 msgid "Not in the price list: no date or bazna cijena."
 msgstr ""
 
-#: includes/class-admin.php:1212
+#: includes/class-admin.php:1245
+msgid "This is not a real date, but it can be saved. Correct it, e.g. 10.9.2026."
+msgstr ""
+
+#: includes/class-admin.php:1246
 #: includes/class-product-fields.php:323
 msgid "No bazna cijena."
 msgstr ""
 
-#: includes/class-admin.php:1217
+#: includes/class-admin.php:1251
 #, php-format
 msgid "%d items"
 msgstr ""
 
-#: includes/class-admin.php:1217
+#: includes/class-admin.php:1251
 #, php-format
 msgid "%d products"
 msgstr ""
 
-#: includes/class-admin.php:1219
+#: includes/class-admin.php:1253
 msgid "Customers see it on this outlet's price list page and in the archive. Not included in the file name."
 msgstr ""
 
-#: includes/class-admin.php:1221
+#: includes/class-admin.php:1255
 msgid "Goes into the file name exactly as written, e.g. prodavaonica."
 msgstr ""
 
-#: includes/class-admin.php:1222
+#: includes/class-admin.php:1256
 msgid "Outlet address"
 msgstr ""
 
-#: includes/class-admin.php:1223
+#: includes/class-admin.php:1257
 msgid "Street, number and town, e.g. Ilica 150 Zagreb. Goes into the file name."
 msgstr ""
 
-#: includes/class-admin.php:1225
+#: includes/class-admin.php:1259
 msgid "E.g. P-01 or 002: letters without diacritics, digits and hyphens. Goes into the price list address (/sidrena-cijena-P-01.xml) and the file name. Once the outlet publishes its first price list, the label no longer changes."
 msgstr ""
 
-#: includes/class-admin.php:1226
+#: includes/class-admin.php:1260
 msgid "Next free number"
 msgstr ""
 
-#: includes/class-admin.php:1228
+#: includes/class-admin.php:1262
 msgid "This outlet has already published a price list, so its label no longer changes: the address of its price list must stay the same."
 msgstr ""
 
-#: includes/class-admin.php:1232
+#: includes/class-admin.php:1266
 msgid "All published webshop products"
 msgstr ""
 
-#: includes/class-admin.php:1233
+#: includes/class-admin.php:1267
 msgid "Selected products"
 msgstr ""
 
-#: includes/class-admin.php:1234
+#: includes/class-admin.php:1268
 msgid "Search by name or SKU."
 msgstr ""
 
-#: includes/class-admin.php:1236
+#: includes/class-admin.php:1270
 msgid "Checked products move from the webshop's price list to this outlet's."
 msgstr ""
 
-#: includes/class-admin.php:1238
+#: includes/class-admin.php:1272
 msgid "This outlet's price list uses the webshop's prices. If prices at this outlet are different, the price list does not show them correctly."
 msgstr ""
 
-#: includes/class-admin.php:1240
+#: includes/class-admin.php:1274
 msgid "No webshop products"
 msgstr ""
 
-#: includes/class-admin.php:1241
+#: includes/class-admin.php:1275
 msgid "Its price list is only its own items: imported from a file or entered under Additional items."
 msgstr ""
 
-#: includes/class-admin.php:1242
+#: includes/class-admin.php:1276
 msgid "Available once this place has its own price list. Import it first: after the import the place shows only its own items."
 msgstr ""
 
-#: includes/class-admin.php:1243
+#: includes/class-admin.php:1277
 msgid "Available once this place has its own price list. Save the place, then import its price list on the Import tab."
 msgstr ""
 
-#: includes/class-admin.php:1244
+#: includes/class-admin.php:1278
 msgid "This place's price list uses the webshop's prices. If prices here are different, import this place's price list from a file."
 msgstr ""
 
-#: includes/class-admin.php:1246
+#: includes/class-admin.php:1280
 #, php-format
 msgid "This place's price list was imported from a file on %1$s (items: %2$d). The webshop's prices are not used for it."
 msgstr ""
 
-#: includes/class-admin.php:1247
+#: includes/class-admin.php:1281
 msgid "Import this place's price list"
 msgstr ""
 
-#: includes/class-admin.php:1248
+#: includes/class-admin.php:1282
 msgid "Enter the address. It goes into the official name of this outlet's price list file."
 msgstr ""
 
-#: includes/class-admin.php:1249
+#: includes/class-admin.php:1283
 msgid "Enter the type, e.g. prodavaonica. It goes into the official name of this outlet's price list file."
 msgstr ""
 
-#: includes/class-admin.php:1250
+#: includes/class-admin.php:1284
 #. translators: %s: the label as it would be saved
 #, php-format
 msgid "The webshop already has the label %s. Enter another one, or leave the field empty for the next free number."
 msgstr ""
 
-#: includes/class-admin.php:1251
+#: includes/class-admin.php:1285
 #. translators: 1: the label as it would be saved, 2: the name of the outlet that has it
 #, php-format
 msgid "The outlet %2$s already has the label %1$s. Enter another one, or leave the field empty for the next free number."
 msgstr ""
 
-#: includes/class-admin.php:1252
+#: includes/class-admin.php:1286
 #. translators: %s: the label as it would be saved
 #, php-format
 msgid "Another outlet already has the label %s. Enter another one, or leave the field empty for the next free number."
 msgstr ""
 
-#: includes/class-admin.php:1253
+#: includes/class-admin.php:1288
+#. translators: %s: the label as it would be saved
+#, php-format
+msgid "Old price lists in the archive have the label %s, so this outlet would show them in its archive. Enter another one, or leave the field empty for the next free number."
+msgstr ""
+
+#: includes/class-admin.php:1289
 msgid "Choose at least one product, or All published webshop products."
 msgstr ""
 
-#: includes/class-admin.php:1255
+#: includes/class-admin.php:1291
 msgid "The outlets are not saved. The reason is next to the outlet below."
 msgstr ""
 
-#: includes/class-admin.php:1256
+#: includes/class-admin.php:1292
 #. translators: %s: the reason
 #, php-format
 msgid "The outlets are not saved, so you see the state before your changes. Reason: %s"
 msgstr ""
 
-#: includes/class-admin.php:1258
+#: includes/class-admin.php:1294
 msgid "An outlet without an address can't be saved, because the address goes into the official name of its price list file."
 msgstr ""
 
-#: includes/class-admin.php:1259
+#: includes/class-admin.php:1295
 msgid "An outlet without a type can't be saved, because the type goes into the official name of its price list file."
 msgstr ""
 
-#: includes/class-admin.php:1260
-msgid "The webshop or another outlet already has the label you entered, or the outlet has published a price list in the meantime, so its label no longer changes."
+#: includes/class-admin.php:1297
+msgid "The webshop, another outlet or old price lists in the archive already have the label you entered, or the outlet has published a price list in the meantime, so its label no longer changes."
 msgstr ""
 
-#: includes/class-admin.php:1262
+#: includes/class-admin.php:1299
 #. translators: 1: the label as it would be saved, 2: the name of the outlet that has it
 #, php-format
 msgid "The outlet %2$s already has the label %1$s. Enter another label for the webshop: the address of the webshop's price list has no label, so it stays the same."
 msgstr ""
 
-#: includes/class-admin.php:1263
+#: includes/class-admin.php:1300
 #. translators: %s: the label as it would be saved
 #, php-format
 msgid "Another outlet already has the label %s. Enter another label for the webshop: the address of the webshop's price list has no label, so it stays the same."
 msgstr ""
 
-#: includes/class-admin.php:1264
+#: includes/class-admin.php:1301
 msgid "An empty field means the label 001."
 msgstr ""
 
-#: includes/class-admin.php:1265
+#: includes/class-admin.php:1302
 msgid "The outlets are not saved. The reason is next to the marked fields below."
 msgstr ""
 
-#: includes/class-admin.php:1266
+#: includes/class-admin.php:1303
 msgid "The label you entered for the webshop is already the label of an outlet."
 msgstr ""
 
-#: includes/class-admin.php:1268
+#: includes/class-admin.php:1305
 msgid "The outlets are not saved, because the page did not confirm that it had loaded all outlets, and saving could have deleted the ones it did not show. Your saved outlets have not changed. Refresh the page and make your changes again."
 msgstr ""
 
-#: includes/class-admin.php:1271
+#: includes/class-admin.php:1308
 #, php-format
 msgid "Not saved: %s has its own price list, so the same price list for all places of sale can't be turned on. Turn it off and save again."
 msgstr ""
 
-#: includes/class-admin.php:1272
+#: includes/class-admin.php:1309
 msgid "The outlets are not saved, because they were also being saved somewhere else at the same moment, for example in another browser tab. Your changes are still here. Click Save outlets again."
 msgstr ""
 
-#: includes/class-admin.php:1273
+#: includes/class-admin.php:1310
 msgid "Search product…"
 msgstr ""
 
-#: includes/class-admin.php:1274
+#: includes/class-admin.php:1311
 msgid "First add products on the Products tab."
 msgstr ""
 
-#: includes/class-admin.php:1275
+#: includes/class-admin.php:1312
 #: includes/class-bulk-import.php:666
 msgid "Select the outlet to import into."
 msgstr ""
 
-#: includes/class-admin.php:1276
+#: includes/class-admin.php:1313
 msgid "Remove outlet"
 msgstr ""
 
-#: includes/class-admin.php:1419
+#: includes/class-admin.php:1456
 msgid "The webshop's price list of services that are not products in WooCommerce, for example fitting or engraving."
 msgstr ""
 
-#: includes/class-admin.php:1421
+#: includes/class-admin.php:1458
 #, php-format
 msgid "%1$s (%2$s)"
 msgstr ""
 
-#: includes/class-admin.php:1422
+#: includes/class-admin.php:1459
 msgid "This place has no imported price list yet."
 msgstr ""
 
-#: includes/class-admin.php:1424
+#: includes/class-admin.php:1461
 #, php-format
 msgid "This place's price list was imported on %1$s (items: %2$d). A new import replaces it."
 msgstr ""
 
-#: includes/class-admin.php:1426
+#: includes/class-admin.php:1463
 #, php-format
 msgid "The webshop's price list has services: %d. A new import replaces them."
 msgstr ""
 
-#: includes/class-admin.php:1427
+#: includes/class-admin.php:1464
 msgid "Price list for"
 msgstr ""
 
-#: includes/class-admin.php:1428
+#: includes/class-admin.php:1465
 msgid "Webshop (services only)"
 msgstr ""
 
-#: includes/class-admin.php:1429
+#: includes/class-admin.php:1466
 msgid "Leave this import? Nothing has been written yet."
 msgstr ""
 
-#: includes/class-admin.php:1431
+#: includes/class-admin.php:1468
 msgid "Columns"
 msgstr ""
 
-#: includes/class-admin.php:1434
+#: includes/class-admin.php:1471
 msgid "You have no place of sale yet. For a shop's price list, add one in Settings, under Places of sale."
 msgstr ""
 
-#: includes/class-admin.php:1435
+#: includes/class-admin.php:1472
 msgid "Open Places of sale"
 msgstr ""
 
-#: includes/class-admin.php:1436
+#: includes/class-admin.php:1473
 msgid "The same price list for all places of sale is turned on, so no place has its own price list. If this place has its own prices, turn it off in Settings, under Places of sale."
 msgstr ""
 
-#: includes/class-admin.php:1438
+#: includes/class-admin.php:1475
 msgid "There are no rows in the file."
 msgstr ""
 
-#: includes/class-admin.php:1439
+#: includes/class-admin.php:1476
 #: includes/class-bulk-import.php:185
 msgid "Letters such as č, ć and ž can't be read in this file. Save it as CSV UTF-8 and upload it again."
 msgstr ""
 
-#: includes/class-admin.php:1442
+#: includes/class-admin.php:1479
 msgid "Which column is which?"
 msgstr ""
 
-#: includes/class-admin.php:1443
+#: includes/class-admin.php:1480
 msgid "We picked them from the column names. Check them, then go on."
 msgstr ""
 
-#: includes/class-admin.php:1444
+#: includes/class-admin.php:1481
 msgid "— not imported —"
 msgstr ""
 
-#: includes/class-admin.php:1446
+#: includes/class-admin.php:1483
 #, php-format
 msgid "e.g. %s"
 msgstr ""
 
-#: includes/class-admin.php:1447
+#: includes/class-admin.php:1484
 msgid "required"
 msgstr ""
 
-#: includes/class-admin.php:1448
+#: includes/class-admin.php:1485
 msgid "SKU or row ID required"
 msgstr ""
 
-#: includes/class-admin.php:1449
+#: includes/class-admin.php:1486
 msgid "More columns"
 msgstr ""
 
-#: includes/class-admin.php:1450
+#: includes/class-admin.php:1487
 msgid "Row ID (d1, d2 …)"
 msgstr ""
 
-#: includes/class-admin.php:1452
+#: includes/class-admin.php:1489
 #, php-format
 msgid "Goods: %1$d · Services: %2$d"
 msgstr ""
 
-#: includes/class-admin.php:1453
+#: includes/class-admin.php:1490
 msgid "Without a Type column every row is goods."
 msgstr ""
 
-#: includes/class-admin.php:1454
+#: includes/class-admin.php:1491
 msgid "Every row is imported as a service, except those marked as goods in the Type column."
 msgstr ""
 
-#: includes/class-admin.php:1456
+#: includes/class-admin.php:1493
 msgid "Next step"
 msgstr ""
 
-#: includes/class-admin.php:1457
+#: includes/class-admin.php:1494
 msgid "Choose a column for Name, for Regular price, and for SKU or Row ID."
 msgstr ""
 
-#: includes/class-admin.php:1458
+#: includes/class-admin.php:1495
 msgid "Back"
 msgstr ""
 
-#: includes/class-admin.php:1460
+#: includes/class-admin.php:1497
 #, php-format
 msgid "%1$s · rows: %2$d"
 msgstr ""
 
-#: includes/class-admin.php:1461
+#: includes/class-admin.php:1498
 msgid "Changed"
 msgstr ""
 
-#: includes/class-admin.php:1462
+#: includes/class-admin.php:1499
 msgid "Waits"
 msgstr ""
 
-#: includes/class-admin.php:1463
+#: includes/class-admin.php:1500
 msgid "Won't be imported"
 msgstr ""
 
-#: includes/class-admin.php:1464
+#: includes/class-admin.php:1501
 msgid "Price"
 msgstr ""
 
-#: includes/class-admin.php:1465
+#: includes/class-admin.php:1502
 msgid "Only the webshop's services are imported here. Goods from WooCommerce have their own import (Bazna cijene of products); goods in Additional items are edited there."
 msgstr ""
 
-#: includes/class-admin.php:1466
+#: includes/class-admin.php:1503
 msgid "No name."
 msgstr ""
 
-#: includes/class-admin.php:1467
+#: includes/class-admin.php:1504
 msgid "No price."
 msgstr ""
 
-#: includes/class-admin.php:1469
+#: includes/class-admin.php:1506
 #, php-format
 msgid "The amount is not clear: %s"
 msgstr ""
 
-#: includes/class-admin.php:1470
+#: includes/class-admin.php:1507
 msgid "goods"
 msgstr ""
 
-#: includes/class-admin.php:1471
-msgid "service"
-msgstr ""
-
-#: includes/class-admin.php:1473
-#, php-format
-msgid "%s (default)"
-msgstr ""
-
-#: includes/class-admin.php:1474
-msgid "A service without a date or bazna cijena: saved, but not in the price list until it has both."
-msgstr ""
-
-#: includes/class-admin.php:1476
-#, php-format
-msgid "Belongs to another place of sale (%s)."
-msgstr ""
-
-#: includes/class-admin.php:1477
-msgid "No SKU or row ID: without it, every new import would add this row again."
-msgstr ""
-
-#: includes/class-admin.php:1479
-#, php-format
-msgid "The same SKU or row ID as row %d. Only that row is imported."
-msgstr ""
-
-#: includes/class-admin.php:1480
-msgid "The price is a special form of sale (DA), but the row has no name of that form, so it is not known which price it is. If the file has a column with that name, choose it under More columns."
-msgstr ""
-
-#: includes/class-admin.php:1481
-msgid "Goods without a bazna cijena are not imported. Add the bazna cijena and its date to the file."
-msgstr ""
-
-#: includes/class-admin.php:1482
-msgid "Will be removed"
-msgstr ""
-
-#: includes/class-admin.php:1484
-#, php-format
-msgid "Items removed from the price list: %d. The list is in the preview, under Will be removed."
-msgstr ""
-
-#: includes/class-admin.php:1485
-msgid "Not in this file."
-msgstr ""
-
-#: includes/class-admin.php:1486
-#: includes/class-bulk-import.php:2402
-msgid "No row in this file can be imported. The reasons are in the table."
-msgstr ""
-
-#: includes/class-admin.php:1487
-msgid "This file is not imported: none of its rows would go into the price list, so the waiting services are not saved either. Add their date and bazna cijena to the file, then upload it again."
-msgstr ""
-
-#: includes/class-admin.php:1488
-#: includes/class-bulk-import.php:2415
-msgid "The price list changed after the preview, so nothing was written. Upload the file again."
-msgstr ""
-
-#: includes/class-admin.php:1489
-#: includes/class-bulk-import.php:2416
-msgid "The places of sale changed after the preview, so nothing was written. Upload the file again."
-msgstr ""
-
-#: includes/class-admin.php:1490
-msgid "The import could not be saved, so nothing was written. Upload the file again. If it happens again, tell us."
-msgstr ""
-
-#: includes/class-admin.php:1492
-#, php-format
-msgid "Imported into the price list of %1$s: %2$d (goods %3$d, services %4$d)."
-msgstr ""
-
-#: includes/class-admin.php:1494
-#, php-format
-msgid "Removed from the price list: %d."
-msgstr ""
-
-#: includes/class-admin.php:1496
-#, php-format
-msgid "%s now shows only the items from the file. You can give it the webshop's products back in Settings, under Places of sale."
-msgstr ""
-
-#: includes/class-admin.php:1498
-#, php-format
-msgid "Imported into the webshop's price list of services: %d."
-msgstr ""
-
-#: includes/class-admin.php:1500
-#, php-format
-msgid "Services waiting for a date or bazna cijena: %d. They are not in the price list until they have both: import a file with them, or enter them in Settings, under Additional items."
-msgstr ""
-
-#: includes/class-admin.php:1501
-msgid "The price list is published within a few minutes."
-msgstr ""
-
-#: includes/class-admin.php:1503
-#, php-format
-msgid "%1$d of %2$d rows"
-msgstr ""
-
-#: includes/class-admin.php:1504
-msgid "Keep this page open while the file is read. Nothing has been written yet."
-msgstr ""
-
-#: includes/class-admin.php:1505
-msgid "Bazna cijene (webshop)"
-msgstr ""
-
-#: includes/class-admin.php:1507
-#, php-format
-msgid "Price list: %s"
-msgstr ""
-
 #: includes/class-admin.php:1508
-msgid "Services (webshop)"
+msgid "service"
 msgstr ""
 
 #: includes/class-admin.php:1510
 #, php-format
-msgid "%1$s shows the webshop's products (%2$d)."
+msgid "%s (default)"
 msgstr ""
 
-#: includes/class-admin.php:1512
+#: includes/class-admin.php:1511
+msgid "A service without a date or bazna cijena: saved, but not in the price list until it has both."
+msgstr ""
+
+#: includes/class-admin.php:1513
 #, php-format
-msgid "This place shows %d webshop products today. After the import it will show only the items from this file. You can give it the webshop's products back in Settings, under Places of sale."
+msgid "Belongs to another place of sale (%s)."
 msgstr ""
 
 #: includes/class-admin.php:1514
+msgid "No SKU or row ID: without it, every new import would add this row again."
+msgstr ""
+
+#: includes/class-admin.php:1516
 #, php-format
-msgid "When you confirm, %1$s stops showing the webshop's products (%2$d) and shows only the items from this file."
+msgid "The same SKU or row ID as row %d. Only that row is imported."
 msgstr ""
 
 #: includes/class-admin.php:1517
-#, php-format
-msgid "%s is set to show the webshop's products."
+msgid "The price is a special form of sale (DA), but the row has no name of that form, so it is not known which price it is. If the file has a column with that name, choose it under More columns."
 msgstr ""
 
 #: includes/class-admin.php:1518
-msgid "This place is set to show the webshop's products. After the import it will show only the items from this file. You can give it the webshop's products back in Settings, under Places of sale."
+msgid "Goods without a bazna cijena are not imported. Add the bazna cijena and its date to the file."
 msgstr ""
 
-#: includes/class-admin.php:1520
+#: includes/class-admin.php:1519
+msgid "Will be removed"
+msgstr ""
+
+#: includes/class-admin.php:1521
 #, php-format
-msgid "When you confirm, %s stops showing the webshop's products and shows only the items from this file."
+msgid "Items removed from the price list: %d. The list is in the preview, under Will be removed."
 msgstr ""
 
 #: includes/class-admin.php:1522
-msgid "Select Excel, CSV or XML"
+msgid "Not in this file."
 msgstr ""
 
 #: includes/class-admin.php:1523
-msgid "Upload the export from your till as it is: Excel, CSV or XML. You choose the columns in the next step."
+#: includes/class-bulk-import.php:2419
+msgid "No row in this file can be imported. The reasons are in the table."
 msgstr ""
 
 #: includes/class-admin.php:1524
-#: includes/class-bulk-import.php:1557
-msgid "This Excel file can't be read. Open it in Excel, save it as CSV UTF-8 and upload that file."
+msgid "This file is not imported: none of its rows would go into the price list, so the waiting services are not saved either. Add their date and bazna cijena to the file, then upload it again."
 msgstr ""
 
 #: includes/class-admin.php:1525
-#: includes/class-bulk-import.php:1551
-msgid "This is an OpenDocument (.ods) file, which can't be read here. Save it as Excel (.xlsx) or CSV and upload that file."
+#: includes/class-bulk-import.php:2432
+msgid "The price list changed after the preview, so nothing was written. Upload the file again."
 msgstr ""
 
 #: includes/class-admin.php:1526
-#: includes/class-bulk-import.php:1554
-msgid "Upload an Excel, CSV or XML file."
+#: includes/class-bulk-import.php:2433
+msgid "The places of sale changed after the preview, so nothing was written. Upload the file again."
 msgstr ""
 
 #: includes/class-admin.php:1527
-msgid "We couldn't tell the columns from their names. Choose each one by the examples in its list."
-msgstr ""
-
-#: includes/class-admin.php:1528
-msgid "The columns are set as in the last import of this price list. Check them, then go on."
+msgid "The import could not be saved, so nothing was written. Upload the file again. If it happens again, tell us."
 msgstr ""
 
 #: includes/class-admin.php:1529
-msgid "This file doesn't have the same columns as the last import of this price list, so we picked them again. Check them, then go on."
-msgstr ""
-
-#: includes/class-admin.php:1530
-msgid "Column names"
-msgstr ""
-
-#: includes/class-admin.php:1532
 #, php-format
-msgid "in row %1$d: %2$s"
+msgid "Imported into the price list of %1$s: %2$d (goods %3$d, services %4$d)."
+msgstr ""
+
+#: includes/class-admin.php:1531
+#, php-format
+msgid "Removed from the price list: %d."
 msgstr ""
 
 #: includes/class-admin.php:1533
-msgid "the file has none"
-msgstr ""
-
-#: includes/class-admin.php:1534
-msgid "The rows above the names are skipped and not saved."
-msgstr ""
-
-#: includes/class-admin.php:1536
 #, php-format
-msgid "Column %d"
+msgid "%s now shows only the items from the file. You can give it the webshop's products back in Settings, under Places of sale."
+msgstr ""
+
+#: includes/class-admin.php:1535
+#, php-format
+msgid "Imported into the webshop's price list of services: %d."
+msgstr ""
+
+#: includes/class-admin.php:1537
+#, php-format
+msgid "Services waiting for a date or bazna cijena: %d. They are not in the price list until they have both: import a file with them, or enter them in Settings, under Additional items."
 msgstr ""
 
 #: includes/class-admin.php:1538
-#, php-format
-msgid "%1$s · e.g. %2$s"
+msgid "The price list is published within a few minutes."
 msgstr ""
 
-#: includes/class-admin.php:1539
-msgid "Start of the file"
+#: includes/class-admin.php:1540
+#, php-format
+msgid "%1$d of %2$d rows"
 msgstr ""
 
 #: includes/class-admin.php:1541
-msgid "is skipped"
+msgid "Keep this page open while the file is read. Nothing has been written yet."
 msgstr ""
 
 #: includes/class-admin.php:1542
-msgid "column names"
+msgid "Bazna cijene (webshop)"
 msgstr ""
 
-#: includes/class-admin.php:1543
-msgid "group heading"
+#: includes/class-admin.php:1544
+#, php-format
+msgid "Price list: %s"
 msgstr ""
 
 #: includes/class-admin.php:1545
-#, php-format
-msgid "Only the first sheet is read: %s."
+msgid "Services (webshop)"
 msgstr ""
 
 #: includes/class-admin.php:1547
 #, php-format
-msgid "Without a Type column, the items under the heading “%s” are services and the others are goods."
+msgid "%1$s shows the webshop's products (%2$d)."
 msgstr ""
 
 #: includes/class-admin.php:1549
 #, php-format
-msgid "Without a Type column, the items under the heading “%s” are services. The others are goods and are not imported here."
-msgstr ""
-
-#: includes/class-admin.php:1550
-msgid "Without a bazna cijena, goods are not imported. If the bazna cijena is the same as the price, choose the same column as for Regular price."
+msgid "This place shows %d webshop products today. After the import it will show only the items from this file. You can give it the webshop's products back in Settings, under Places of sale."
 msgstr ""
 
 #: includes/class-admin.php:1551
-msgid "Without a bazna cijena, new items take their price as the bazna cijena."
+#, php-format
+msgid "When you confirm, %1$s stops showing the webshop's products (%2$d) and shows only the items from this file."
 msgstr ""
 
-#: includes/class-admin.php:1553
-msgid "Without a bazna cijena, new goods with a date in the file are not imported. New items without a date take their price as the bazna cijena and today's date."
+#: includes/class-admin.php:1554
+#, php-format
+msgid "%s is set to show the webshop's products."
 msgstr ""
 
 #: includes/class-admin.php:1555
-#, php-format
-msgid "Without a date column, services wait for their date, and goods take the default date from Settings: %s."
+msgid "This place is set to show the webshop's products. After the import it will show only the items from this file. You can give it the webshop's products back in Settings, under Places of sale."
 msgstr ""
 
 #: includes/class-admin.php:1557
 #, php-format
-msgid "Without a date column, services wait for their date, and goods take the date of “Other goods” from Dates in Settings: %s."
+msgid "When you confirm, %s stops showing the webshop's products and shows only the items from this file."
 msgstr ""
 
-#: includes/class-admin.php:1558
-msgid "Without a date column, new items are dated today."
+#: includes/class-admin.php:1559
+msgid "Select Excel, CSV or XML"
 msgstr ""
 
 #: includes/class-admin.php:1560
-#, php-format
-msgid "Group headings (%1$d) are not items and are not imported: %2$s."
+msgid "Upload the export from your till as it is: Excel, CSV or XML. You choose the columns in the next step."
 msgstr ""
 
 #: includes/class-admin.php:1561
-msgid "New, dated today"
+#: includes/class-bulk-import.php:1557
+msgid "This Excel file can't be read. Open it in Excel, save it as CSV UTF-8 and upload that file."
+msgstr ""
+
+#: includes/class-admin.php:1562
+#: includes/class-bulk-import.php:1551
+msgid "This is an OpenDocument (.ods) file, which can't be read here. Save it as Excel (.xlsx) or CSV and upload that file."
 msgstr ""
 
 #: includes/class-admin.php:1563
-#, php-format
-msgid "This place has never had these items, and the file has no date for their bazna cijena. Their date is today, %s, and their bazna cijena is the one in the file or, if it has none, the price."
+#: includes/class-bulk-import.php:1554
+msgid "Upload an Excel, CSV or XML file."
+msgstr ""
+
+#: includes/class-admin.php:1564
+msgid "We couldn't tell the columns from their names. Choose each one by the examples in its list."
 msgstr ""
 
 #: includes/class-admin.php:1565
-#, php-format
-msgid "%s (from before)"
+msgid "The columns are set as in the last import of this price list. Check them, then go on."
+msgstr ""
+
+#: includes/class-admin.php:1566
+msgid "This file doesn't have the same columns as the last import of this price list, so we picked them again. Check them, then go on."
 msgstr ""
 
 #: includes/class-admin.php:1567
-#, php-format
-msgid "%s (today)"
+msgid "Column names"
 msgstr ""
 
 #: includes/class-admin.php:1569
 #, php-format
-msgid "Back in the price list: %d. They keep their earlier bazna cijena and its date."
+msgid "in row %1$d: %2$s"
 msgstr ""
 
 #: includes/class-admin.php:1570
+msgid "the file has none"
+msgstr ""
+
+#: includes/class-admin.php:1571
+msgid "The rows above the names are skipped and not saved."
+msgstr ""
+
+#: includes/class-admin.php:1573
+#, php-format
+msgid "Column %d"
+msgstr ""
+
+#: includes/class-admin.php:1575
+#, php-format
+msgid "%1$s · e.g. %2$s"
+msgstr ""
+
+#: includes/class-admin.php:1576
+msgid "Start of the file"
+msgstr ""
+
+#: includes/class-admin.php:1578
+msgid "is skipped"
+msgstr ""
+
+#: includes/class-admin.php:1579
+msgid "column names"
+msgstr ""
+
+#: includes/class-admin.php:1580
+msgid "group heading"
+msgstr ""
+
+#: includes/class-admin.php:1582
+#, php-format
+msgid "Only the first sheet is read: %s."
+msgstr ""
+
+#: includes/class-admin.php:1584
+#, php-format
+msgid "Without a Type column, the items under the heading “%s” are services and the others are goods."
+msgstr ""
+
+#: includes/class-admin.php:1586
+#, php-format
+msgid "Without a Type column, the items under the heading “%s” are services. The others are goods and are not imported here."
+msgstr ""
+
+#: includes/class-admin.php:1587
+msgid "Without a bazna cijena, goods are not imported. If the bazna cijena is the same as the price, choose the same column as for Regular price."
+msgstr ""
+
+#: includes/class-admin.php:1588
+msgid "Without a bazna cijena, new items take their price as the bazna cijena."
+msgstr ""
+
+#: includes/class-admin.php:1590
+msgid "Without a bazna cijena, new goods with a date in the file are not imported. New items without a date take their price as the bazna cijena and today's date."
+msgstr ""
+
+#: includes/class-admin.php:1592
+#, php-format
+msgid "Without a date column, services wait for their date, and goods take the default date from Settings: %s."
+msgstr ""
+
+#: includes/class-admin.php:1594
+#, php-format
+msgid "Without a date column, services wait for their date, and goods take the date of “Other goods” from Dates in Settings: %s."
+msgstr ""
+
+#: includes/class-admin.php:1595
+msgid "Without a date column, new items are dated today."
+msgstr ""
+
+#: includes/class-admin.php:1597
+#, php-format
+msgid "Group headings (%1$d) are not items and are not imported: %2$s."
+msgstr ""
+
+#: includes/class-admin.php:1598
+msgid "New, dated today"
+msgstr ""
+
+#: includes/class-admin.php:1600
+#, php-format
+msgid "This place has never had these items, and the file has no date for their bazna cijena. Their date is today, %s, and their bazna cijena is the one in the file or, if it has none, the price."
+msgstr ""
+
+#: includes/class-admin.php:1602
+#, php-format
+msgid "%s (from before)"
+msgstr ""
+
+#: includes/class-admin.php:1604
+#, php-format
+msgid "%s (today)"
+msgstr ""
+
+#: includes/class-admin.php:1606
+#, php-format
+msgid "Back in the price list: %d. They keep their earlier bazna cijena and its date."
+msgstr ""
+
+#: includes/class-admin.php:1607
 msgid "Like an existing SKU"
 msgstr ""
 
-#: includes/class-admin.php:1572
+#: includes/class-admin.php:1609
 #, php-format
 msgid "The same as the existing SKU %s, apart from a dot, leading zeros, spaces or letter case. To import it as an item of its own, add its bazna cijena and date to the file."
 msgstr ""
 
-#: includes/class-admin.php:1574
+#: includes/class-admin.php:1611
 #, php-format
 msgid "SKUs that match existing ones apart from a dot, leading zeros or spaces: %d. These are not imported. If they are the same items, their SKUs were probably changed when the file was saved again in Excel (12.050 → 12050, 0345 → 345): upload the file as your till gave it. If they are different items, add their bazna cijena and date to the file."
 msgstr ""
 
-#: includes/class-admin.php:1576
+#: includes/class-admin.php:1614
+#, php-format
+msgid "%s (not a real date)"
+msgstr ""
+
+#: includes/class-admin.php:1616
+#, php-format
+msgid "Items whose date is not a real date (%1$d) will be imported with that date as it is. Their lines in the file: %2$s. You can correct the date there, e.g. 10.9.2026., and upload the file again."
+msgstr ""
+
+#: includes/class-admin.php:1618
 #, php-format
 msgid "New items dated today: %1$d. Their bazna cijena is dated %2$s, the day they were first offered. If any of them was offered before, add its bazna cijena and date to the file and upload it again."
 msgstr ""
 
-#: includes/class-admin.php:1578
+#: includes/class-admin.php:1620
 #, php-format
 msgid "New, dated today: %d."
 msgstr ""
 
-#: includes/class-admin.php:1580
+#: includes/class-admin.php:1622
 #, php-format
 msgid "SKUs like existing ones are not imported: %d. If they are the same items under a changed SKU, their old SKUs are under Will be removed, and confirming removes them from the price list."
 msgstr ""
@@ -2904,9 +2949,9 @@ msgstr ""
 
 #: includes/class-bulk-import.php:653
 #: includes/class-bulk-import.php:1841
-#: includes/class-bulk-import.php:2312
-#: includes/class-bulk-import.php:2380
-#: includes/class-bulk-import.php:2412
+#: includes/class-bulk-import.php:2328
+#: includes/class-bulk-import.php:2397
+#: includes/class-bulk-import.php:2429
 msgid "This import was not found or has expired (an import is kept for an hour after the file is read). Nothing was imported. Upload the file again."
 msgstr ""
 
@@ -2932,7 +2977,7 @@ msgid "Part of this import is missing on the server. Nothing was imported. Uploa
 msgstr ""
 
 #: includes/class-bulk-import.php:799
-#: includes/class-bulk-import.php:2202
+#: includes/class-bulk-import.php:2208
 msgid "The import could not keep its progress in the database. Nothing was imported. Upload the file again."
 msgstr ""
 
@@ -2976,21 +3021,21 @@ msgstr ""
 msgid "Choose a column for Name and for Regular price."
 msgstr ""
 
-#: includes/class-bulk-import.php:2315
-#: includes/class-bulk-import.php:2383
+#: includes/class-bulk-import.php:2331
+#: includes/class-bulk-import.php:2400
 msgid "The file has not been read to the end yet."
 msgstr ""
 
-#: includes/class-bulk-import.php:2378
-#: includes/class-bulk-import.php:2410
+#: includes/class-bulk-import.php:2395
+#: includes/class-bulk-import.php:2427
 msgid "This import is already confirmed."
 msgstr ""
 
-#: includes/class-bulk-import.php:2480
+#: includes/class-bulk-import.php:2497
 msgid "The price list could not be saved, so nothing was written."
 msgstr ""
 
-#: includes/class-bulk-import.php:2481
+#: includes/class-bulk-import.php:2498
 msgid "The price list could not be saved, and the place of sale could not be set back. Check it under Places of sale."
 msgstr ""
 
@@ -3070,8 +3115,8 @@ msgstr ""
 
 #: includes/class-dates.php:311
 #: includes/class-dates.php:317
-#: includes/class-history.php:1316
-#: includes/class-history.php:1381
+#: includes/class-history.php:1320
+#: includes/class-history.php:1385
 msgid "The date must be a real date, e.g. 10.9.2026."
 msgstr ""
 
@@ -3126,7 +3171,7 @@ msgid "The HTML price list could not be saved."
 msgstr ""
 
 #: includes/class-feed-files.php:1048
-#: includes/class-feed-files.php:1375
+#: includes/class-feed-files.php:1379
 #: includes/class-feed-routes.php:1918
 msgid "The price list is empty."
 msgstr ""
@@ -3170,32 +3215,32 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: includes/class-feed-files.php:1214
+#: includes/class-feed-files.php:1218
 msgid "The price of these services is set case by case, so they are not in the price list. You will get the price on request."
 msgstr ""
 
-#: includes/class-feed-files.php:1216
+#: includes/class-feed-files.php:1220
 msgid "Price by agreement"
 msgstr ""
 
-#: includes/class-feed-files.php:1217
+#: includes/class-feed-files.php:1221
 msgid "What is listed below is not in the price list, because its price is set case by case. You will get the price on request."
 msgstr ""
 
-#: includes/class-feed-files.php:1261
+#: includes/class-feed-files.php:1265
 #: includes/class-product-fields.php:184
 msgid "Net quantity"
 msgstr ""
 
-#: includes/class-feed-files.php:1263
+#: includes/class-feed-files.php:1267
 msgid "Retail price"
 msgstr ""
 
-#: includes/class-feed-files.php:1264
+#: includes/class-feed-files.php:1268
 msgid "Special form of sale"
 msgstr ""
 
-#: includes/class-feed-files.php:1265
+#: includes/class-feed-files.php:1269
 #: includes/class-import-export.php:64
 #: includes/class-import-export.php:158
 #: includes/class-import-export.php:179
@@ -3205,11 +3250,11 @@ msgstr ""
 msgid "Unit price"
 msgstr ""
 
-#: includes/class-feed-files.php:1267
+#: includes/class-feed-files.php:1271
 msgid "EAN barcode"
 msgstr ""
 
-#: includes/class-feed-files.php:1389
+#: includes/class-feed-files.php:1393
 #: includes/class-feed-routes.php:1933
 msgid "The price list is being prepared. Refresh the page in a few minutes."
 msgstr ""
@@ -3371,7 +3416,7 @@ msgid "The date of the confirmation must be a real date, not later than today."
 msgstr ""
 
 #: includes/class-fill.php:266
-#: includes/class-history.php:1302
+#: includes/class-history.php:1306
 msgid "Product not found."
 msgstr ""
 
@@ -3403,79 +3448,79 @@ msgstr ""
 msgid "from %s"
 msgstr ""
 
-#: includes/class-history.php:1235
+#: includes/class-history.php:1239
 #. translators: 1: name of who confirmed, 2: date
 #, php-format
 msgid "Import, confirmed by %1$s on %2$s"
 msgstr ""
 
-#: includes/class-history.php:1238
+#: includes/class-history.php:1242
 #. translators: 1: name of who confirmed, 2: date
 #, php-format
 msgid "Status, confirmed by %1$s on %2$s"
 msgstr ""
 
-#: includes/class-history.php:1241
+#: includes/class-history.php:1245
 #. translators: 1: name of who confirmed, 2: date
 #, php-format
 msgid "WP-CLI, confirmed by %1$s on %2$s"
 msgstr ""
 
-#: includes/class-history.php:1244
+#: includes/class-history.php:1248
 #. translators: %s: date
 #, php-format
 msgid "New product, first price on %s"
 msgstr ""
 
-#: includes/class-history.php:1248
+#: includes/class-history.php:1252
 msgid "Taken over from MJDD"
 msgstr ""
 
-#: includes/class-history.php:1250
+#: includes/class-history.php:1254
 msgid "Set before history started"
-msgstr ""
-
-#: includes/class-history.php:1270
-#. translators: 1: user name, 2: date
-#, php-format
-msgid "Changed through the REST API (user %1$s) on %2$s"
 msgstr ""
 
 #: includes/class-history.php:1274
 #. translators: 1: user name, 2: date
 #, php-format
-msgid "Changed by a WooCommerce CSV import (user %1$s) on %2$s"
+msgid "Changed through the REST API (user %1$s) on %2$s"
 msgstr ""
 
 #: includes/class-history.php:1278
+#. translators: 1: user name, 2: date
+#, php-format
+msgid "Changed by a WooCommerce CSV import (user %1$s) on %2$s"
+msgstr ""
+
+#: includes/class-history.php:1282
 #, php-format
 msgid "Changed through WP-CLI on %s"
 msgstr ""
 
-#: includes/class-history.php:1278
+#: includes/class-history.php:1282
 #, php-format
 msgid "Changed automatically on %s"
 msgstr ""
 
-#: includes/class-history.php:1282
+#: includes/class-history.php:1286
 #. translators: 1: user name, 2: date
 #, php-format
 msgid "Changed by %1$s on %2$s"
 msgstr ""
 
-#: includes/class-history.php:1305
+#: includes/class-history.php:1309
 msgid "Set the bazna cijena on each variation."
 msgstr ""
 
-#: includes/class-history.php:1310
+#: includes/class-history.php:1314
 msgid "The bazna cijena must be an amount above zero."
 msgstr ""
 
-#: includes/class-history.php:1384
+#: includes/class-history.php:1388
 msgid "The confirmation text is missing."
 msgstr ""
 
-#: includes/class-history.php:1407
+#: includes/class-history.php:1411
 msgid "The confirmation could not be saved, so nothing was written."
 msgstr ""
 

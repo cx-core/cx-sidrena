@@ -38,6 +38,10 @@ defined( 'ABSPATH' ) || exit;
 		if ( ! is_string( $loaded_json ) ) {
 			$loaded_json = '[]';
 		}
+		$archive_json = wp_json_encode( array_map( 'strval', array_keys( $places->published_oznake() ) ) );
+		if ( ! is_string( $archive_json ) ) {
+			$archive_json = '[]';
+		}
 		$woo = CX_Sidrena_Plugin::woocommerce_active();
 
 		?>
@@ -80,6 +84,7 @@ defined( 'ABSPATH' ) || exit;
 			<input type="hidden" name="sidrena_cijena_action" value="save_poslovnice" />
 			<input type="hidden" name="sidrena_cijena_poslovnice_json" id="sidrena-poslovnice-json" value="<?php echo esc_attr( $json ); ?>" />
 			<input type="hidden" name="sidrena_cijena_poslovnice_loaded" id="sidrena-poslovnice-loaded" value="<?php echo esc_attr( $loaded_json ); ?>" />
+			<input type="hidden" id="sidrena-poslovnice-archive" value="<?php echo esc_attr( $archive_json ); ?>" />
 			<?php ?>
 			<input type="hidden" name="sidrena_cijena_poslovnice_ok" id="sidrena-poslovnice-ok" value="" />
 			<input type="hidden" name="sidrena_cijena_poslovnice_cleared" id="sidrena-poslovnice-cleared" value="" />

@@ -898,6 +898,10 @@ body.sidrena-cijena-screen #footer-left {
 	white-space: normal;
 }
 
+.sidrena-cijena-datum-bad {
+	min-width: 16em;
+}
+
 .sidrena-cijena-upit-warn {
 	margin: 6px 0 0;
 	padding: 2px 8px;
@@ -915,7 +919,8 @@ body.sidrena-cijena-screen #footer-left {
 	min-width: 160px;
 }
 
-.sidrena-cijena-catalog .js-url {
+.sidrena-cijena-catalog .js-url,
+.sidrena-cijena-catalog .js-marka {
 	min-width: 140px;
 }
 
@@ -941,7 +946,7 @@ body.sidrena-cijena-screen #footer-left {
 }
 
 .sidrena-cijena-catalog .js-datum {
-	min-width: 96px;
+	min-width: 128px;
 }
 
 .sidrena-cijena-catalog .js-vrsta,
@@ -1193,7 +1198,8 @@ body.sidrena-cijena-screen #footer-left {
 	background: #f0f0f1;
 }
 
-.sidrena-cijena-settings #cx-outlets {
+.sidrena-cijena-settings #cx-outlets,
+.sidrena-cijena-settings #cx-dates {
 	scroll-margin-top: 48px;
 }
 
@@ -1358,7 +1364,7 @@ a.cx-status__tile:focus {
 	color: #50575e;
 	font-size: 13px;
 }
-@media (max-width: 782px) {
+@media (max-width: 1080px) {
 	.cx-status .cx-status__tiles {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
