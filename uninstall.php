@@ -4,7 +4,8 @@
  *
  * Product meta is kept on purpose: it is the legal snapshot of the
  * reference-date price and must survive a mistaken uninstall. So are the
- * price history tables ({prefix}cx_sidrena_history, {prefix}cx_sidrena_confirmations)
+ * price history tables ({prefix}cx_sidrena_history, {prefix}cx_sidrena_confirmations,
+ * {prefix}cx_sidrena_catalog_history: the manual rows' prices, CX-SID-135)
  * and the source of every bazna (_cx_sidrena_izvor): they are the shop's evidence. And so is the archive of
  * published price lists (uploads/cx-sidrena/arhiva and cuvano-*).
  *

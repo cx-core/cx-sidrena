@@ -1113,8 +1113,21 @@ class CX_Sidrena_Frontend {
 	 * @return string
 	 */
 	public function get_html_for_catalog_row( $row ) {
-		if ( ! is_array( $row ) || '' === (string) $row['sidrena_cijena'] ) {
+		if ( ! is_array( $row ) ) {
 			return '';
+		}
+
+		if ( '' === (string) $row['sidrena_cijena'] ) {
+			// Goods without a bazna (in the price list since CX-SID-133) still show their price: ZZP art. 7(1) wants the
+			// retail price shown. Only the price block, no bazna line and no word about it; the warning is the owner's.
+			// A service never gets here without one: not published means not shown (CX-SID-130, is_public_row).
+			if ( 'usluga' === CX_Sidrena_Catalog::instance()->row_vrsta( $row ) ) {
+				return '';
+			}
+
+			$price_html = $this->catalog_current_price_html( $row );
+
+			return '' === $price_html ? '' : '<span class="sidrena-cijena-item">' . $price_html . '</span>';
 		}
 
 		$settings = CX_Sidrena_Settings::instance();

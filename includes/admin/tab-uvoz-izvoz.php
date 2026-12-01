@@ -90,6 +90,10 @@ defined( 'ABSPATH' ) || exit;
 						<select id="sidrena-import-map-marka"></select>
 					</label>
 					<label class="sidrena-cijena-mapfield">
+						<span><?php echo esc_html__( 'Barcode', 'cx-sidrena' ); ?></span>
+						<select id="sidrena-import-map-barkod"></select>
+					</label>
+					<label class="sidrena-cijena-mapfield">
 						<span><?php echo esc_html__( 'Special form', 'cx-sidrena' ); ?></span>
 						<select id="sidrena-import-map-oblik"></select>
 					</label>

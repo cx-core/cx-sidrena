@@ -61,6 +61,13 @@ defined( 'ABSPATH' ) || exit;
 		$woo = CX_Sidrena_Plugin::woocommerce_active();
 
 		?>
+		<?php
+		// CX-SID-148: a save lands here, far below the top of the page, so "Outlets saved." stands here too (inline, so
+		// WordPress's common.js does not move it to the top).
+		foreach ( CX_Sidrena_Admin::saved_notices( 'outlets' ) as $saved_notice ) :
+			?>
+			<div class="notice notice-<?php echo esc_attr( $saved_notice[0] ); ?> inline" role="status"><p><?php echo esc_html( $saved_notice[1] ); ?></p></div>
+		<?php endforeach; ?>
 		<?php // A refused save (cx_outlet_error): the form puts back what was sent and says why here (CX-SID-131). ?>
 		<div id="sidrena-poslovnice-refused" class="cx-field__msg sidrena-poslovnice__refused" role="alert" hidden></div>
 		<?php // The places could not be read (CX-SID-142): the form stays off and says so (Norman C1). ?>

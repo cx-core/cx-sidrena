@@ -85,7 +85,7 @@ $fmt_time  = function ( $ts ) {
 			<p class="cx-status__headline"><?php echo esc_html__( 'The price list is not published: the OIB, MBO or MIBPG is missing.', 'cx-sidrena' ); ?></p>
 			<p>
 				<?php echo esc_html__( 'The Pravilnik requires it in the name of every price list file. Until you enter it, no new price list is made and price changes are not published.', 'cx-sidrena' ); ?>
-				<?php if ( $export->ever_published() ) : ?>
+				<?php if ( $export->live_published() ) : // a live file, not the meta or archive: after B2B the address is 404 (171) ?>
 					<?php echo esc_html__( 'The last published price list stays public.', 'cx-sidrena' ); ?>
 				<?php endif; ?>
 			</p>
@@ -191,6 +191,17 @@ $fmt_time  = function ( $ts ) {
 	// what it was, byte for byte (Argus C70-screen).
 	if ( null !== $cron_late ) {
 		printf( "<p class=\"cx-status__line\" id=\"cx-cron-late\">%s</p>\n\t", esc_html( CX_Sidrena_Cron_Watch::late_text( $cron_late ) ) );
+	}
+	// CX-SID-136 (return 1): the new base date does not apply yet (Norman M / D, + P), or a step is at work (Rc, no button).
+	// Yellow, as the cron line, never red; "Try again" as the "Check again" links on this screen.
+	$base_view = CX_Sidrena_Admin::base_step_view();
+	if ( null !== $base_view && 'success' !== $base_view[0] ) {
+		if ( $base_view[2] ) {
+			printf( "<p class=\"cx-status__line\" id=\"cx-base-step\">%1\$s · %2\$s</p>\n\t", esc_html( $base_view[1] ), CX_Sidrena_Admin::base_retry_button( 'button-link' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in base_retry_button()
+			CX_Sidrena_Admin::base_retry_form( 'status' );
+		} else {
+			printf( "<p class=\"cx-status__line\" id=\"cx-base-step\">%s</p>\n\t", esc_html( $base_view[1] ) );
+		}
 	}
 	// CX-SID-130 (Kai B, Norman 3113 S): a service that is offered but not in the price list is the owner's omission
 	// (1584 art. 3(1)), said one line per service, or one line for more than three.

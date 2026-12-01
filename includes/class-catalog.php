@@ -14,6 +14,44 @@ class CX_Sidrena_Catalog {
 
 	const OPTION_KEY = 'cx_sidrena_catalog';
 
+	/** The base date goods rows without their own date show, and where it was taken from (CX-SID-136, base_date()). */
+	const BASE_OPTION = 'cx_sidrena_catalog_base';
+
+	/**
+	 * A step that took no new base (CX-SID-136, return 1): why ('memory': it would not fit, nothing written; 'died': it
+	 * started and did not finish), for which base and catalog, and the memory it needed and had. Read by Status and our
+	 * screens; the step does not try again by itself for the same thing (reconcile_base()).
+	 */
+	const STEP_OPTION = 'cx_sidrena_catalog_base_step';
+
+	/**
+	 * Real memory the step takes for each byte of the stored catalog, with its history: the largest ratio measured on
+	 * PHP-FPM 8.4 (10.9, 5,000 to 60,000 rows with Croatian letters, the fresh first admin request after the update) and
+	 * 25 % more. Over what is in use (in_use()), a reused worker measured up to 13.1, about 4.5 % under it (return 2). A
+	 * host can change the estimate with the filter cx_sidrena_catalog_base_memory.
+	 */
+	const STEP_FACTOR = 13.7;
+
+	/**
+	 * Of that, what PHP takes outside the blocks a worker keeps from earlier requests (allocations over 2 MB: the
+	 * catalog's text, its serialized copy, the query), per byte of the stored catalog: the largest ratio measured on
+	 * PHP-FPM 8.4 (4.67, 5,000 to 40,000 rows with Croatian letters, on a worker keeping 256 MiB) and 25 % more (return
+	 * 3, Argus GEH). It counts on top of real memory, kept blocks included.
+	 */
+	const BIG_FACTOR = 5.9;
+
+	/** NEED, a memory limit as the owner sets it, is rounded up to a multiple of this (Norman M, Rook 5249 1). */
+	const NEED_STEP = 67108864;
+
+	/** A step's lock older than this (seconds) is one that did not finish. */
+	const LOCK_STALE = 300;
+
+	/**
+	 * "Try again" waits this long (seconds) for the admin request that takes it (CX-SID-136 return 2, Rook 5286 (1)): a
+	 * click whose page was closed before any admin page of the owner came does not try hours later.
+	 */
+	const RETRY_TTL = 900;
+
 	/**
 	 * The reference day of a service offered before it (1583 art. 3(1), CX-SID-130): its date is this day or a later one.
 	 */
@@ -23,6 +61,36 @@ class CX_Sidrena_Catalog {
 	 * The text fields of a row, stored as typed since CX-SID-142 (CX_Sidrena_Money::plain_text()).
 	 */
 	const TEXT_FIELDS = array( 'naziv', 'sku', 'marka', 'naziv_posebnog_oblika', 'jedinica_mjere' );
+
+	/**
+	 * The step at work in this request (reconcile_base()): key, print, rule, shown, need, have, the catalog's size, the
+	 * retry it leaves for the admin (0: none); null when none.
+	 *
+	 * @var array<int, mixed>|null
+	 */
+	private $step = null;
+
+	/**
+	 * Memory held during the step and freed for its shutdown.
+	 *
+	 * @var string|null
+	 */
+	private $step_reserve = null;
+
+	/**
+	 * How the last reconcile_base() of this request ended: done, memory, died, busy (another request is at it), later
+	 * (not in this worker now, nothing kept: GEH) or changed (the rows were written meanwhile); '' before one.
+	 *
+	 * @var string
+	 */
+	private $step_result = '';
+
+	/**
+	 * Whether the step's shutdown is registered in this request.
+	 *
+	 * @var bool
+	 */
+	private static $step_shutdown = false;
 
 	/**
 	 * Singleton.
@@ -150,6 +218,51 @@ class CX_Sidrena_Catalog {
 	}
 
 	/**
+	 * The stored rows as the price history compares them (CX-SID-135): past every cache, as stored_state() reads them, but
+	 * only the id, the name, the place and the recorded fields (CX_Sidrena_History::CATALOG_KEYS), each as all() gives it.
+	 * A save of a place's 25,000 rows holds this next to the rows it writes; whole rows were 46 MB more there.
+	 *
+	 * @return array<int, array<string, string>>
+	 */
+	private function history_state() {
+		$raw    = $this->stored_raw();
+		$stored = null === $raw ? array() : maybe_unserialize( $raw );
+		unset( $raw );
+		$out = array();
+		foreach ( is_array( $stored ) ? $stored : array() as $row ) {
+			$item = is_array( $row ) ? $this->history_item( $row ) : null;
+			if ( null !== $item ) {
+				$out[] = $item;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * One stored row as the price history reads it (id, name, place and the recorded fields), null without an id.
+	 *
+	 * @param array<string, mixed> $row Stored row.
+	 * @return array<string, string>|null
+	 */
+	private function history_item( $row ) {
+		$clean = $this->sanitize_row( $row, false );
+		if ( null === $clean || '' === $clean['id'] ) {
+			return null;
+		}
+		$item = array(
+			'id'         => $clean['id'],
+			'naziv'      => empty( $row['tekst'] ) ? CX_Sidrena_Money::legacy_text( $clean['naziv'] ) : $clean['naziv'],
+			'poslovnica' => $clean['poslovnica'],
+		);
+		foreach ( CX_Sidrena_History::CATALOG_KEYS as $field ) {
+			$item[ $field ] = $clean[ $field ];
+		}
+
+		return $item;
+	}
+
+	/**
 	 * The option's value in the table, not from the object cache (null: no row).
 	 *
 	 * @return string|null
@@ -164,7 +277,9 @@ class CX_Sidrena_Catalog {
 	}
 
 	/**
-	 * Persist rows and optionally queue a public feed rebuild.
+	 * Persist rows and optionally queue a public feed rebuild. Every change of a row's prices goes into the price history
+	 * (CX-SID-135), once the table has what was written: the rows before are read past every cache, the ids this save
+	 * gives are new rows.
 	 *
 	 * @param mixed $rows  Raw rows.
 	 * @param bool  $queue Queue XML/CSV regenerate.
@@ -206,8 +321,12 @@ class CX_Sidrena_Catalog {
 			}
 		}
 
+		$before = $this->history_state();
 		update_option( self::OPTION_KEY, $clean, false );
 		$this->cached_all = $clean;
+		if ( $this->stored_raw() === maybe_serialize( $clean ) ) {
+			CX_Sidrena_History::record_catalog( $before, $clean, $used_ids );
+		}
 
 		if ( $queue && class_exists( 'CX_Sidrena_Export' ) ) {
 			CX_Sidrena_Export::instance()->queue_public_xml();
@@ -219,12 +338,14 @@ class CX_Sidrena_Catalog {
 	/**
 	 * The bazna cijena and the date of a service (CX-SID-130; 1583 art. 3(1) al. 3-4 and 3(4)-(5); Kai 3104).
 	 * - A row keeps what only the plugin writes (dodano, bazna_auto) from its stored self, by id: the form never sends it.
-	 * - A really new service (a new row, the owner did not say he offers it from before, no date of its own): dodano is
-	 *   today and its bazna is today's regular price, also when it is on sale today; until the end of that day a corrected
-	 *   regular price moves it. Is a bazna typed that is not the regular price, it says the service is older: it is kept,
-	 *   and the row waits for its date (od_prije), never overwritten.
-	 * - A service offered from before (od_prije: the form's answer, or a row of a bulk import) has no dodano: it needs
-	 *   its own date and its price on that day before it is published (service_state()).
+	 * - A really new service (a new row, not offered from before, no date of its own or today's: the form starts a new
+	 *   row with today's date, CX-SID-232): dodano is today and its bazna is today's regular price, also when it is on sale
+	 *   today; until the end of that day a corrected regular price moves it. Today's date is not kept as its own: the row
+	 *   is stored as CX-SID-130's "No" was. Is a bazna typed that is not the regular price, it says the service is older:
+	 *   it is kept, and the row waits for its date (od_prije), never overwritten.
+	 * - A service offered from before (a new row with another date of its own, a row of a bulk import, or od_prije from a
+	 *   page with CX-SID-130's question) has no dodano: it needs its own date and its price on that day before it is
+	 *   published (service_state()).
 	 * Goods rows are not touched here.
 	 *
 	 * @param array<int, array<string, string>> $rows Clean rows.
@@ -256,6 +377,11 @@ class CX_Sidrena_Catalog {
 			}
 
 			$own = $this->normalize_date( $row['sidrena_datum'] );
+			if ( null === $before && 'da' !== $row['od_prije'] && '' !== $own && self::ymd( $own ) === self::ymd( $today ) ) {
+				// CX-SID-232: today's date in a new row is the date the form starts it with (or typed): new to the offer.
+				$own                  = '';
+				$row['sidrena_datum'] = '';
+			}
 			if ( null === $before && 'da' !== $row['od_prije'] && '' === $own ) {
 				// New, and new to the offer: today.
 				if ( '' === $row['sidrena_cijena'] || $this->same_amount( $row['sidrena_cijena'], $row['cijena_redovna'] ) ) {
@@ -528,7 +654,9 @@ class CX_Sidrena_Catalog {
 				$item['id']               = $row['id'];
 				$item['url']              = $row['url'];
 				$item['marka']            = $this->shown_marka( isset( $row['marka'] ) ? $row['marka'] : '' );
-				$item['barkod']           = '';
+				// CX-SID-134: goods only (1584 art. 3(2)); a service has no such column (art. 3(3)) and its page row and search
+				// stay as they were. Split into barkod / ean_barkod by CX_Sidrena_Feed_Files::row_codes().
+				$item['barkod']           = 'usluga' === $item['vrsta'] ? '' : $row['barkod'];
 				$item['dostupnost']       = isset( $row['dostupnost'] ) ? $row['dostupnost'] : 'dostupno';
 				$item['jedinica_mjere']   = $legal['jedinica_mjere'];
 				// The amounts of the files with two decimals, as WooCommerce's rows have them (CX-SID-116): zeros added,
@@ -589,6 +717,7 @@ class CX_Sidrena_Catalog {
 				'naziv'           => isset( $data['naziv'] ) ? $data['naziv'] : '',
 				'sku'             => isset( $data['sku'] ) ? $data['sku'] : '',
 				'marka'           => isset( $data['marka'] ) ? $data['marka'] : '',
+				'barkod'          => isset( $data['barkod'] ) ? $data['barkod'] : '',
 				'url'             => isset( $data['url'] ) ? $data['url'] : '',
 				'cijena_redovna'        => isset( $data['cijena_redovna'] ) ? $data['cijena_redovna'] : '',
 				'cijena_akcijska'       => isset( $data['cijena_akcijska'] ) ? $data['cijena_akcijska'] : '',
@@ -694,6 +823,12 @@ class CX_Sidrena_Catalog {
 			$row['marka'] = isset( $existing['marka'] ) ? $existing['marka'] : '';
 		} elseif ( '' === $row['marka'] && isset( $existing['marka'] ) ) {
 			$row['marka'] = $existing['marka'];
+		}
+
+		// CX-SID-134: a file without the column, an empty cell, or a code Excel turned into a number (the import leaves
+		// it out) keeps the stored code, as the brand. A file never removes a barcode.
+		if ( ! array_key_exists( 'barkod', $data ) || '' === $row['barkod'] ) {
+			$row['barkod'] = isset( $existing['barkod'] ) ? $existing['barkod'] : '';
 		}
 
 		$incoming_stock = ( isset( $data['dostupnost'] ) && '' !== trim( (string) $data['dostupnost'] ) );
@@ -832,6 +967,9 @@ class CX_Sidrena_Catalog {
 		$naziv  = isset( $row['naziv'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['naziv'] ) ) : '';
 		$sku    = isset( $row['sku'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['sku'] ) ) : '';
 		$marka  = isset( $row['marka'] ) ? CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['marka'] ) ) : '';
+		// CX-SID-134: the row's one code (1584 art. 3(2): barkod, EAN barkod), as typed but without its spaces (packaging
+		// prints '3 850000 000001'). Its column is decided where it is shown (CX_Sidrena_Feed_Files::row_codes()).
+		$barkod = isset( $row['barkod'] ) ? (string) preg_replace( '/\s+/', '', CX_Sidrena_Money::plain_text( wp_unslash( (string) $row['barkod'] ) ) ) : '';
 		$url    = isset( $row['url'] ) ? esc_url_raw( trim( (string) $row['url'] ), array( 'http', 'https' ) ) : '';
 		$reg         = isset( $row['cijena_redovna'] ) ? $this->normalize_price( $row['cijena_redovna'] ) : '';
 		$sale        = isset( $row['cijena_akcijska'] ) ? $this->normalize_price( $row['cijena_akcijska'] ) : '';
@@ -875,6 +1013,7 @@ class CX_Sidrena_Catalog {
 			'naziv'           => $naziv,
 			'sku'             => $sku,
 			'marka'           => $marka,
+			'barkod'          => $barkod,
 			'url'             => $url,
 			'cijena_redovna'  => $reg,
 			'cijena_akcijska' => $sale,
@@ -967,7 +1106,671 @@ class CX_Sidrena_Catalog {
 			return $custom;
 		}
 
+		return $this->base_date();
+	}
+
+	/**
+	 * The date goods rows without a date of their own show (CX-SID-136): the base date they were last given. Until the
+	 * plugin has given one (an update to 0.4.1, before its first admin or cron request), the default date from Settings,
+	 * as before. A new base (base_rule()) is taken only by reconcile_base(), after the rows with a bazna kept this one.
+	 *
+	 * @return string "10.09.2026.", or '' when Settings have no date.
+	 */
+	public function base_date() {
+		$known = $this->known_base();
+
+		return null !== $known ? $known['date'] : $this->settings_base();
+	}
+
+	/**
+	 * Where base_date() was taken from (CX-SID-136): dates (Other goods in Dates) or settings. Stored with the date, so a
+	 * sentence that names it (T97, T97d) never disagrees with the date it shows (Norman, TEXTS.md a).
+	 *
+	 * @return string
+	 */
+	public function base_source() {
+		$known = $this->known_base();
+
+		return null !== $known ? $known['from'] : 'settings';
+	}
+
+	/**
+	 * @return array{date: string, from: string}|null The stored base, or null before the plugin took one.
+	 */
+	private function known_base() {
+		$known = get_option( self::BASE_OPTION, false );
+		if ( ! is_array( $known ) || ! isset( $known['date'] ) ) {
+			return null;
+		}
+
+		return array(
+			'date' => (string) $known['date'],
+			'from' => isset( $known['from'] ) && 'dates' === $known['from'] ? 'dates' : 'settings',
+		);
+	}
+
+	/**
+	 * The base date the rule gives a goods row without its own date (CX-SID-136, rule 21 as for a WooCommerce product,
+	 * CX_Sidrena_Dates::rule_for()): with WooCommerce, once the Dates are set up, their Other goods (a row has no
+	 * category, as a product without one); otherwise the default date from Settings.
+	 *
+	 * @return array{date: string, from: string}
+	 */
+	public function base_rule() {
+		if ( CX_Sidrena_Plugin::woocommerce_active() && class_exists( 'CX_Sidrena_Dates' ) ) {
+			$dates = CX_Sidrena_Dates::get();
+			if ( $dates ) {
+				return array(
+					'date' => $this->normalize_date( $dates['other'] ),
+					'from' => 'dates',
+				);
+			}
+		}
+
+		return $this->settings_rule();
+	}
+
+	/**
+	 * @return array{date: string, from: string} The rule without WooCommerce: the default date in Settings.
+	 */
+	private function settings_rule() {
+		return array(
+			'date' => $this->settings_base(),
+			'from' => 'settings',
+		);
+	}
+
+	/**
+	 * @return string The default date from Settings, as rows showed it before CX-SID-136.
+	 */
+	private function settings_base() {
 		return $this->normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) );
+	}
+
+	/**
+	 * Hook up (CX-SID-136): a new base date is taken in the request that writes Settings or the Dates, before CX-SID-71
+	 * queues the build (priority 10), and on the first admin, cron or WP-CLI request after anything else changed the rule
+	 * (an update, WooCommerce switched on or off). Customers' requests only read base_date(), so until then they see the
+	 * date as it was.
+	 */
+	public static function register() {
+		add_action( 'update_option_' . CX_Sidrena_Settings::OPTION_KEY, array( __CLASS__, 'on_settings_change' ), 5, 2 );
+		add_action( 'add_option_' . CX_Sidrena_Settings::OPTION_KEY, array( __CLASS__, 'on_option_change' ), 5, 0 );
+		add_action( 'update_option_' . CX_Sidrena_Dates::OPTION, array( __CLASS__, 'on_option_change' ), 5, 0 );
+		add_action( 'add_option_' . CX_Sidrena_Dates::OPTION, array( __CLASS__, 'on_option_change' ), 5, 0 );
+		// After the Dates are set up (CX_Sidrena_Dates::maybe_setup(), init 99).
+		add_action( 'init', array( __CLASS__, 'on_init' ), 100, 0 );
+		// WooCommerce switched on or off moves the base between Settings and Other goods (Rook, Argus Q2): in that request.
+		add_action( 'activated_plugin', array( __CLASS__, 'on_woocommerce_switched' ), 10, 1 );
+		add_action( 'deactivated_plugin', array( __CLASS__, 'on_woocommerce_switched' ), 10, 1 );
+	}
+
+	/**
+	 * WooCommerce activated or deactivated (CX-SID-136): the rows with a bazna keep the date they showed in the same
+	 * request, also through WP-CLI. Not asked who it is: only privileged code switches a plugin. On deactivation
+	 * WooCommerce is still loaded in this request, so the rule is the one without it. WooCommerce's folder deleted without
+	 * deactivating fires neither; the next admin, cron or WP-CLI request (on_init) takes the base then.
+	 *
+	 * @param string $plugin Plugin basename.
+	 */
+	public static function on_woocommerce_switched( $plugin ) {
+		$woo = defined( 'WC_PLUGIN_FILE' ) ? plugin_basename( WC_PLUGIN_FILE ) : 'woocommerce/woocommerce.php';
+		if ( (string) $plugin !== $woo && 'woocommerce/woocommerce.php' !== (string) $plugin ) {
+			return;
+		}
+		CX_Sidrena_Settings::instance()->flush();
+		if ( doing_action( 'deactivated_plugin' ) ) {
+			self::instance()->reconcile_base( self::instance()->settings_rule() );
+		} else {
+			self::instance()->reconcile_base();
+		}
+	}
+
+	/**
+	 * Settings written. Before the plugin first gave a base date, the rows showed the default date the old value had.
+	 *
+	 * @param mixed $old Old value.
+	 */
+	public static function on_settings_change( $old ) {
+		CX_Sidrena_Settings::instance()->flush();
+		if ( false === get_option( self::BASE_OPTION, false ) ) {
+			$was = is_array( $old ) && isset( $old['default_date'] ) && '' !== trim( (string) $old['default_date'] ) ? (string) $old['default_date'] : CX_Sidrena_Settings::defaults()['default_date'];
+			add_option(
+				self::BASE_OPTION,
+				array(
+					'date' => self::instance()->normalize_date( $was ),
+					'from' => 'settings',
+				),
+				'',
+				true
+			);
+		}
+		self::on_option_change();
+	}
+
+	/**
+	 * Settings or the Dates written.
+	 */
+	public static function on_option_change() {
+		CX_Sidrena_Settings::instance()->flush();
+		if ( did_action( 'init' ) && self::may_reconcile() ) {
+			self::instance()->reconcile_base();
+		}
+	}
+
+	/**
+	 * init: the rule may have changed without either option being written.
+	 */
+	public static function on_init() {
+		if ( self::may_reconcile() ) {
+			self::instance()->reconcile_base();
+		}
+	}
+
+	/**
+	 * Who writes the rows when the base date changes: the shop's manager in admin, cron or WP-CLI, never a customer's
+	 * request (as the Dates' take-over, CX_Sidrena_Dates::maybe_setup()). Until then base_date() keeps the date shown.
+	 *
+	 * @return bool
+	 */
+	private static function may_reconcile() {
+		if ( wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			return true;
+		}
+
+		return is_admin() && function_exists( 'wp_get_current_user' ) && CX_Sidrena_Plugin::current_user_can_manage();
+	}
+
+	/**
+	 * Take the base date the rule gives now (CX-SID-136, step 4 and 5 of 3893): first every goods row with a bazna and
+	 * no date of its own gets the date it shows as its own, as products do before new Dates are saved (CX-SID-21), so
+	 * no date of a bazna moves by itself; a row without a bazna follows the new date. Then, last, the new base: a step
+	 * that stops anywhere before leaves every row showing the date it showed (Norman D, Rook t8).
+	 *
+	 * Only that field of those rows is written, into the stored value as it is (nothing else of a row is cleaned or
+	 * changed), in one compare-and-swap of the option's row against the hash the database gave with the value (Rook
+	 * 5244 a, 5246 Q4: both hashes are the database's, so it also holds on a latin1 wp_options), and its price history
+	 * goes in parts of CHUNK rows (CX-SID-135).
+	 *
+	 * The step never takes a request down (Argus B1, Rook 5237): it starts only when the memory it needs fits in the
+	 * memory limit after wp_raise_memory_limit(): what is in use now plus the stored catalog's size times STEP_FACTOR
+	 * (read without loading it), and at least 1.1 times the peak of an attempt that died for the same thing (Rook 5249
+	 * 3). Its big allocations (BIG_FACTOR) must also fit beside the real memory of this worker; when only that does not
+	 * fit, this request leaves it to the next one and keeps nothing ('later', return 3). When it does not fit, nothing
+	 * is written and no new base is taken, so every row keeps the date it shows. The
+	 * step's state (STEP_OPTION) tells the owner, and the step is not tried again by itself until something it depends
+	 * on changed (the new base, the catalog's size, the memory limit) or the owner asks for it ($retry, the button). An
+	 * attempt that did not finish is kept as 'died' by its shutdown, by the database's refusal of the write (Rook 5246
+	 * Q3), or, when not even the shutdown ran, by the next request that finds its lock older than 5 minutes; then only a
+	 * new base or another memory limit, or the button, tries it again.
+	 *
+	 * @param array{date: string, from: string}|null $rule  The rule to take (null: base_rule()).
+	 * @param bool                                    $retry The owner asked for it (the button): try once more.
+	 * @return int Rows given their date; -1 when it was not done (step_result() says why).
+	 */
+	public function reconcile_base( $rule = null, $retry = false ) {
+		global $wpdb;
+		$known = $this->known_base();
+		$shown = null !== $known ? $known['date'] : $this->settings_base();
+		$rule  = is_array( $rule ) ? $rule : $this->base_rule();
+		if ( $shown === $rule['date'] ) {
+			if ( null === $known || $known['from'] !== $rule['from'] ) {
+				update_option( self::BASE_OPTION, $rule, true ); // the same date, from elsewhere (T97d): no row moves
+			}
+			$this->clear_step(); // nothing waits any more
+			$this->step_result = 'done';
+			return 0;
+		}
+
+		// Another request is at it; or one was and did not finish, and its shutdown did not run (killed): kept as 'died'
+		// and released, never taken over, so that attempt is not repeated by itself (Argus D2).
+		$held = $this->lock_row();
+		if ( null !== $held ) {
+			$p = explode( "\n", $held );
+			if ( (int) $p[0] > time() - self::LOCK_STALE ) {
+				$this->step_result = 'busy';
+				return -1;
+			}
+			// Only the request that removes this very row keeps it (two may find it at once).
+			if ( 1 === (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", self::BASE_OPTION . '.lock', $held ) ) && count( $p ) >= 8 ) { // phpcs:ignore WordPress.DB
+				$this->put_step( 'died', $p[1], $p[2], array( 'date' => $p[3], 'from' => $p[4] ), $p[5], (int) $p[6], (int) $p[7], 'lock', 0, (int) substr( (string) strrchr( $p[2], '|' ), 1 ) );
+				$this->step_result = 'died';
+				return -1;
+			}
+		}
+
+		// The rows are read and written whole, as an admin build does (class-export.php).
+		wp_raise_memory_limit( 'admin' );
+		$size  = $this->stored_size();
+		$limit = (int) wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
+		$key   = $rule['date'] . '|' . $rule['from'] . '|' . $shown . '|' . $limit;
+		$print = $key . '|' . $size;
+		$state = $this->step_state();
+		// "Try again" (CX-SID-136 return 2, Rook 5277): the click only asks; the step runs here, in an ordinary admin request
+		// the owner looks at, on init 100 as without a click (Argus B2: the click's own POST holds more memory at
+		// admin_init). Cron, WP-CLI and admin-ajax (the heartbeat) leave it for that request (Rook 5286 (2)); after
+		// RETRY_TTL nobody takes it (5286 (1)). Taken by the first request that reads it, whatever comes of it, so a reload
+		// does not try again.
+		$asked = null !== $state && $state['retry'] > 0 && $state['retry'] >= time() - self::RETRY_TTL;
+		$owner = is_admin() && ! wp_doing_ajax() && ! wp_doing_cron() && ! ( defined( 'WP_CLI' ) && WP_CLI );
+		$retry = $retry || ( $asked && $owner );
+		$keep  = $asked && ! $retry ? $state['retry'] : 0; // a retry this request does not take stays in what it writes
+		if ( ! $retry && null !== $state && ( 'died' === $state['status'] ? $state['key'] === $key : $state['print'] === $print ) ) {
+			$this->step_result = $state['status'];
+			return -1; // tried for the same thing and it did not go through: not again by itself
+		}
+		/**
+		 * The memory (bytes) the step needs on top of what is in use, for a stored catalog of this size (CX-SID-136).
+		 *
+		 * @param int $need Bytes: the size times STEP_FACTOR (never taken below the size times BIG_FACTOR).
+		 * @param int $size The stored catalog's size in bytes.
+		 */
+		$estimate = (int) apply_filters( 'cx_sidrena_catalog_base_memory', (int) ceil( $size * self::STEP_FACTOR ), $size );
+		// Its big allocations (return 3): never less, whatever a filter says; they need room on top of real memory too.
+		$big   = (int) ceil( $size * self::BIG_FACTOR );
+		$total = self::in_use() + max( 0, $estimate, $big );
+		// What an attempt for the same thing (the same base, the date shown, the memory limit: the key) taught: kept with
+		// the state, also through every later 'memory' and a click (Rook t11 (1), 5286 (3)), and scaled by the catalog's
+		// size then (S0) and now (S1), so one row more is not a new start (Argus V7f, Rook 5276) and a catalog much smaller
+		// may try. At least 1.1 times its peak (Rook 5249 3); and when it ran out of memory, more than the limit, as the
+		// peak does not count the allocation that failed (pg1: 231 MB at 256M, Rook t9, t11). A time-out, a database error
+		// or a stale lock say nothing about memory. A higher limit is another key: the estimate decides there.
+		$same  = null !== $state && $state['key'] === $key;
+		$peak  = $same ? $state['peak'] : 0;
+		$oom   = $same && false !== strpos( $state['error'], 'Allowed memory size' ) ? $state['error'] : '';
+		$size0 = $same && $state['size0'] > 0 ? $state['size0'] : 0;
+		$scale = $size0 > 0 ? $size / $size0 : 1;
+		if ( $peak > 0 ) {
+			$total = max( $total, (int) ceil( $peak * 1.1 * $scale ) );
+		}
+		// The limit it died at is scaled down only for a catalog much smaller (S1 <= 0.9 x S0, Rook 5298): a few bytes
+		// less would bring it below the limit, an attempt and a 500 (Argus r3).
+		if ( '' !== $oom && $limit > 0 ) {
+			$whole = $size0 <= 0 || 10 * $size > 9 * $size0;
+			$total = max( $total, (int) ceil( ( $limit + 1 ) * ( $whole ? max( 1, $scale ) : $scale ) ) );
+		}
+		// NEED as the owner sets it (Norman M, Rook 5249 1): a memory limit, up to a multiple of 64 MB.
+		$need = (int) ( ceil( $total / self::NEED_STEP ) * self::NEED_STEP );
+		if ( $limit >= 0 && $total > $limit ) {
+			$this->put_step( 'memory', $key, $print, $rule, $shown, $need, $limit, $oom, $peak, $size0, $keep );
+			$this->step_result = 'memory';
+			return -1;
+		}
+		// It would fit, but not in this worker now: the blocks it kept from an earlier request (real memory) leave too little
+		// room for the big allocations, which PHP takes outside them (Argus GEH, Rook t4: at 30,900 rows a worker at real
+		// 204 MB and in use 8.4 died at 240). Not tried here and nothing kept: the next request tries; a retry stays.
+		if ( $limit > 0 && memory_get_usage( true ) + $big > $limit ) {
+			$this->step_result = 'later';
+			return -1;
+		}
+		if ( ! $this->lock( $key, $print, $rule, $shown, $need, $limit ) ) {
+			$this->step_result = 'busy';
+			return -1;
+		}
+		$this->step = array( $key, $print, $rule, $shown, $need, $limit, $size, $keep );
+		if ( ! self::$step_shutdown ) {
+			self::$step_shutdown = true;
+			register_shutdown_function( array( __CLASS__, 'on_step_shutdown' ) );
+		}
+		$this->step_reserve = str_repeat( ' ', 262144 ); // room for the shutdown to write 'died' after a memory error
+		try {
+			// The value and its hash in one read, both from the database (Rook 5246 Q4). One full copy at a time where it
+			// can be (Rook 5237 (4)): wpdb keeps its last result, so the text would stay beside the array; flushed.
+			CX_Sidrena_Archive::no_db_cache();
+			$hash     = self::db_hash( 'option_value' );
+			$suppress = $wpdb->suppress_errors( true );
+			$got      = $wpdb->get_row( $wpdb->prepare( "SELECT option_value, {$hash} FROM {$wpdb->options} WHERE option_name = %s", self::OPTION_KEY ), ARRAY_N ); // phpcs:ignore WordPress.DB
+			$wpdb->suppress_errors( $suppress );
+			$err = self::short_error( (string) $wpdb->last_error );
+			$wpdb->flush();
+			if ( null === $got && '' !== $err ) {
+				// Not read (its packet size, for one): never taken for an empty catalog, which would move every row.
+				$this->put_step( 'died', $key, $print, $rule, $shown, $need, $limit, $err, 0, $size, $keep );
+				$this->step_result = 'died';
+				return -1;
+			}
+			$raw    = is_array( $got ) ? (string) $got[0] : null;
+			$sha    = is_array( $got ) ? (string) $got[1] : '';
+			$got    = null;
+			$stored = null === $raw ? array() : maybe_unserialize( $raw );
+			$raw    = null;
+			$stored = is_array( $stored ) ? $stored : array();
+			$given  = array();
+			$follow = 0;
+			foreach ( $stored as $i => $row ) {
+				$clean = is_array( $row ) ? $this->sanitize_row( $row, false ) : null;
+				if ( null === $clean || '' === $clean['id'] || 'usluga' === $clean['vrsta'] || '' !== $clean['sidrena_datum'] ) {
+					continue;
+				}
+				if ( '' === $clean['sidrena_cijena'] || '' === $shown ) {
+					++$follow; // shows the new date
+					continue;
+				}
+				$stored[ $i ]['sidrena_datum'] = $shown;
+				$given[ $i ]                   = $clean['id'];
+			}
+			if ( $given ) {
+				$done = $this->swap_catalog( $stored, $sha );
+				if ( true !== $done ) {
+					if ( 'changed' === $done ) {
+						$this->step_result = 'changed'; // written meanwhile (a save, an import): never over it; next request
+					} else {
+						// The database did not take it (an error, its packet size, or no row changed under the same hash):
+						// kept, not repeated by itself (Rook 5246 Q3).
+						$this->put_step( 'died', $key, $print, $rule, $shown, $need, $limit, $done, 0, $size, $keep );
+						$this->step_result = 'died';
+					}
+					return -1;
+				}
+				$this->forget_cached_catalog();
+				CX_Sidrena_History::with(
+					array( 'type' => 'dates' ),
+					function () use ( $stored, $given ) {
+						foreach ( array_chunk( $given, CX_Sidrena_History::CHUNK, true ) as $part ) {
+							$old = array();
+							$new = array();
+							foreach ( $part as $i => $id ) {
+								$item = $this->history_item( $stored[ $i ] );
+								$new[] = $item;
+								$item['sidrena_datum'] = '';
+								$old[] = $item;
+							}
+							CX_Sidrena_History::record_catalog( $old, $new, array_fill_keys( array_values( $part ), true ) );
+						}
+					}
+				);
+			}
+			if ( $follow > 0 && class_exists( 'CX_Sidrena_Export' ) ) {
+				CX_Sidrena_Export::instance()->queue_public_xml(); // rows without a bazna show the new date
+			}
+			// Last (Rook t8): until here every row shows the date it showed.
+			update_option( self::BASE_OPTION, $rule, true );
+			$this->clear_step();
+			$this->step_result = 'done';
+		} catch ( Throwable $e ) {
+			// Never the request's end (Rook 5237 (1)): kept as an attempt that did not finish. The catalog is written
+			// whole or not at all; its history may then be partial (a known limit, docs/changes/CX-SID-136.md).
+			$this->put_step( 'died', $key, $print, $rule, $shown, $need, $limit, $e->getMessage(), 0, $size, $keep );
+			$this->step_result = 'died';
+			return -1;
+		} finally {
+			// Every way out but a fatal error (on_step_shutdown() then).
+			$this->step_reserve = null;
+			$this->step         = null;
+			$this->unlock();
+		}
+
+		return count( $given );
+	}
+
+	/**
+	 * The compare-and-swap of the stored catalog (Rook 5244 a, 5246): one UPDATE against the hash the database gave with
+	 * the value that was read. Nothing is read back. The query is built by hand, not by prepare(), which would hold the
+	 * value, its escaped copy and the query at once; errors are not printed (wpdb would print and log the whole query).
+	 *
+	 * @param array<int, mixed> $stored The rows to write.
+	 * @param string            $sha    SHA2(option_value, 256) as read.
+	 * @return true|string True when written; 'changed' when someone wrote meanwhile (the database's hash differs now);
+	 *                     else what went wrong (the database's error, or 'cas' for no row changed under the same hash).
+	 */
+	private function swap_catalog( $stored, $sha ) {
+		global $wpdb;
+		$sql      = "UPDATE {$wpdb->options} SET option_value = '" . esc_sql( maybe_serialize( $stored ) ) . "' WHERE option_name = '" . esc_sql( self::OPTION_KEY ) . "' AND " . self::db_hash( 'option_value' ) . " = '" . esc_sql( $sha ) . "'";
+		$errors   = isset( $GLOBALS['EZSQL_ERROR'] ) && is_array( $GLOBALS['EZSQL_ERROR'] ) ? count( $GLOBALS['EZSQL_ERROR'] ) : 0;
+		$suppress = $wpdb->suppress_errors( true );
+		$done     = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB
+		$wpdb->suppress_errors( $suppress );
+		$sql = null;
+		$err = self::short_error( (string) $wpdb->last_error );
+		$wpdb->flush(); // its last query is the catalog's text too
+		if ( isset( $GLOBALS['EZSQL_ERROR'] ) && is_array( $GLOBALS['EZSQL_ERROR'] ) && count( $GLOBALS['EZSQL_ERROR'] ) > $errors ) {
+			array_splice( $GLOBALS['EZSQL_ERROR'], $errors ); // wpdb keeps every failed query, this one is the catalog
+		}
+		if ( 1 === (int) $done ) {
+			return true;
+		}
+		if ( false === $done ) {
+			return '' !== $err ? $err : 'error';
+		}
+		CX_Sidrena_Archive::no_db_cache();
+		$now = $wpdb->get_var( $wpdb->prepare( 'SELECT ' . self::db_hash( 'option_value' ) . " FROM {$wpdb->options} WHERE option_name = %s", self::OPTION_KEY ) ); // phpcs:ignore WordPress.DB
+
+		return (string) $now !== $sha ? 'changed' : 'cas';
+	}
+
+	/**
+	 * The database's hash of a column, for the compare-and-swap: SHA2(…, 256) of its bytes as stored (Rook 5246 Q4). The
+	 * SQLite Database Integration (WordPress Playground, some hosts) has no SHA2, only MD5, computed there as well; the
+	 * read and the write use the same one, so the comparison stays the database's.
+	 *
+	 * @param string $column Column.
+	 * @return string SQL.
+	 */
+	private static function db_hash( $column ) {
+		return defined( 'DB_ENGINE' ) && 'sqlite' === DB_ENGINE ? "MD5({$column})" : "SHA2({$column}, 256)";
+	}
+
+	/**
+	 * A database error as the step keeps it: text only, short (some drivers give HTML with the query in it).
+	 *
+	 * @param string $error The error.
+	 * @return string
+	 */
+	private static function short_error( $error ) {
+		return substr( trim( (string) preg_replace( '/\s+/', ' ', wp_strip_all_tags( $error ) ) ), 0, 300 );
+	}
+
+	/**
+	 * How the last reconcile_base() of this request ended (the button's answer): done | memory | died | busy | later | changed.
+	 *
+	 * @return string
+	 */
+	public function step_result() {
+		return $this->step_result;
+	}
+
+	/**
+	 * Whether a base date step is at work in another request right now (its lock is younger than 5 minutes).
+	 *
+	 * @return bool
+	 */
+	public function step_running() {
+		$held = $this->lock_row();
+
+		return null !== $held && (int) explode( "\n", $held )[0] > time() - self::LOCK_STALE;
+	}
+
+	/**
+	 * The lock row as stored, past every cache, or null.
+	 *
+	 * @return string|null
+	 */
+	private function lock_row() {
+		global $wpdb;
+		CX_Sidrena_Archive::no_db_cache();
+		$held = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::BASE_OPTION . '.lock' ) ); // phpcs:ignore WordPress.DB
+
+		return is_string( $held ) ? $held : null;
+	}
+
+	/**
+	 * The stored catalog's size in bytes, read in the database (the catalog is not loaded for it).
+	 *
+	 * @return int
+	 */
+	private function stored_size() {
+		global $wpdb;
+		CX_Sidrena_Archive::no_db_cache();
+
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT LENGTH(option_value) FROM {$wpdb->options} WHERE option_name = %s", self::OPTION_KEY ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * After the compare-and-swap, which went past update_option(): the next read, here and in a persistent object cache
+	 * (Rook 5244 c), is the frozen catalog.
+	 */
+	private function forget_cached_catalog() {
+		$this->cached_all = null;
+		wp_cache_delete( self::OPTION_KEY, 'options' );
+		$all = wp_cache_get( 'alloptions', 'options' );
+		if ( is_array( $all ) && isset( $all[ self::OPTION_KEY ] ) ) { // a catalog stored autoloaded by an older version
+			unset( $all[ self::OPTION_KEY ] );
+			wp_cache_set( 'alloptions', $all, 'options' );
+		}
+	}
+
+	/**
+	 * The step's state (STEP_OPTION), or null when nothing waits. need and have are memory limits in bytes (Norman M):
+	 * need the one the step would go through with, have the one it had.
+	 *
+	 * size0 is the catalog's size when an attempt died (0: unknown), retry the time "Try again" was clicked (0: none).
+	 *
+	 * @return array{status: string, key: string, print: string, date: string, from: string, shown: string, need: int, have: int, at: int, peak: int, error: string, size0: int, retry: int}|null
+	 */
+	public function step_state() {
+		$s = get_option( self::STEP_OPTION, false );
+		if ( ! is_array( $s ) || ! isset( $s['status'], $s['key'], $s['print'] ) || ! in_array( $s['status'], array( 'memory', 'died' ), true ) ) {
+			return null;
+		}
+
+		return array(
+			'status' => (string) $s['status'],
+			'key'    => (string) $s['key'],
+			'print'  => (string) $s['print'],
+			'date'   => isset( $s['date'] ) ? (string) $s['date'] : '',
+			'from'   => isset( $s['from'] ) && 'dates' === $s['from'] ? 'dates' : 'settings',
+			'shown'  => isset( $s['shown'] ) ? (string) $s['shown'] : '',
+			'need'   => isset( $s['need'] ) ? (int) $s['need'] : 0,
+			'have'   => isset( $s['have'] ) ? (int) $s['have'] : 0,
+			'at'     => isset( $s['at'] ) ? (int) $s['at'] : 0,
+			'peak'   => isset( $s['peak'] ) ? (int) $s['peak'] : 0,
+			'error'  => isset( $s['error'] ) ? (string) $s['error'] : '',
+			'size0'  => isset( $s['size0'] ) ? (int) $s['size0'] : 0,
+			'retry'  => isset( $s['retry'] ) ? (int) $s['retry'] : 0,
+		);
+	}
+
+	/**
+	 * Keep why the step took no new base.
+	 *
+	 * @param string                            $status memory | died.
+	 * @param string                            $key    The base, the date shown and the memory limit.
+	 * @param string                            $print  $key and the catalog's size.
+	 * @param array{date: string, from: string} $rule   The base it would take.
+	 * @param string                            $shown  The date the rows show.
+	 * @param int                               $need   The memory limit it would go through with (bytes).
+	 * @param int                               $have   The memory limit it had (bytes; -1: none).
+	 * @param string                            $error  What stopped it, when known.
+	 * @param int                               $peak   Peak memory, when known.
+	 * @param int                               $size0  The catalog's size when an attempt died (0: unknown).
+	 * @param int                               $retry  A "Try again" not taken yet (its time; 0: none).
+	 */
+	private function put_step( $status, $key, $print, $rule, $shown, $need, $have, $error = '', $peak = 0, $size0 = 0, $retry = 0 ) {
+		update_option(
+			self::STEP_OPTION,
+			array(
+				'status' => $status,
+				'key'    => $key,
+				'print'  => $print,
+				'date'   => $rule['date'],
+				'from'   => $rule['from'],
+				'shown'  => $shown,
+				'need'   => (int) $need,
+				'have'   => (int) $have,
+				'at'     => time(),
+				'peak'   => (int) $peak,
+				'error'  => substr( $error, 0, 300 ),
+				'size0'  => (int) $size0,
+				'retry'  => (int) $retry,
+			),
+			true
+		);
+	}
+
+	/**
+	 * The memory this request holds, for the step's guard (CX-SID-136 return 2, Rook 5288): what is in use, up to 2 MiB,
+	 * plus 2 MiB, not PHP's real figure. A PHP-FPM worker keeps the memory blocks of its previous request for the next one
+	 * and memory_get_usage( true ) counts them (pg1, PHP 8.4: real 74 MB, in use 1.5 MB at the start of an admin page
+	 * after Status; gc_mem_caches() does not release them, php-wasm 8.4 too), so the guard refused what fitted (Argus
+	 * B2). Those blocks are used again before PHP takes more, so they do not count against the limit. STEP_FACTOR is the
+	 * real peak's growth over this figure: at most 10.9 on a fresh worker, 13.1 on a reused one (k/out-2, k/out-3).
+	 *
+	 * @return int Bytes.
+	 */
+	private static function in_use() {
+		return (int) ( ceil( memory_get_usage( false ) / 2097152 ) * 2097152 ) + 2097152;
+	}
+
+	/**
+	 * "Try again" clicked (CX-SID-136 return 2): the next ordinary admin request tries once (reconcile_base()). Nothing when
+	 * nothing waits or a step is at work right now (Rc: the click does nothing then).
+	 *
+	 * @return bool A retry is asked.
+	 */
+	public function ask_retry() {
+		$s = get_option( self::STEP_OPTION, false );
+		if ( ! is_array( $s ) || null === $this->step_state() || $this->step_running() ) {
+			return false;
+		}
+		$s['retry'] = time();
+		update_option( self::STEP_OPTION, $s, true );
+
+		return true;
+	}
+
+	/**
+	 * Nothing waits.
+	 */
+	private function clear_step() {
+		if ( false !== get_option( self::STEP_OPTION, false ) ) {
+			delete_option( self::STEP_OPTION );
+		}
+	}
+
+	/**
+	 * The request ended while the step was at it (a fatal error: memory, time): kept as 'died', the lock released.
+	 */
+	public static function on_step_shutdown() {
+		$self = self::instance();
+		if ( null === $self->step ) {
+			return;
+		}
+		$self->step_reserve = null;
+		list( $key, $print, $rule, $shown, $need, $have, $size, $keep ) = $self->step;
+		$self->step = null;
+		$e          = error_get_last();
+		$self->put_step( 'died', $key, $print, $rule, $shown, $need, $have, is_array( $e ) ? (string) $e['message'] : '', memory_get_peak_usage( true ), $size, $keep );
+		$self->unlock();
+	}
+
+	/**
+	 * One reconcile_base() at a time (as CX_Sidrena_Dates::lock(): a row in the options table, INSERT IGNORE lets one
+	 * request win). The row says when and for what, so a request that finds it stale can keep it as 'died'.
+	 *
+	 * @param string                            $key   The step's key.
+	 * @param string                            $print The step's print.
+	 * @param array{date: string, from: string} $rule  The base it would take.
+	 * @param string                            $shown The date the rows show.
+	 * @param int                               $need  The memory limit it goes with.
+	 * @param int                               $have  The memory limit it has.
+	 * @return bool
+	 */
+	private function lock( $key, $print, $rule, $shown, $need, $have ) {
+		global $wpdb;
+		$value    = implode( "\n", array( time(), $key, $print, $rule['date'], $rule['from'], $shown, (int) $need, (int) $have ) );
+		$suppress = $wpdb->suppress_errors( true );
+		$ins      = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", self::BASE_OPTION . '.lock', $value ) ); // phpcs:ignore WordPress.DB
+		$wpdb->suppress_errors( $suppress );
+
+		return (bool) $ins;
+	}
+
+	/**
+	 * Release reconcile_base()'s lock.
+	 */
+	private function unlock() {
+		global $wpdb;
+		$wpdb->delete( $wpdb->options, array( 'option_name' => self::BASE_OPTION . '.lock' ) ); // phpcs:ignore WordPress.DB
 	}
 
 	/**

@@ -67,7 +67,7 @@ class CX_Sidrena_Feed_Files {
 	 * CSV with one product example and one service example for Uvoz.
 	 */
 	public function send_import_template() {
-		$date = CX_Sidrena_Catalog::instance()->normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) );
+		$date = CX_Sidrena_Catalog::instance()->base_date(); // CX-SID-136: the date goods without one get
 		if ( '' === $date ) {
 			$date = '10.09.2026.';
 		}
@@ -1458,6 +1458,7 @@ class CX_Sidrena_Feed_Files {
 		if ( function_exists( 'nocache_headers' ) ) {
 			nocache_headers();
 		}
+		CX_Sidrena_Page_Cache::raw_response(); // the file as built, nothing appended (CX-SID-174)
 
 		header( 'Content-Type: ' . $content_type );
 		header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
@@ -1517,7 +1518,8 @@ class CX_Sidrena_Feed_Files {
 	}
 
 	/**
-	 * Headers of a public price list file: not cached by default, its type, and its name in both forms.
+	 * Headers of a public price list file: not cached by default, its type, and its name in both forms. The body that
+	 * follows is the file byte for byte: nothing a cache plugin appends (CX-SID-174).
 	 *
 	 * @param string $filename Download name.
 	 * @param string $ext      xml|csv.
@@ -1526,6 +1528,7 @@ class CX_Sidrena_Feed_Files {
 		if ( function_exists( 'nocache_headers' ) ) {
 			nocache_headers();
 		}
+		CX_Sidrena_Page_Cache::raw_response();
 
 		$ext = $this->sanitize_ext( $ext );
 		if ( 'csv' === $ext ) {

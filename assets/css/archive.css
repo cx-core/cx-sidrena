@@ -11,6 +11,32 @@ main {
 	padding: 0 20px;
 }
 
+/* Back to the price list (CX-SID-86, B): the same as the price list's '← NAME' (cjenik.css .cjenik-kicker). */
+.archive-kicker {
+	margin: 0 0 8px;
+	font-size: 0.85rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.archive-kicker a {
+	display: inline-block;
+	padding: 18px 0 8px;
+	margin: -18px 0 -8px;
+	color: #0c6e7a;
+	text-decoration: none;
+}
+
+.archive-kicker a:hover,
+.archive-kicker a:focus-visible {
+	text-decoration: underline;
+}
+
+.archive-kicker a:focus-visible {
+	outline: 2px solid #0c6e7a;
+	outline-offset: 2px;
+}
+
 h1 {
 	font-size: 1.6rem;
 	margin: 0 0 8px;

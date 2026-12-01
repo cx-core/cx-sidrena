@@ -8,7 +8,8 @@
  * one, through the public functions of the plugins the shops have (W3 Total Cache, WP Super Cache, WP-Optimize,
  * LiteSpeed Cache). A function is called only if it exists, never one that clears a whole site, and a plugin's error
  * never fails our build. A cache of the hosting without a plugin (LiteSpeed server alone, Varnish, Cloudflare) gets
- * only our Cache-Control header.
+ * only our Cache-Control header. A price list file we send goes out as stored, without the comment W3 Total Cache
+ * appends to XML (CX-SID-174).
  *
  * @package CX_Sidrena
  */
@@ -16,7 +17,7 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Tells page caches what not to keep, and clears the shortcode pages after a build.
+ * Tells page caches what not to keep and what not to append to, and clears the shortcode pages after a build.
  */
 class CX_Sidrena_Page_Cache {
 
@@ -51,6 +52,19 @@ class CX_Sidrena_Page_Cache {
 			header( 'X-LiteSpeed-Cache-Control: no-cache' );
 		}
 		do_action( 'litespeed_control_set_nocache', 'cx-sidrena' );
+	}
+
+	/**
+	 * This response is a price list file and goes out byte for byte as it is stored (CX-SID-174; NN 132/2026-1584
+	 * art. 3(6): the archive price list stays available, and its sha is what shows a download is that file). W3 Total
+	 * Cache appends its comment ("Performance optimized by W3 Total Cache … Served from … @ <time>") to every response
+	 * that starts with <?xml or <html, with its page cache on or off (Generic_Plugin::ob_callback(),
+	 * Util_Content::can_print_comment() in 2.8.12), so a downloaded XML file was never the archive file it is named
+	 * after. Its own filter turns that off for this request only, at PHP_INT_MAX so another plugin's filter does not
+	 * turn it back on. Called before a file is sent; our pages (HTML) and the rest of the shop keep the comment.
+	 */
+	public static function raw_response() {
+		add_filter( 'w3tc_can_print_comment', '__return_false', PHP_INT_MAX );
 	}
 
 	/**

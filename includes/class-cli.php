@@ -513,11 +513,13 @@ class CX_Sidrena_CLI {
 	 * Price history of a product or variation: every change of its prices, with time, source and user.
 	 *
 	 * A product's own rows and those of its variations. Old and new value empty = there was none / it was deleted.
+	 * A manual row of the price list (Products, Additional items, a place's file) is d<id>, as in the shortcode and the
+	 * admin download: its rows from the table of the manual rows (CX-SID-135), with its name and place at each change.
 	 *
 	 * ## OPTIONS
 	 *
 	 * <id-or-sku>
-	 * : Product or variation ID, or SKU.
+	 * : Product or variation ID, or SKU, or d<id> for a manual row.
 	 *
 	 * [--format=<format>]
 	 * : table or csv. Default table.
@@ -526,6 +528,7 @@ class CX_Sidrena_CLI {
 	 *
 	 *     wp cx-sidrena history 123
 	 *     wp cx-sidrena history MAJ-B --format=csv
+	 *     wp cx-sidrena history d12
 	 *
 	 * @when after_wp_load
 	 * @param array<int,string>    $args       ID or SKU.
@@ -533,6 +536,10 @@ class CX_Sidrena_CLI {
 	 */
 	public function history( $args, $assoc_args ) {
 		$key = isset( $args[0] ) ? trim( (string) $args[0] ) : '';
+		if ( preg_match( '/^d(\d+)$/i', $key, $m ) ) {
+			$this->catalog_history( (int) $m[1], $assoc_args );
+			return;
+		}
 		$id  = ctype_digit( $key ) ? (int) $key : 0;
 		if ( $id < 1 || ! in_array( get_post_type( $id ), array( 'product', 'product_variation' ), true ) ) {
 			$id = '' !== $key && function_exists( 'wc_get_product_id_by_sku' ) ? (int) wc_get_product_id_by_sku( $key ) : 0;
@@ -557,6 +564,45 @@ class CX_Sidrena_CLI {
 				'user'       => $user ? $user->user_login : '',
 				'ref'        => null === $row['ref'] ? '' : (string) $row['ref'],
 				'note'       => $row['note'],
+			);
+		}
+		$format = isset( $assoc_args['format'] ) && 'csv' === $assoc_args['format'] ? 'csv' : 'table';
+		if ( ! $items ) {
+			WP_CLI::log( 'No changes recorded.' );
+			return;
+		}
+		WP_CLI\Utils\format_items( $format, $items, array_keys( $items[0] ) );
+	}
+
+	/**
+	 * history d<id>: the price history of one manual row (CX-SID-135), oldest first.
+	 *
+	 * @param int                  $item_id    Manual row id.
+	 * @param array<string,string> $assoc_args Flags.
+	 */
+	private function catalog_history( $item_id, $assoc_args ) {
+		$row = CX_Sidrena_Catalog::instance()->get( (string) $item_id );
+		WP_CLI::log( sprintf( 'Manual row d%d: %s', $item_id, null === $row ? 'not in the price list now' : $row['naziv'] ) );
+		$since = (int) get_option( CX_Sidrena_History::CATALOG_SINCE_OPTION, 0 );
+		if ( $since > 0 ) {
+			WP_CLI::log( sprintf( 'Changes of manual rows recorded since %s', wp_date( 'Y-m-d H:i:s', $since ) ) );
+		}
+
+		$items = array();
+		foreach ( CX_Sidrena_History::catalog_rows( $item_id ) as $r ) {
+			$user    = (int) $r['user_id'] > 0 ? get_userdata( (int) $r['user_id'] ) : false;
+			$items[] = array(
+				'changed' => wp_date( 'Y-m-d H:i:s', (int) $r['changed_at'] ),
+				'item'    => 'd' . (int) $r['item_id'],
+				'naziv'   => (string) $r['naziv'],
+				'place'   => '' === (string) $r['poslovnica'] ? 'webshop' : (string) $r['poslovnica'],
+				'key'     => $r['meta_key'],
+				'old'     => null === $r['old_value'] ? '' : $r['old_value'],
+				'new'     => null === $r['new_value'] ? '' : $r['new_value'],
+				'source'  => $r['source'],
+				'user'    => $user ? $user->user_login : '',
+				'ref'     => null === $r['ref'] ? '' : (string) $r['ref'],
+				'note'    => $r['note'],
 			);
 		}
 		$format = isset( $assoc_args['format'] ) && 'csv' === $assoc_args['format'] ? 'csv' : 'table';

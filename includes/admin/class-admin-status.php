@@ -226,9 +226,11 @@ class CX_Sidrena_Admin_Status {
 
 		// On sale: WooCommerce's cached list; only those few are loaded. A sale whose price is not below the lowest price in
 		// the 30 days before it is listed as a reminder to the owner (CX-SID-179): the customer still sees it as a sale and
-		// the price list says DA, so nothing is blocked or changed. Only while our line is on and no other plugin draws one.
+		// the price list says DA, so nothing is blocked or changed. Also while our line is off (CX-SID-168): the customer
+		// still sees the struck regular price, and the history is recorded either way. Not while another plugin draws its
+		// own lowest price: the customer sees that one, and ours could contradict it.
 		if ( function_exists( 'wc_get_product_ids_on_sale' ) && function_exists( 'cx_sidrena_n30_prior' ) ) {
-			$remind = class_exists( 'CX_Sidrena_Frontend' ) && CX_Sidrena_Frontend::lowest_line_on();
+			$remind = class_exists( 'CX_Sidrena_Compat' ) && ! CX_Sidrena_Compat::lowest_price_plugin_active();
 			foreach ( wc_get_product_ids_on_sale() as $sid ) {
 				$sid = (int) $sid;
 				if ( ! isset( $out['rows'][ $sid ] ) ) {

@@ -33,7 +33,7 @@ $sample     = CX_Sidrena_Money::customer_date( '10.09.2026.' );
 		<p class="cx-status__headline"><?php echo esc_html__( 'The price list is not published: the OIB, MBO or MIBPG is missing.', 'cx-sidrena' ); ?></p>
 		<p>
 			<?php echo esc_html__( 'The Pravilnik requires it in the name of every price list file. Until you enter it, no new price list is made and price changes are not published.', 'cx-sidrena' ); ?>
-			<?php if ( $export->ever_published() ) : ?>
+			<?php if ( $export->live_published() ) : // a live file, not the meta or archive: after B2B the address is 404 (171) ?>
 				<?php echo esc_html__( 'The last published price list stays public.', 'cx-sidrena' ); ?>
 			<?php endif; ?>
 		</p>

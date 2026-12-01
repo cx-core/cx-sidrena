@@ -105,7 +105,13 @@ class CX_Sidrena_Admin_Save {
 		// its rows under the new code.
 		foreach ( $result['deleted'] as $oznaka ) {
 			if ( '' !== $oznaka ) {
-				CX_Sidrena_Catalog::instance()->delete_for_poslovnica( $oznaka );
+				// Each row that goes is a deleted row in the price history, with the place it went with (CX-SID-135).
+				CX_Sidrena_History::with(
+					array( 'reason' => 'outlet:' . $oznaka ),
+					static function () use ( $oznaka ) {
+						CX_Sidrena_Catalog::instance()->delete_for_poslovnica( $oznaka );
+					}
+				);
 				CX_Sidrena_Upit::instance()->delete_for_poslovnica( $oznaka );
 			}
 		}
@@ -405,6 +411,38 @@ class CX_Sidrena_Admin_Save {
 		}
 
 		return '';
+	}
+
+	/**
+	 * "Try again" for the base date step that did not go through (CX-SID-136; Status and our screens). Since return 2 it
+	 * only asks (Argus B2, Rook 5277): this request is on admin_init and already holds more memory than the ordinary admin
+	 * request it sends the owner back to, which then makes the one attempt on init 100, with the same memory check
+	 * (CX_Sidrena_Catalog::reconcile_base()). The page says how it went (cx_base=asked: base_step_view()).
+	 */
+	public function handle_base_retry() {
+		if ( ! isset( $_POST['sidrena_cijena_action'] ) || 'retry_catalog_base' !== $_POST['sidrena_cijena_action'] ) {
+			return;
+		}
+
+		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+			return;
+		}
+
+		check_admin_referer( 'cx_sidrena_base_retry', 'cx_sidrena_base_retry_nonce' );
+
+		CX_Sidrena_Catalog::instance()->ask_retry();
+		$tab  = isset( $_POST['cx_tab'] ) && 'status' === $_POST['cx_tab'] ? 'status' : 'settings'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$was  = isset( $_POST['cx_base_was'] ) ? (string) wp_unslash( $_POST['cx_base_was'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$args = array(
+			'page'    => 'sidrena-cijena',
+			'tab'     => $tab,
+			'cx_base' => 'asked',
+		);
+		if ( 0 !== CX_Sidrena_Catalog::ymd( $was ) ) {
+			$args['cx_base_was'] = CX_Sidrena_Money::normalize_date( $was );
+		}
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ) );
+		exit;
 	}
 
 	/**

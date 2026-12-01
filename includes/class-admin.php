@@ -101,6 +101,7 @@ class CX_Sidrena_Admin {
 		add_action( 'admin_init', array( CX_Sidrena_Admin_Save::instance(), 'handle_export_bazna' ) );
 		add_action( 'admin_init', array( $this, 'handle_poslovnice_save' ) );
 		add_action( 'admin_init', array( $this, 'handle_catalog_save' ) );
+		add_action( 'admin_init', array( CX_Sidrena_Admin_Save::instance(), 'handle_base_retry' ) ); // CX-SID-136
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ), 20 );
 		add_filter( 'admin_body_class', array( $this, 'admin_body_class' ) );
 		add_filter( 'removable_query_args', array( $this, 'removable_query_args' ) );
@@ -176,18 +177,6 @@ class CX_Sidrena_Admin {
 		$export   = CX_Sidrena_Export::instance();
 		// Which form was saved: four forms share the Settings page, so the notice names the part that was saved.
 		$saved_part = isset( $_GET['updated'] ) ? sanitize_key( wp_unslash( $_GET['updated'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$saved_msgs = array(
-			'1'       => __( 'Settings saved.', 'cx-sidrena' ),
-			'outlets' => __( 'Outlets saved.', 'cx-sidrena' ),
-			'items'   => __( 'Additional items saved.', 'cx-sidrena' ),
-		);
-		// CX-SID-130 (Norman 3113 K): services saved but not published say so, yellow, instead of the green "saved".
-		$unpub = isset( $_GET['cx_unpub'] ) ? absint( wp_unslash( $_GET['cx_unpub'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		// CX-SID-133: goods saved without a bazna cijena say so too (before it they vanished under the green "saved").
-		$nobazna = isset( $_GET['cx_nobazna'] ) ? absint( wp_unslash( $_GET['cx_nobazna'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( 'items' === $saved_part && ( $unpub > 0 || $nobazna > 0 ) ) {
-			unset( $saved_msgs['items'] );
-		}
 		$xml_ok    = isset( $_GET['sidrena_xml'] ) && '1' === $_GET['sidrena_xml']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$xml_other = $xml_ok ? null : self::xml_notice(); // busy, failed, no outlet products, B2B: the same text as at the OIB
 		$multi     = $settings->is_multi_poslovnica();
@@ -224,9 +213,6 @@ class CX_Sidrena_Admin {
 			// CX-SID-110: the OIB, MBO or MIBPG was refused (not stored) or stored with a warning. The same text stands
 			// under the field, where the save lands (Norman 110-1); here it is for whoever scrolls up.
 			$oib_notice = self::oib_notice();
-			if ( null !== $oib_notice && 'error' === $oib_notice[0] && '1' === $saved_part ) {
-				$saved_msgs['1'] = __( 'Other settings saved.', 'cx-sidrena' ); // the OIB was not: "Settings saved." next to the red said both
-			}
 			?>
 			<?php if ( null !== $oib_notice ) : ?>
 				<div class="notice notice-<?php echo esc_attr( $oib_notice[0] ); ?>"><p><?php echo esc_html( $oib_notice[1] ); ?></p></div>
@@ -237,33 +223,12 @@ class CX_Sidrena_Admin {
 				<div class="notice notice-error"><p><?php echo esc_html( $items_refused ); ?></p></div>
 			<?php endif; ?>
 
-			<?php if ( isset( $saved_msgs[ $saved_part ] ) ) : ?>
-				<div class="notice notice-success is-dismissible"><p><?php echo esc_html( $saved_msgs[ $saved_part ] ); ?></p></div>
-			<?php endif; ?>
-
-			<?php if ( 'items' === $saved_part && $unpub > 0 ) : ?>
-				<div class="notice notice-warning is-dismissible"><p>
-					<?php /* translators: %d: number of services not in the price list */ ?>
-					<?php echo esc_html( sprintf( __( 'Saved. Services not in the price list yet, because they have no date or bazna cijena: %d. They are marked in the table.', 'cx-sidrena' ), $unpub ) ); ?>
-				</p></div>
-			<?php endif; ?>
-
-			<?php if ( 'items' === $saved_part && $nobazna > 0 ) : ?>
-				<div class="notice notice-warning is-dismissible"><p>
-					<?php
-					// Norman 3272: an instruction (Kai 3265). Under the yellow message of the services (130 K) without
-					// its "Saved.", so it is not read twice.
-					if ( $unpub > 0 ) {
-						/* translators: %d: number of products in the table without a bazna cijena */
-						$nobazna_text = __( 'Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
-					} else {
-						/* translators: %d: number of products in the table without a bazna cijena */
-						$nobazna_text = __( 'Saved. Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
-					}
-					echo esc_html( sprintf( $nobazna_text, $nobazna ) );
-					?>
-				</p></div>
-			<?php endif; ?>
+			<?php
+			// The save's own notices. The sections a save lands on show the same ones (CX-SID-148, saved_notices()).
+			foreach ( self::saved_notices( $saved_part ) as $saved_notice ) :
+				?>
+				<div class="notice notice-<?php echo esc_attr( $saved_notice[0] ); ?> is-dismissible"><p><?php echo esc_html( $saved_notice[1] ); ?></p></div>
+			<?php endforeach; ?>
 
 			<?php if ( $xml_ok ) : ?>
 				<div class="notice notice-success is-dismissible"><p>
@@ -282,6 +247,23 @@ class CX_Sidrena_Admin {
 			<?php if ( null !== $xml_other ) : ?>
 				<div class="notice notice-<?php echo esc_attr( $xml_other[0] ); ?> is-dismissible"><p><?php echo esc_html( $xml_other[1] ); ?></p></div>
 			<?php endif; ?>
+
+			<?php
+			// CX-SID-136 (return 1): the base date step. One notice at the top of Settings (Dates, Products and Additional
+			// items are all on it); Status says it as a line of its own (tab-status.php); after a click, Ra on either.
+			$base_view = self::base_step_view();
+			if ( null !== $base_view && ( 'settings' === $tab || 'success' === $base_view[0] ) ) {
+				if ( 'success' === $base_view[0] ) {
+					printf( '<div class="notice notice-success is-dismissible" id="cx-base-step"><p>%s</p></div>', esc_html( $base_view[1] ) );
+				} elseif ( 'info' === $base_view[0] ) {
+					printf( '<div class="notice notice-info" id="cx-base-step"><p>%s</p></div>', esc_html( $base_view[1] ) );
+				} else {
+					printf( '<div class="notice notice-warning" id="cx-base-step"><p>%1$s</p><p>%2$s</p>', esc_html( $base_view[1] ), self::base_retry_button( 'button' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in base_retry_button()
+					self::base_retry_form( $tab );
+					echo '</div>';
+				}
+			}
+			?>
 
 			<?php do_action( 'sidrena_cijena_settings_notices', $tab ); ?>
 
@@ -518,6 +500,58 @@ class CX_Sidrena_Admin {
 	}
 
 	/**
+	 * The notices after a save of one part of Settings, as [kind, text] in the order shown. The top of the page shows
+	 * them, and so does the section the save lands on (#cx-items, #cx-outlets): there the top is far out of view
+	 * (CX-SID-148, Norman with 133). Empty when the address names another part, or no save.
+	 *
+	 * @param string $part '1' (the main form), 'outlets' or 'items'.
+	 * @return array<int, array{0: string, 1: string}> Kind (success, warning) and text.
+	 */
+	public static function saved_notices( $part ) {
+		$saved = isset( $_GET['updated'] ) ? sanitize_key( wp_unslash( $_GET['updated'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( '' === $saved || $part !== $saved ) {
+			return array();
+		}
+		if ( '1' === $part ) {
+			// CX-SID-110: the OIB was not saved, and "Settings saved." next to the red said both.
+			$oib = self::oib_notice();
+			return array( array( 'success', null !== $oib && 'error' === $oib[0] ? __( 'Other settings saved.', 'cx-sidrena' ) : __( 'Settings saved.', 'cx-sidrena' ) ) );
+		}
+		if ( 'outlets' === $part ) {
+			return array( array( 'success', __( 'Outlets saved.', 'cx-sidrena' ) ) );
+		}
+		if ( 'items' !== $part ) {
+			return array();
+		}
+		// CX-SID-130 (Norman 3113 K): services saved but not published say so, yellow, instead of the green "saved".
+		$unpub = isset( $_GET['cx_unpub'] ) ? absint( wp_unslash( $_GET['cx_unpub'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		// CX-SID-133: goods saved without a bazna cijena say so too (before it they vanished under the green "saved").
+		$nobazna = isset( $_GET['cx_nobazna'] ) ? absint( wp_unslash( $_GET['cx_nobazna'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( 0 === $unpub && 0 === $nobazna ) {
+			return array( array( 'success', __( 'Additional items saved.', 'cx-sidrena' ) ) );
+		}
+		$notices = array();
+		if ( $unpub > 0 ) {
+			/* translators: %d: number of services not in the price list */
+			$notices[] = array( 'warning', sprintf( __( 'Saved. Services not in the price list yet, because they have no date or bazna cijena: %d. They are marked in the table.', 'cx-sidrena' ), $unpub ) );
+		}
+		if ( $nobazna > 0 ) {
+			// Norman 3272: an instruction (Kai 3265). Under the yellow message of the services (130 K) without its
+			// "Saved.", so it is not read twice.
+			if ( $unpub > 0 ) {
+				/* translators: %d: number of products in the table without a bazna cijena */
+				$nobazna_text = __( 'Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
+			} else {
+				/* translators: %d: number of products in the table without a bazna cijena */
+				$nobazna_text = __( 'Saved. Products in this table without a bazna cijena: %d. They are in the price list without it. Enter the bazna cijena in the Bazna cijena column.', 'cx-sidrena' );
+			}
+			$notices[] = array( 'warning', sprintf( $nobazna_text, $nobazna ) );
+		}
+
+		return $notices;
+	}
+
+	/**
 	 * After a save that refused the OIB, MBO or MIBPG or stored it with a warning (CX-SID-110): the notice's kind
 	 * (error, warning) and its text; else null. Shown at the top of the page and under the field (Norman 110-1).
 	 *
@@ -580,9 +614,9 @@ class CX_Sidrena_Admin {
 
 	/**
 	 * Query args shown once. WordPress's canonical script (wp_admin_canonical_url()) takes them out of the address right
-	 * after the page loads, so a refresh does not show the notice again (CX-SID-142, Norman SHOULD 1, ev 3316).
-	 * cx_outlet_error is not here: admin-outlets.js reads it from location.search, and the canonical script would remove
-	 * it before that (CX-SID-131 handles it in the script).
+	 * after the page loads, so a refresh does not show the notice again (CX-SID-142, Norman SHOULD 1, ev 3316), and the
+	 * typed OIB leaves the address with them (cx_oib, cx_oib_typed: CX-SID-146; the hash stays). Not cx_outlet_error:
+	 * admin-outlets.js reads it from location.search, the canonical script would remove it first (CX-SID-131: the script).
 	 *
 	 * @param string[] $args Removable query args.
 	 * @return string[]
@@ -590,8 +624,106 @@ class CX_Sidrena_Admin {
 	public function removable_query_args( $args ) {
 		$args   = is_array( $args ) ? $args : array();
 		$args[] = 'cx_items_error';
+		$args[] = 'cx_base'; // CX-SID-136: the answer of "Try again", and the date the rows showed
+		$args[] = 'cx_base_was';
+		$args[] = 'cx_oib'; // CX-SID-146: the OIB notice does not come back on a refresh
+		$args[] = 'cx_oib_typed';
 
 		return $args;
+	}
+
+	/**
+	 * What the owner sees about the base date step (CX-SID-136, return 1; Norman ux/work/cx-sid-136/TEXTS-r1.md, Rook
+	 * 5249): null when nothing, else [kind (warning | info | success), text, whether "Try again" goes with it]. Only for
+	 * whoever may click it. Rc while a step is at work (no button); M or D (+ P) while one waits, after a click without
+	 * success with Rb in front; Ra after a click that went through.
+	 *
+	 * @return array{0: string, 1: string, 2: bool}|null
+	 */
+	public static function base_step_view() {
+		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+			return null;
+		}
+		$cat  = CX_Sidrena_Catalog::instance();
+		$flag = isset( $_GET['cx_base'] ) ? sanitize_key( wp_unslash( $_GET['cx_base'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( $cat->step_running() ) {
+			return array( 'info', __( 'The change to the new date is running right now. Refresh the page in a few minutes.', 'cx-sidrena' ), false );
+		}
+		$table = CX_Sidrena_Plugin::woocommerce_active() ? __( 'Additional items', 'cx-sidrena' ) : __( 'Products', 'cx-sidrena' );
+		$state = $cat->step_state();
+		if ( null === $state ) {
+			// After a click: done (also when another tab finished it first). The date the rows showed came with the click.
+			$was = isset( $_GET['cx_base_was'] ) ? (string) wp_unslash( $_GET['cx_base_was'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$now = $cat->base_date();
+			if ( in_array( $flag, array( 'asked', 'done', 'changed', 'busy', 'memory', 'died' ), true ) && 0 !== CX_Sidrena_Catalog::ymd( $was ) && CX_Sidrena_Catalog::ymd( $was ) !== CX_Sidrena_Catalog::ymd( $now ) ) {
+				/* translators: 1: the new date, 2: the date the rows had, 3: the table's name */
+				return array( 'success', sprintf( __( 'The change to the new date %1$s is done. Products with a bazna cijena in the “%3$s” table that had %2$s kept it, and it is now entered in their row. The date %1$s applies to products with no bazna cijena and no date entered.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( $now ), CX_Sidrena_Money::customer_date( $was ), $table ), false );
+			}
+			return null;
+		}
+		$text = self::base_step_text( $state, $table );
+		// After a click (return 2: the attempt was made in this very request, on init 100, before this page). Not when
+		// this request did not try (return 3, 'later': the retry stays for the next one).
+		if ( in_array( $flag, array( 'asked', 'memory', 'died' ), true ) && 'later' !== $cat->step_result() ) {
+			$text = __( 'Tried again, without success.', 'cx-sidrena' ) . ' ' . $text;
+		}
+
+		return array( 'warning', $text, true );
+	}
+
+	/**
+	 * Norman M ('memory') or D ('died', with P when the attempt's peak is known).
+	 *
+	 * @param array<string, mixed> $state CX_Sidrena_Catalog::step_state().
+	 * @param string               $table The table's name.
+	 * @return string
+	 */
+	private static function base_step_text( $state, $table ) {
+		$new = CX_Sidrena_Money::customer_date( (string) $state['date'] );
+		// A date that ends a sentence goes without its own dot (Norman: the msgid's dot ends it).
+		$old = rtrim( CX_Sidrena_Money::customer_date( (string) $state['shown'] ), '.' );
+		$src = 'dates' === $state['from'] ? __( '“Other goods” in Dates', 'cx-sidrena' ) : __( '“Default reference date” in Settings', 'cx-sidrena' );
+		$mb  = static function ( $bytes ) {
+			return (int) round( max( 0, (int) $bytes ) / 1048576 );
+		};
+		if ( 'memory' === $state['status'] ) {
+			/* translators: 1: the new date, 2: where it comes from, 3: memory limit needed (MB), 4: memory limit the server gives (MB), 5: the table's name, 6: the date the rows have (no dot of its own) */
+			return sprintf( __( 'The new date %1$s (%2$s) does not apply yet, because there is not enough memory: it needs at least %3$d MB, and the server gives %4$d MB. Until then nothing changes: products with no date entered in the “%5$s” table still have %6$s. Raise WP_MAX_MEMORY_LIMIT in wp-config.php to at least %3$d MB (or ask your hosting), then click “Try again”. When this message is gone, the new date applies.', 'cx-sidrena' ), $new, $src, $mb( $state['need'] ), $mb( $state['have'] ), $table, $old );
+		}
+		/* translators: 1: the new date, 2: where it comes from, 3: when (today at 12:40), 4: the table's name, 5: the date the rows have (no dot of its own) */
+		$text = sprintf( __( 'The new date %1$s (%2$s) does not apply yet: the change to it stopped %3$s and did not finish. Nothing has changed: products with no date entered in the “%4$s” table still have %5$s. Click “Try again”. If it stops again, ask your hosting to check the PHP error log for that time.', 'cx-sidrena' ), $new, $src, CX_Sidrena_Archive::legal_when( (int) $state['at'] ), $table, $old );
+		if ( $state['peak'] > 0 && $state['have'] > 0 ) {
+			/* translators: 1: memory the attempt used (MB), 2: the memory limit (MB) */
+			$text .= ' ' . sprintf( __( 'The attempt used %1$d of %2$d MB of memory.', 'cx-sidrena' ), $mb( $state['peak'] ), $mb( $state['have'] ) );
+		}
+
+		return $text;
+	}
+
+	/**
+	 * The form of "Try again" (CX-SID-136), its button elsewhere (form attribute), so the button can stand in the text's
+	 * paragraph. It carries the date the rows show, for Ra.
+	 *
+	 * @param string $tab The tab it is on (the answer comes back there).
+	 */
+	public static function base_retry_form( $tab ) {
+		$state = CX_Sidrena_Catalog::instance()->step_state();
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin.php?page=sidrena-cijena' ) ) . '" id="cx-base-retry" hidden>';
+		wp_nonce_field( 'cx_sidrena_base_retry', 'cx_sidrena_base_retry_nonce', false );
+		echo '<input type="hidden" name="sidrena_cijena_action" value="retry_catalog_base" />';
+		echo '<input type="hidden" name="cx_tab" value="' . esc_attr( 'status' === $tab ? 'status' : 'settings' ) . '" />';
+		echo '<input type="hidden" name="cx_base_was" value="' . esc_attr( null !== $state ? $state['shown'] : '' ) . '" />';
+		echo '</form>';
+	}
+
+	/**
+	 * The "Try again" button of the base date step (CX-SID-136).
+	 *
+	 * @param string $class Its class (button on Settings, button-link on Status).
+	 * @return string
+	 */
+	public static function base_retry_button( $class ) {
+		return '<button type="submit" form="cx-base-retry" class="' . esc_attr( $class ) . '">' . esc_html__( 'Try again', 'cx-sidrena' ) . '</button>';
 	}
 
 	/**
@@ -1064,16 +1196,18 @@ class CX_Sidrena_Admin {
 						'cjmPlaceholder' => __( 'per kg/l', 'cx-sidrena' ),
 						'oblikPlaceholder' => 'akcija',
 						'jedinicaPlaceholder' => 'kg',
-						'datePlaceholder'  => (string) CX_Sidrena_Settings::instance()->get( 'default_date' ),
+						// CX-SID-136: what an empty date of goods gives (the base date), and the date a new row starts with.
+						'datePlaceholder'  => CX_Sidrena_Catalog::instance()->base_date(),
+						'todayValue'       => CX_Sidrena_Archive::legal_date( 'd.m.Y.' ),
+						/* translators: %s: date (the base date, which an emptied date field gives) */
+						'datumHelpRoba'    => sprintf( __( 'If you already offer this product, enter the day you started offering it (for an earlier day, %s). Its bazna cijena is its price on that day.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::instance()->base_date() ) ),
 						'vrstaProizvod'    => __( 'Product', 'cx-sidrena' ),
 						'vrstaUsluga'      => __( 'Service', 'cx-sidrena' ),
 						'upitProductWarn'  => __( 'A product must have a displayed price (ZZP art. 7(1)). Enter it with its price, like your other products.', 'cx-sidrena' ),
-						// CX-SID-130 (Norman 3113): the question in a new service row, its help, the row's mark, placeholders.
-						'odPrijeLabel'     => __( 'Do you already offer this service?', 'cx-sidrena' ),
-						'odPrijeNe'        => __( 'No, it is new (from today)', 'cx-sidrena' ),
-						'odPrijeDa'        => __( 'Yes, I already offer it', 'cx-sidrena' ),
-						'odPrijeHelpNe'    => __( "Its date is today and its bazna cijena is today's regular price. That is right only for a new service.", 'cx-sidrena' ),
-						'odPrijeHelpDa'    => __( 'Enter the day you started offering it (for any day before 10.9.2026., 10.9.2026. applies) and, as the bazna cijena, its price on that day. Until both are entered, the service is not in the price list.', 'cx-sidrena' ),
+						// CX-SID-232 (Norman F2): under the date of a new service row, which starts with today's date (CX-SID-130's
+						// question is gone). The row's mark and the placeholders follow.
+						/* translators: %s: date (10.9.2026., the earliest date of a service) */
+						'datumHelpUsluga'  => sprintf( __( 'If you already offer this service, enter the day you started offering it (for an earlier day, %s) and, as the bazna cijena, its price on that day. Without it, the service is not in the price list.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::SERVICE_FROM ) ),
 						'unpubRow'         => __( 'Not in the price list: no date or bazna cijena.', 'cx-sidrena' ),
 						'noBaznaRow'       => __( 'No bazna cijena.', 'cx-sidrena' ), // CX-SID-133, Norman 3272
 						'todayDate'        => CX_Sidrena_Money::customer_date( CX_Sidrena_Archive::legal_date( 'd.m.Y.' ) ),
@@ -1267,6 +1401,7 @@ class CX_Sidrena_Admin {
 					'fBazna'      => __( 'Bazna cijena', 'cx-sidrena' ),
 					'fBaznaDate'  => __( 'Bazna cijena date', 'cx-sidrena' ),
 					'fBrand'      => __( 'Brand', 'cx-sidrena' ),
+					'fBarcode'    => __( 'Barcode', 'cx-sidrena' ), // CX-SID-134
 					'fUnit'       => __( 'Unit of measure', 'cx-sidrena' ),
 					'fUnitPrice'  => __( 'Price per unit', 'cx-sidrena' ),
 					'fSpecial'    => __( 'Special form', 'cx-sidrena' ),
@@ -1418,6 +1553,8 @@ class CX_Sidrena_Admin {
 					'T96c'        => __( 'Without a bazna cijena, new goods with a date in the file are not imported. New items without a date take their price as the bazna cijena and today\'s date.', 'cx-sidrena' ),
 					/* translators: %s: date */
 					'T97'         => __( 'Without a date column, services wait for their date, and goods take the default date from Settings: %s.', 'cx-sidrena' ),
+					/* translators: %s: date */
+					'T97d'        => __( 'Without a date column, services wait for their date, and goods take the date of “Other goods” from Dates in Settings: %s.', 'cx-sidrena' ),
 					'T97b'        => __( 'Without a date column, new items are dated today.', 'cx-sidrena' ),
 					/* translators: 1: group headings, 2: their names */
 					'T93'         => __( 'Group headings (%1$d) are not items and are not imported: %2$s.', 'cx-sidrena' ),

@@ -23,6 +23,30 @@ main {
 	color: #0c6e7a;
 }
 
+/*
+ * The way back to the shop (CX-SID-86, Norman 4913): the link colour, underlined only on hover and keyboard focus.
+ * Its box is 46 px tall for a thumb while its line stays 20.4 px, so the h1 stays where it was: the padding is taken
+ * back by the same negative margin. 8 px below is exactly the gap to the h1, so the box never lies over the title.
+ * The colour is on the link itself: `.cjenik-hero p` makes the kicker grey.
+ */
+.cjenik-kicker a {
+	display: inline-block;
+	padding: 18px 0 8px;
+	margin: -18px 0 -8px;
+	color: #0c6e7a;
+	text-decoration: none;
+}
+
+.cjenik-kicker a:hover,
+.cjenik-kicker a:focus-visible {
+	text-decoration: underline;
+}
+
+.cjenik-kicker a:focus-visible {
+	outline: 2px solid #0c6e7a;
+	outline-offset: 2px;
+}
+
 h1 {
 	font-size: 2rem;
 	margin: 0 0 8px;

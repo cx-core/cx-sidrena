@@ -248,7 +248,7 @@ class CX_Sidrena_Bulk_Import {
 		$more    = array();
 		if ( isset( $parsed['header'] ) ) {
 			if ( 'applied' === $parsed['saved'] && is_array( $kept ) ) {
-				$guessed = $this->kept_guesses( $guessed, $kept['map'], $parsed['fields'] ); // what the owner confirmed last time
+				$guessed = $this->kept_guesses( $guessed, $kept, $parsed['fields'] ); // what the owner confirmed last time
 			}
 			$more = $this->table_answer( $parsed, $guessed );
 		}
@@ -283,6 +283,9 @@ class CX_Sidrena_Bulk_Import {
 			'jedinica'        => array( 'jedinica_mjere', 'jedinica', 'unit', 'unit_of_measure', 'mjerna_jedinica' ),
 			'jedinica_cijena' => array( 'cijena_jedinice_mjere', 'cijena_jedinice', 'cijena_za_jedinicu', 'cijena_za_jedinicu_mjere', 'unit_price' ),
 			'marka'           => array( 'marka', 'brand', 'proizvodjac', 'manufacturer' ),
+			// CX-SID-134: a manual row's one code. Our own download has barkod before ean_barkod, so barkod is taken, and
+			// its empty cell falls back to ean_barkod (barcode_into()).
+			'barkod'          => array( 'barkod', 'barcode', 'ean', 'ean_barkod', 'gtin' ),
 			// Not 'poseban_oblik': since CX-SID-109 that column is DA/NE (is the retail price a special form's), never
 			// empty, so every row read as a sale (Argus 110-D; the rest is CX-SID-114).
 			'oblik'           => array( 'naziv_posebnog_oblika', 'oblik', 'naziv_posebnog_oblika_prodaje' ),
@@ -430,17 +433,32 @@ class CX_Sidrena_Bulk_Import {
 	}
 
 	/**
+	 * Keys of the place import's map added after CX-SID-196 began to keep shapes. A shape kept before a key existed could
+	 * not map it, so that key is guessed as for a new file (CX-SID-134, Argus 5154: a place confirmed on 0.3.x preselects
+	 * Barcode after the update). Any other key the shape has not mapped was left empty by the owner, and stays empty.
+	 */
+	const SHAPE_LATER_KEYS = array( 'barkod' );
+
+	/**
 	 * Guessed columns from a kept shape (CX-SID-196, saved 'applied'): what the owner mapped at the last confirmed import
-	 * of this target, every other key empty.
+	 * of this target, every other key empty, except a key the shape could not know (SHAPE_LATER_KEYS): guessed. A shape
+	 * names the keys its screen had ('keys', since CX-SID-134); one without them is from before 134 and knew no later key.
+	 * The kept map alone cannot say it (map_kept leaves out what was not mapped).
 	 *
 	 * @param array<string, string> $guessed Guessed columns (their keys).
-	 * @param mixed                 $map     Kept map: key => column.
+	 * @param array<string, mixed>  $kept    Kept shape (kept_shape()): map key => column, and keys or null.
 	 * @param array<int, string>    $fields  This file's columns.
 	 * @return array<string, string>
 	 */
-	private function kept_guesses( $guessed, $map, $fields ) {
-		$out = array_fill_keys( array_keys( $guessed ), '' );
-		foreach ( (array) $map as $key => $field ) {
+	private function kept_guesses( $guessed, $kept, $fields ) {
+		$out   = array_fill_keys( array_keys( $guessed ), '' );
+		$known = is_array( $kept['keys'] ) ? $kept['keys'] : array();
+		foreach ( self::SHAPE_LATER_KEYS as $key ) {
+			if ( array_key_exists( $key, $out ) && ! in_array( $key, $known, true ) ) {
+				$out[ $key ] = $guessed[ $key ];
+			}
+		}
+		foreach ( (array) $kept['map'] as $key => $field ) {
 			if ( array_key_exists( $key, $out ) && in_array( (string) $field, $fields, true ) ) {
 				$out[ $key ] = (string) $field;
 			}
@@ -474,7 +492,7 @@ class CX_Sidrena_Bulk_Import {
 	 * The kept shape of a target, or null. A place's only while it is the same place: its id with the code it had.
 	 *
 	 * @param string $key shape_key().
-	 * @return array{redak: int, fields: array<int, string>, map: array<string, string>}|null
+	 * @return array{redak: int, fields: array<int, string>, map: array<string, string>, keys: array<int, string>|null}|null
 	 */
 	private function kept_shape( $key ) {
 		if ( '' === $key ) {
@@ -501,6 +519,8 @@ class CX_Sidrena_Bulk_Import {
 			'redak'  => (int) $one['redak'],
 			'fields' => array_values( array_map( 'strval', $one['fields'] ) ),
 			'map'    => (array) $one['map'],
+			// The keys its screen had (since CX-SID-134); null: a shape from before, kept_guesses().
+			'keys'   => isset( $one['keys'] ) && is_array( $one['keys'] ) ? array_values( array_map( 'strval', $one['keys'] ) ) : null,
 		);
 	}
 
@@ -667,6 +687,7 @@ class CX_Sidrena_Bulk_Import {
 		$jedinica           = $this->mapped_field( $map, 'jedinica', $fields );
 		$jedinica_cijena    = $this->mapped_field( $map, 'jedinica_cijena', $fields );
 		$marka              = $this->mapped_field( $map, 'marka', $fields );
+		$barkod             = $this->mapped_field( $map, 'barkod', $fields ); // CX-SID-134
 		$oblik              = $this->mapped_field( $map, 'oblik', $fields );
 		$cjm                = $this->mapped_field( $map, 'cjm', $fields );
 		$cjm_suffix         = $this->mapped_field( $map, 'cjm_suffix', $fields );
@@ -691,6 +712,8 @@ class CX_Sidrena_Bulk_Import {
 		$unclear   = isset( $_POST['unclear'] ) ? absint( wp_unslash( $_POST['unclear'] ) ) : 0;
 		$other     = isset( $_POST['other'] ) ? absint( wp_unslash( $_POST['other'] ) ) : 0; // rows of another price list (CX-SID-164)
 		$examples  = array();
+		$excel     = null; // CX-SID-134: the first barcode of this step that Excel turned into a number
+		$ean_field = $this->ean_fallback_field( $fields, $barkod );
 		$amounts   = array_filter( array( $regular, $sale, $sidrena, $jedinica_cijena ) );
 		$from_xml  = isset( $job['kind'] ) && 'xml' === $job['kind'];
 		$processed = $offset;
@@ -738,6 +761,14 @@ class CX_Sidrena_Bulk_Import {
 				}
 
 				$item = $this->catalog_item_from_map( $row, $sku_field, $name, $url, $regular, $sale, $sidrena, $dostupnost, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, $vrsta, $datum, $poslovnica );
+				$cut  = $this->barcode_into( $item, $row, $barkod, $ean_field );
+				if ( null !== $cut && null === $excel ) {
+					$excel = array(
+						'line'    => $from_xml ? $processed : $processed + 1,
+						'xml'     => $from_xml,
+						'message' => self::excel_barcode_message( $cut ),
+					);
+				}
 				$id_raw = ( '' !== $id_field && isset( $row[ $id_field ] ) ) ? trim( (string) $row[ $id_field ] ) : '';
 				$catalog_id = $this->import_id_target( $id_raw, false )['catalog'];
 				if ( '' !== $catalog_id ) {
@@ -772,7 +803,13 @@ class CX_Sidrena_Bulk_Import {
 				$this->delete_job( $token );
 				wp_send_json_error( array( 'message' => __( 'The price list was changed while the import was running (in another tab or by another user). Nothing was imported. Upload the file again.', 'cx-sidrena' ) ) );
 			} else {
-				$catalog->commit_batch( true );
+				// Its price history (CX-SID-135) says bulk_import.
+				CX_Sidrena_History::with(
+					array( 'type' => 'bulk' ),
+					static function () use ( $catalog ) {
+						$catalog->commit_batch( true );
+					}
+				);
 			}
 		}
 
@@ -797,6 +834,7 @@ class CX_Sidrena_Bulk_Import {
 				'unclear'   => $unclear,
 				'other'     => $other,
 				'unclear_examples' => $examples,
+				'barcode_excel'    => $excel,
 				'done'      => $done,
 				'percent'   => $total ? (int) round( ( $processed / $total ) * 100 ) : 100,
 			)
@@ -966,6 +1004,64 @@ class CX_Sidrena_Bulk_Import {
 		}
 
 		$item[ $key ] = $value;
+	}
+
+	/**
+	 * Our own download's EAN column (ean_barkod), when the file has it and it is not the column mapped to Barcode: its
+	 * cell fills an empty barcode cell (CX-SID-134), so a downloaded price list imported back changes nothing. ''
+	 * otherwise.
+	 *
+	 * @param array<int, string> $fields Header fields.
+	 * @param string             $barkod The column mapped to Barcode, or ''.
+	 * @return string
+	 */
+	private function ean_fallback_field( $fields, $barkod ) {
+		if ( '' === $barkod ) {
+			return '';
+		}
+		$ean = CX_Sidrena_Import_Parse::instance()->guess_named_field( $fields, array( 'ean_barkod' ) );
+
+		return $ean !== $barkod ? $ean : '';
+	}
+
+	/**
+	 * A manual row's barcode from its mapped cell (CX-SID-134), else from the ean_barkod cell of our own download. An
+	 * empty cell sets nothing, so the stored code stays (CX_Sidrena_Catalog::fill_blanks()), as with the brand. A cell
+	 * Excel turned into a number (3,85E+12: digits lost) is never written: the stored code stays, and the cell is given
+	 * back so the import can say why.
+	 *
+	 * @param array<string, string> $item      Catalog payload.
+	 * @param array<string, string> $row       Parsed row.
+	 * @param string                $barkod    The column mapped to Barcode, or ''.
+	 * @param string                $ean_field ean_fallback_field(), or ''.
+	 * @return string|null The cell Excel cut, or null.
+	 */
+	private function barcode_into( &$item, $row, $barkod, $ean_field ) {
+		$value = $this->mapped_text( $row, $barkod );
+		if ( null === $value && '' !== $ean_field ) {
+			$value = $this->mapped_text( $row, $ean_field );
+		}
+		if ( null === $value ) {
+			return null;
+		}
+		// The same test as the EAN and Barcode import of CX-SID-122 (CX_Sidrena_Import::code_cells()).
+		if ( 1 === preg_match( '/^\d+(?:[.,]\d+)?E\+?\d+$/iD', $value ) ) {
+			return $value;
+		}
+		$item['barkod'] = $value;
+
+		return null;
+	}
+
+	/**
+	 * Why a barcode was not imported (CX-SID-134): the sentence of CX-SID-122 for a code Excel cut.
+	 *
+	 * @param string $cell The cell as in the file.
+	 * @return string
+	 */
+	private static function excel_barcode_message( $cell ) {
+		/* translators: 1: EAN or barcode, 2: the cell as in the file */
+		return sprintf( __( 'The %1$s came as %2$s: Excel turned it into a number and cut it. In Excel set the column to Text, enter the codes again and save as "CSV UTF-8".', 'cx-sidrena' ), __( 'barcode', 'cx-sidrena' ), $cell );
 	}
 
 	/**
@@ -1632,7 +1728,9 @@ class CX_Sidrena_Bulk_Import {
 				),
 				// CX-SID-198: a later import (new items get today's date, T96b/T97b), and the default date (T97).
 				'later'        => $this->is_later( $place ),
-				'default_date' => CX_Sidrena_Money::normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) ),
+				// CX-SID-136: the base date of goods (Other goods in Dates with WooCommerce), and where it comes from.
+				'default_date' => CX_Sidrena_Catalog::instance()->base_date(),
+				'default_from' => CX_Sidrena_Catalog::instance()->base_source(),
 			);
 		}
 
@@ -1707,7 +1805,7 @@ class CX_Sidrena_Bulk_Import {
 	 * @return string
 	 */
 	private function row_print( $row ) {
-		$keys = array( 'naziv', 'sku', 'marka', 'cijena_redovna', 'cijena_akcijska', 'sidrena_cijena', 'sidrena_datum', 'vrsta', 'jedinica_mjere', 'cijena_jedinice_mjere', 'naziv_posebnog_oblika', 'cjm', 'cjm_suffix', 'dostupnost', 'poslovnica', 'url' );
+		$keys = array( 'naziv', 'sku', 'marka', 'barkod', 'cijena_redovna', 'cijena_akcijska', 'sidrena_cijena', 'sidrena_datum', 'vrsta', 'jedinica_mjere', 'cijena_jedinice_mjere', 'naziv_posebnog_oblika', 'cjm', 'cjm_suffix', 'dostupnost', 'poslovnica', 'url' );
 		$out  = array();
 		foreach ( $keys as $key ) {
 			$out[ $key ] = isset( $row[ $key ] ) ? (string) $row[ $key ] : '';
@@ -1775,6 +1873,8 @@ class CX_Sidrena_Bulk_Import {
 		$jedinica           = $this->mapped_field( $map, 'jedinica', $fields );
 		$jedinica_cijena    = $this->mapped_field( $map, 'jedinica_cijena', $fields );
 		$marka              = $this->mapped_field( $map, 'marka', $fields );
+		$barkod             = $this->mapped_field( $map, 'barkod', $fields ); // CX-SID-134
+		$ean_field          = $this->ean_fallback_field( $fields, $barkod );
 		$oblik              = $this->mapped_field( $map, 'oblik', $fields );
 		$cjm                = $this->mapped_field( $map, 'cjm', $fields );
 		$cjm_suffix         = $this->mapped_field( $map, 'cjm_suffix', $fields );
@@ -1787,27 +1887,27 @@ class CX_Sidrena_Bulk_Import {
 		$lines              = isset( $job['lines'] ) && is_array( $job['lines'] ) && ! $from_xml ? $job['lines'] : null;
 		$headings           = null !== $lines;
 		$code_fields        = array_values( array_filter( array( $sku_field, $id_field ) ) );
-		$map_kept           = array_filter(
-			array(
-				'sku'             => $sku_field,
-				'id'              => $id_field,
-				'name'            => $name,
-				'regular'         => $regular,
-				'sale'            => $sale,
-				'sidrena'         => $sidrena,
-				'url'             => $url,
-				'dostupnost'      => $dostupnost,
-				'datum'           => $datum,
-				'jedinica'        => $jedinica,
-				'jedinica_cijena' => $jedinica_cijena,
-				'marka'           => $marka,
-				'oblik'           => $oblik,
-				'cjm'             => $cjm,
-				'cjm_suffix'      => $cjm_suffix,
-				'vrsta'           => $vrsta_field,
-			)
+		$map_all            = array(
+			'sku'             => $sku_field,
+			'id'              => $id_field,
+			'name'            => $name,
+			'regular'         => $regular,
+			'sale'            => $sale,
+			'sidrena'         => $sidrena,
+			'url'             => $url,
+			'dostupnost'      => $dostupnost,
+			'datum'           => $datum,
+			'jedinica'        => $jedinica,
+			'jedinica_cijena' => $jedinica_cijena,
+			'marka'           => $marka,
+			'barkod'          => $barkod,
+			'oblik'           => $oblik,
+			'cjm'             => $cjm,
+			'cjm_suffix'      => $cjm_suffix,
+			'vrsta'           => $vrsta_field,
 		);
-		$map_print          = hash( 'sha256', (string) wp_json_encode( array( $cilj, $sku_field, $id_field, $name, $regular, $sale, $sidrena, $url, $dostupnost, $datum, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, $vrsta_field ) ) );
+		$map_kept           = array_filter( $map_all );
+		$map_print          = hash( 'sha256', (string) wp_json_encode( array( $cilj, $sku_field, $id_field, $name, $regular, $sale, $sidrena, $url, $dostupnost, $datum, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, $vrsta_field, $barkod ) ) );
 		$catalog            = CX_Sidrena_Catalog::instance();
 		$places             = CX_Sidrena_Poslovnice::instance();
 
@@ -1850,6 +1950,7 @@ class CX_Sidrena_Bulk_Import {
 					'redak'  => (int) $job['redak'],
 					'fields' => array_values( (array) $job['fields'] ),
 					'map'    => $map_kept,
+					'keys'   => array_keys( $map_all ), // what this screen could map (CX-SID-134: kept_guesses())
 				) : null,
 				// CX-SID-198: today in the shop's zone, and for a place's later import the codes it had and the codes
 				// it has or had as U9 compares them (the first of the place's rows, then of its history).
@@ -1985,6 +2086,9 @@ class CX_Sidrena_Bulk_Import {
 			}
 
 			$item               = $this->catalog_item_from_map( $row, $sku_field, $name, $url, $regular, $sale, $sidrena, $dostupnost, $jedinica, $jedinica_cijena, $marka, $oblik, $cjm, $cjm_suffix, '', $datum, '' );
+			// CX-SID-134: a code Excel turned into a number is left out, so the row keeps its stored one. An .xls or .xlsx
+			// gives every digit (CX-SID-195); only a CSV saved by Excel has it.
+			$this->barcode_into( $item, $row, $barkod, $ean_field );
 			$item['sku']        = $sku;
 			// A row known by its d-id with an empty šifra cell keeps its stored šifra (Argus X1): the admin's download
 			// writes a service without one (art. 3(3), CX-SID-109), and that file sent back must change nothing. Only when
@@ -2353,10 +2457,19 @@ class CX_Sidrena_Bulk_Import {
 			}
 			$switched = true;
 		}
-		// 4. The catalog, once; checked in the table. A failed write sets the place back.
+		// 4. The catalog, once; checked in the table. A failed write sets the place back. The price history of its rows
+		// (CX-SID-135) is written by save() only once the table has them, under this confirmation and its kind.
 		$rows_before = CX_Sidrena_Catalog::instance()->all(); // CX-SID-198: what the place had, for its history
 		$raw_before  = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", CX_Sidrena_Catalog::OPTION_KEY ) ); // phpcs:ignore WordPress.DB
-		$clean      = CX_Sidrena_Catalog::instance()->save( $state['rows'], false );
+		$clean      = CX_Sidrena_History::with(
+			array(
+				'type' => $state['kind'],
+				'ref'  => (int) $conf,
+			),
+			static function () use ( $state ) {
+				return CX_Sidrena_Catalog::instance()->save( $state['rows'], false );
+			}
+		);
 		$raw_after  = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", CX_Sidrena_Catalog::OPTION_KEY ) ); // phpcs:ignore WordPress.DB
 		if ( $raw_after !== maybe_serialize( $clean ) ) {
 			$back = ! $switched || $places->undo_switch( $print['raw'], $after );
@@ -2499,13 +2612,14 @@ class CX_Sidrena_Bulk_Import {
 		$cilj  = isset( $_GET['cilj'] ) ? sanitize_text_field( wp_unslash( $_GET['cilj'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- woo_guard()
 		$web   = 'webshop' === strtolower( $cilj );
 		$files = CX_Sidrena_Feed_Files::instance();
-		$date  = CX_Sidrena_Catalog::instance()->normalize_date( (string) CX_Sidrena_Settings::instance()->get( 'default_date' ) );
+		$date  = CX_Sidrena_Catalog::instance()->base_date(); // CX-SID-136: the date goods without one get
 		$date  = '' === $date ? '10.09.2026.' : $date;
-		$body  = $files->csv_line( array( 'naziv', 'sku', 'vrsta', 'marka', 'cijena_redovna', 'cijena_akcijska', 'naziv_posebnog_oblika', 'jedinica_mjere', 'cijena_jedinice_mjere', 'sidrena_cijena', 'sidrena_datum' ) );
+		// CX-SID-134: barkod after marka, empty in the examples (an example code would be a made-up one, Norman T1 of 122).
+		$body  = $files->csv_line( array( 'naziv', 'sku', 'vrsta', 'marka', 'barkod', 'cijena_redovna', 'cijena_akcijska', 'naziv_posebnog_oblika', 'jedinica_mjere', 'cijena_jedinice_mjere', 'sidrena_cijena', 'sidrena_datum' ) );
 		if ( ! $web ) {
-			$body .= $files->csv_line( array( 'Primjer artikla', 'ART-001', 'proizvod', 'Marka', '10,00', '', '', 'kom', '', '10,00', $date ) );
+			$body .= $files->csv_line( array( 'Primjer artikla', 'ART-001', 'proizvod', 'Marka', '', '10,00', '', '', 'kom', '', '10,00', $date ) );
 		}
-		$body .= $files->csv_line( array( 'Primjer usluge', 'USL-001', 'usluga', '', '25,00', '', '', '', '', '25,00', '10.09.2026.' ) );
+		$body .= $files->csv_line( array( 'Primjer usluge', 'USL-001', 'usluga', '', '', '25,00', '', '', '', '', '25,00', '10.09.2026.' ) );
 		nocache_headers();
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="' . ( $web ? 'predlozak-usluge.csv' : 'predlozak-cjenik-mjesta.csv' ) . '"' );

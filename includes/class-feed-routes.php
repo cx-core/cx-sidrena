@@ -1380,6 +1380,11 @@ class CX_Sidrena_Feed_Routes {
 		);
 		wp_print_styles( 'mjdd-sidrena-cijena-archive' );
 		echo '</head><body><main>';
+		// Back to the price list the Archive button came from, at the top (CX-SID-86, B). A shop that sells only to
+		// businesses has no price list (its address answers 404), so no link there: only the bottom one to the shop.
+		if ( ! CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			echo '<p class="archive-kicker"><a href="' . esc_url( CX_Sidrena_Feed_Files::instance()->get_cjenik_url() ) . '"><span aria-hidden="true">&larr; </span>' . esc_html__( 'Price list', 'cx-sidrena' ) . '</a></p>';
+		}
 		echo '<h1>' . esc_html( $title ) . '</h1>';
 		echo '<p>' . esc_html( $shop ) . ' - ' . esc_html(
 			CX_Sidrena_Settings::instance()->is_multi_poslovnica() && ! CX_Sidrena_Settings::instance()->is_isti_cjenik()
@@ -1706,7 +1711,9 @@ class CX_Sidrena_Feed_Routes {
 		wp_print_styles( 'mjdd-sidrena-cijena-cjenik' );
 		echo '</head><body><main>';
 		echo '<header class="cjenik-hero">';
-		echo '<p class="cjenik-kicker">' . esc_html( $shop ) . '</p>';
+		// The shop's name is the way back to the shop, at the top (CX-SID-86): on a phone the only other one is at the
+		// bottom, under every row (~59.000 px on 390 px with 174 products). The bottom one stays.
+		$this->render_kicker_link( home_url( '/' ), $shop );
 		echo '<h1>' . esc_html( $title ) . '</h1>';
 		if ( '' !== $scope ) {
 			echo '<p>' . CX_Sidrena_Feed_Files::instance()->text_html( $scope, true ) . '</p>'; // a place's name as typed (CX-SID-142)
@@ -1749,6 +1756,25 @@ class CX_Sidrena_Feed_Routes {
 		CX_Sidrena_Frontend::print_cjenik_fit_script();
 		echo '</body></html>';
 		exit;
+	}
+
+	/**
+	 * The kicker over the price list's title as the link back to the shop: '← NAME' (CX-SID-86, Norman 4913). The
+	 * screen reader hears "Back to NAME" (the bottom link's text), not the arrow. A shop with no name gets its host,
+	 * so the link is never empty and so never invisible.
+	 *
+	 * @param string $url  Where it leads: the shop's home.
+	 * @param string $shop The shop's name, decoded.
+	 */
+	private function render_kicker_link( $url, $shop ) {
+		$label = '' !== trim( $shop ) ? $shop : (string) wp_parse_url( $url, PHP_URL_HOST );
+		echo '<p class="cjenik-kicker"><a href="' . esc_url( $url ) . '" aria-label="' . esc_attr(
+			sprintf(
+				/* translators: %s: site title */
+				__( 'Back to %s', 'cx-sidrena' ),
+				$label
+			)
+		) . '"><span aria-hidden="true">&larr; </span>' . esc_html( $label ) . '</a></p>';
 	}
 
 	/**

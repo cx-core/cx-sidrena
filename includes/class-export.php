@@ -1552,6 +1552,28 @@ class CX_Sidrena_Export {
 	}
 
 	/**
+	 * Whether a live price list is there now: any live XML or CSV file (goods or services, webshop or a place, either
+	 * format; the glob of CX_Sidrena_Feed_Files::remove_live_files()). Not the meta or the archive, as ever_published():
+	 * after B2B was on, the live files are gone and the permanent address answers 404 (CX-SID-171).
+	 *
+	 * @return bool
+	 */
+	public function live_published() {
+		$dir = CX_Sidrena_Feed_Files::instance()->get_public_dir();
+		if ( '' === $dir || ! is_dir( $dir ) ) {
+			return false;
+		}
+
+		foreach ( glob( trailingslashit( $dir ) . self::PUBLIC_STEM . '*' ) ?: array() as $path ) {
+			if ( is_file( $path ) && preg_match( '/\.(xml|csv)$/', $path ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Whether the last build published nothing because no row had a bazna yet (CX-SID-68).
 	 *
 	 * @return bool

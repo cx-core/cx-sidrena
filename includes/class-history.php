@@ -8,6 +8,10 @@
  * direct SQL is not seen. Rows are only ever added. They are the shop's evidence that its bazna cijena and its lowest
  * price in 30 days are right, so deleting the plugin or `wp cx-sidrena purge` keeps them.
  *
+ * The manual rows of the price list (Products without WooCommerce, Additional items with it, the places' rows from a
+ * file) are no posts: each change of their prices is a row in {prefix}cx_sidrena_catalog_history, written by
+ * CX_Sidrena_Catalog::save() (CX-SID-135). Their ids are not product ids, hence a table of their own.
+ *
  * Each bazna cijena also knows where it came from (product meta _cx_sidrena_izvor, our prefix, so MJDD's "delete all"
  * never touches it). A confirmed bulk write (Import, Status, `wp cx-sidrena fill`) is a row in
  * {prefix}cx_sidrena_confirmations with the exact consent text the client saw.
@@ -26,12 +30,33 @@ final class CX_Sidrena_History {
 
 	const TABLE         = 'cx_sidrena_history';
 	const CONFIRMATIONS = 'cx_sidrena_confirmations';
+	const CATALOG       = 'cx_sidrena_catalog_history';
 
 	/** Schema version the tables were last created or changed with (CX_SIDRENA_DB_VERSION). */
 	const DB_VERSION_OPTION = 'cx_sidrena_db_version';
 
 	/** Unix time from which every change has been recorded without a gap (the last activation or schema install). */
 	const SINCE_OPTION = 'cx_sidrena_history_since';
+
+	/**
+	 * Unix time from which every change of a manual row has been recorded (CX-SID-135): when its table was made. Before
+	 * it no change of a manual row was recorded, so their history is complete only from then.
+	 */
+	const CATALOG_SINCE_OPTION = 'cx_sidrena_catalog_history_since';
+
+	/**
+	 * The fields of a manual row that are recorded, under the keys a product's history has, so whoever reads the two reads
+	 * them alike. sidrena_datum is the row's own date only: a date the row takes from the default date is a setting.
+	 */
+	const CATALOG_KEYS = array(
+		'_regular_price'        => 'cijena_redovna',
+		'_sale_price'           => 'cijena_akcijska',
+		'_sidrena_cijena'       => 'sidrena_cijena',
+		'_sidrena_cijena_datum' => 'sidrena_datum',
+	);
+
+	/** Rows per INSERT into the history (one save of a place's file can give 100,000). */
+	const CHUNK = 500;
 
 	/** Failed writes to the history: count, last message, time. Shown on Status; a save never fails because of it. */
 	const ERRORS_OPTION = 'cx_sidrena_history_errors';
@@ -86,6 +111,11 @@ final class CX_Sidrena_History {
 		// They leave the source of the bazna as it was.
 		'take_over' => 'take_over',
 		'dates'     => 'dates',
+		// Manual rows only (CX-SID-135): MJDD's bulk import without WooCommerce, and a confirmed file of a place's price
+		// list or of the webshop's services (CX-SID-181, the confirmation's kind).
+		'bulk'      => 'bulk_import',
+		'mjesto'    => 'mjesto',
+		'usluge'    => 'usluge',
 	);
 
 	/** Context types that never change the source of the bazna. */
@@ -184,6 +214,15 @@ final class CX_Sidrena_History {
 	}
 
 	/**
+	 * @return string The history of the manual rows (CX-SID-135).
+	 */
+	public static function catalog_table() {
+		global $wpdb;
+
+		return $wpdb->prefix . self::CATALOG;
+	}
+
+	/**
 	 * plugins_loaded: create or upgrade the tables when the code is newer than the database.
 	 */
 	public static function maybe_install() {
@@ -231,9 +270,10 @@ final class CX_Sidrena_History {
 	}
 
 	/**
-	 * Create or upgrade both tables (dbDelta). Safe to run again; never drops anything.
+	 * Create or upgrade the tables (dbDelta). Safe to run again; never drops anything. Schema 2 (CX-SID-135) only adds
+	 * the history of the manual rows, a new table: the other two are left as they are, however big.
 	 *
-	 * @return bool Whether both tables exist afterwards.
+	 * @return bool Whether all the tables exist afterwards.
 	 */
 	public static function install() {
 		global $wpdb;
@@ -245,6 +285,7 @@ final class CX_Sidrena_History {
 		$collate = $wpdb->get_charset_collate();
 		$history = self::table();
 		$confirm = self::confirmations_table();
+		$catalog = self::catalog_table();
 
 		// dbDelta wants one field per line and two spaces after PRIMARY KEY.
 		$sql = array(
@@ -285,11 +326,30 @@ skipped int(10) unsigned NOT NULL default 0,
 PRIMARY KEY  (id),
 KEY started_at (started_at)
 ) {$collate};",
+			// item_id is the manual row's id; its name and place are kept in each row, as a deleted row has no other trace.
+			"CREATE TABLE {$catalog} (
+id bigint(20) unsigned NOT NULL auto_increment,
+item_id bigint(20) unsigned NOT NULL,
+poslovnica varchar(191) NOT NULL default '',
+naziv text NULL,
+meta_key varchar(64) NOT NULL default '',
+old_value text NULL,
+new_value text NULL,
+changed_at bigint(20) unsigned NOT NULL,
+source varchar(20) NOT NULL default '',
+user_id bigint(20) unsigned NOT NULL default 0,
+ref bigint(20) unsigned NULL,
+note varchar(255) NOT NULL default '',
+PRIMARY KEY  (id),
+KEY item_changed (item_id,changed_at),
+KEY changed_at (changed_at),
+KEY ref (ref)
+) {$collate};",
 		);
 
 		$suppress = $wpdb->suppress_errors( true );
 		dbDelta( $sql );
-		$ok = self::table_exists( $history ) && self::table_exists( $confirm );
+		$ok = self::table_exists( $history ) && self::table_exists( $confirm ) && self::table_exists( $catalog );
 		$wpdb->suppress_errors( $suppress );
 
 		if ( ! $ok ) {
@@ -302,6 +362,10 @@ KEY started_at (started_at)
 		update_option( self::DB_VERSION_OPTION, CX_SIDRENA_DB_VERSION, true );
 		if ( ! get_option( self::SINCE_OPTION ) ) {
 			update_option( self::SINCE_OPTION, time(), false );
+		}
+		// Once, when the table is first there: an activation does not move it, as the manual rows change only through us.
+		if ( ! get_option( self::CATALOG_SINCE_OPTION ) ) {
+			update_option( self::CATALOG_SINCE_OPTION, time(), false );
 		}
 
 		return true;
@@ -686,6 +750,155 @@ KEY started_at (started_at)
 		} catch ( Throwable $e ) {
 			self::fail( $e->getMessage() );
 		}
+	}
+
+	/**
+	 * One save of the manual rows (CX-SID-135): every change of a recorded field (CATALOG_KEYS) is a row, as for a product.
+	 * CX_Sidrena_Catalog::save() calls it once its write is in the table, never before, so a refused or failed write leaves
+	 * no row. A row is new when the save gave it its id or no stored row had its id; a stored row is gone when its id was
+	 * not in what was saved. So the last row deleted and a new one added in one save, which then gets the freed id, is a
+	 * deleted row and a new one, never a change of its price. Amounts compare as a product's do (23.5 = 23.50), so a save
+	 * without a change writes nothing. The rows go in INSERTs of at most CHUNK, deleted rows too (Argus 5184: a place of 600
+	 * rows deleted was one INSERT of 600; with 25,000 such a statement can pass max_allowed_packet and lose every row of
+	 * it). Never throws and never stops the save.
+	 *
+	 * @param array<int,array<string,string>> $old   Rows as stored before the save, past every cache (id, naziv, poslovnica
+	 *                                               and the recorded fields are enough).
+	 * @param array<int,array<string,string>> $new   Rows as written.
+	 * @param array<string,bool>              $given Ids the save was given (not the ones it gave), as keys.
+	 */
+	public static function record_catalog( array $old, array $new, array $given ) {
+		try {
+			$src    = self::source();
+			$now    = time();
+			$user   = get_current_user_id();
+			$before = array();
+			foreach ( $old as $row ) {
+				if ( is_array( $row ) && isset( $row['id'] ) && '' !== (string) $row['id'] ) {
+					$before[ (string) $row['id'] ] = $row;
+				}
+			}
+
+			$rows = array();
+			$ok   = true;
+			// Every row goes through here: a full chunk is written at once. After a failed INSERT nothing more of this
+			// save is tried (insert_catalog_rows counts it once).
+			$push = static function ( array $row ) use ( &$rows, &$ok ) {
+				$rows[] = $row;
+				if ( count( $rows ) >= self::CHUNK ) {
+					$ok   = self::insert_catalog_rows( $rows );
+					$rows = array();
+				}
+
+				return $ok;
+			};
+			// Gone first: a new row may get the same id in this save.
+			foreach ( $before as $id => $row ) {
+				if ( isset( $given[ $id ] ) ) {
+					continue;
+				}
+				$last = array();
+				foreach ( self::CATALOG_KEYS as $key => $field ) {
+					$v = self::value( isset( $row[ $field ] ) ? $row[ $field ] : null );
+					if ( null !== $v ) {
+						$last[ $key ] = $v;
+					}
+				}
+				if ( ! $push( self::catalog_row( $id, $row, self::DELETED_KEY, $last ? wp_json_encode( $last ) : null, null, $src, $now, $user ) ) ) {
+					return;
+				}
+			}
+			foreach ( $new as $row ) {
+				if ( ! is_array( $row ) || ! isset( $row['id'] ) || '' === (string) $row['id'] ) {
+					continue;
+				}
+				$id  = (string) $row['id'];
+				$was = isset( $given[ $id ], $before[ $id ] ) ? $before[ $id ] : null;
+				foreach ( self::CATALOG_KEYS as $key => $field ) {
+					$o = null === $was ? null : self::value( isset( $was[ $field ] ) ? $was[ $field ] : null );
+					$n = self::value( isset( $row[ $field ] ) ? $row[ $field ] : null );
+					if ( ! self::same( $key, $o, $n ) && ! $push( self::catalog_row( $id, $row, $key, $o, $n, $src, $now, $user ) ) ) {
+						return;
+					}
+				}
+			}
+			self::insert_catalog_rows( $rows );
+		} catch ( Throwable $e ) {
+			self::fail( $e->getMessage() );
+		}
+	}
+
+	/**
+	 * @param string              $id    Manual row id.
+	 * @param array<string,mixed> $row   The row (after the change; before it, when it was deleted).
+	 * @param string              $key   Key.
+	 * @param string|null         $old   Value before.
+	 * @param string|null         $new   Value after.
+	 * @param array<string,mixed> $src   From source().
+	 * @param int                 $now   Time of the save.
+	 * @param int                 $user  Who saved.
+	 * @return array<string,mixed>
+	 */
+	private static function catalog_row( $id, $row, $key, $old, $new, $src, $now, $user ) {
+		$context = $src['context'];
+		$cut     = static function ( $text, $n ) {
+			return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $n ) : substr( $text, 0, $n );
+		};
+
+		return array(
+			'item_id'    => (int) $id,
+			'poslovnica' => $cut( isset( $row['poslovnica'] ) ? (string) $row['poslovnica'] : '', 191 ),
+			'naziv'      => isset( $row['naziv'] ) ? (string) $row['naziv'] : '',
+			'meta_key'   => $key, // phpcs:ignore WordPress.DB.SlowDBQuery
+			'old_value'  => $old,
+			'new_value'  => $new,
+			'changed_at' => $now,
+			'source'     => $src['source'],
+			'user_id'    => $user,
+			'ref'        => ! empty( $context['ref'] ) ? (int) $context['ref'] : null,
+			'note'       => $cut( $src['note'], 255 ),
+		);
+	}
+
+	/**
+	 * One INSERT for the rows of the manual rows' history. A NULL stays NULL.
+	 *
+	 * @param array<int,array<string,mixed>> $rows Rows from catalog_row().
+	 * @return bool Whether they are written (none to write: true).
+	 */
+	private static function insert_catalog_rows( array $rows ) {
+		global $wpdb;
+		if ( ! $rows ) {
+			return true;
+		}
+
+		$values = array();
+		foreach ( $rows as $r ) {
+			$values[] = '(' . implode(
+				',',
+				array(
+					$wpdb->prepare( '%d,%s,%s,%s', $r['item_id'], $r['poslovnica'], $r['naziv'], $r['meta_key'] ),
+					null === $r['old_value'] ? 'NULL' : $wpdb->prepare( '%s', $r['old_value'] ),
+					null === $r['new_value'] ? 'NULL' : $wpdb->prepare( '%s', $r['new_value'] ),
+					$wpdb->prepare( '%d,%s,%d', $r['changed_at'], $r['source'], $r['user_id'] ),
+					null === $r['ref'] ? 'NULL' : $wpdb->prepare( '%d', $r['ref'] ),
+					$wpdb->prepare( '%s', $r['note'] ),
+				)
+			) . ')';
+		}
+
+		$table    = self::catalog_table();
+		$suppress = $wpdb->suppress_errors( true );
+		$done     = $wpdb->query( "INSERT INTO {$table} (item_id,poslovnica,naziv,meta_key,old_value,new_value,changed_at,source,user_id,ref,note) VALUES " . implode( ',', $values ) ); // phpcs:ignore WordPress.DB
+		$wpdb->suppress_errors( $suppress );
+
+		if ( false === $done ) {
+			// Once per save: the rest of this save is not tried (a missing table would fail 200 times for one file).
+			self::fail( 'catalog: ' . $wpdb->last_error );
+			return false;
+		}
+
+		return true;
 	}
 
 	/**
@@ -1279,6 +1492,26 @@ KEY started_at (started_at)
 		$table    = self::table();
 		$post_id  = (int) $post_id;
 		$sql      = $wpdb->prepare( "SELECT * FROM {$table} WHERE product_id = %d OR parent_id = %d ORDER BY id DESC", $post_id, $post_id ); // phpcs:ignore WordPress.DB
+		$sql     .= $limit > 0 ? $wpdb->prepare( ' LIMIT %d', (int) $limit ) : '';
+		$suppress = $wpdb->suppress_errors( true );
+		$rows     = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB
+		$wpdb->suppress_errors( $suppress );
+
+		return is_array( $rows ) ? array_reverse( $rows ) : array();
+	}
+
+	/**
+	 * History rows of a manual row (CX-SID-135), oldest first.
+	 *
+	 * @param int $item_id Manual row id.
+	 * @param int $limit   At most this many of the newest rows (0: all).
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function catalog_rows( $item_id, $limit = 0 ) {
+		global $wpdb;
+
+		$table    = self::catalog_table();
+		$sql      = $wpdb->prepare( "SELECT * FROM {$table} WHERE item_id = %d ORDER BY id DESC", (int) $item_id ); // phpcs:ignore WordPress.DB
 		$sql     .= $limit > 0 ? $wpdb->prepare( ' LIMIT %d', (int) $limit ) : '';
 		$suppress = $wpdb->suppress_errors( true );
 		$rows     = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB

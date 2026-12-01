@@ -25,7 +25,8 @@
  * Norman 104-4). So the row at the top edge of the window is measured before the change and again after it, in the
  * same step, and the page is scrolled by the difference: the same row stays at the top. Only then, never on a change
  * that keeps every table as it was. "Before" is where the reader was before the window changed, kept while they scroll,
- * so it holds in a browser without scroll anchoring too.
+ * so it holds in a browser without scroll anchoring too, and kept after the correction, so it holds turn after turn
+ * (CX-SID-151).
  */
 (function () {
 	'use strict';
@@ -86,10 +87,16 @@
 	// tables have not been measured for yet. A browser without scroll anchoring (Safari) has already moved the rows by
 	// then (the table's text wraps anew), so where they are when the change is handled is not where the reader was.
 	var place = null;
+	// Where this script's own correction left the page (CX-SID-151): the scroll event of that correction comes after
+	// fit(), and read there, the place would be the corrected position instead of the reader's. Once the page is
+	// anywhere else, the reader has scrolled, and their new place counts.
+	var corrected = null;
 	var remember = function () {
-		if (width() === measured) {
-			place = reader();
+		if (width() !== measured || window.pageYOffset === corrected) {
+			return;
 		}
+		corrected = null;
+		place = reader();
 	};
 	var layouts = function () {
 		return tables.map(function (table) {
@@ -128,6 +135,7 @@
 		});
 		// A table changed between a table and cards: the reader's row back to where it was (CX-SID-104c). A row partly
 		// scrolled past the top stays scrolled past by the same share of its new height (a card is taller than its row).
+		var kept = false;
 		if (anchor && layouts() !== before) {
 			var now = anchor.row.getBoundingClientRect();
 			if (now.height > 0) {
@@ -135,9 +143,20 @@
 				if (Math.abs(now.top - want) >= 1) {
 					window.scrollBy(0, now.top - want);
 				}
+				kept = true;
 			}
 		}
-		place = reader();
+		// After a correction the place stays the reader's, as it was before the change (CX-SID-151). Read again from where
+		// the correction landed, it carried that landing's error into the next turn: Safari scrolls to a whole pixel, a
+		// table row is not a whole number of pixels high, and a card is 4-6 times taller than its row, so on an iPhone
+		// every turn moved the row 3-6 px more. Within 1 px no scroll was needed, but the error is the same.
+		if (kept) {
+			place = anchor;
+			corrected = window.pageYOffset;
+		} else {
+			place = reader();
+			corrected = null;
+		}
 	};
 
 	var queued = false;

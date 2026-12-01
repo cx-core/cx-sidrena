@@ -906,15 +906,11 @@ body.sidrena-cijena-screen #footer-left {
 	white-space: normal;
 }
 
-.sidrena-cijena-od-prije {
-	margin: 0 0 6px;
+/* CX-SID-136 and CX-SID-232: the help under the date of a new row (Norman F1 for goods, F2 for a service). */
+.sidrena-cijena-datum-help {
+	margin: 4px 0 0;
 	min-width: 16em;
 	white-space: normal;
-}
-
-.sidrena-cijena-od-prije select {
-	display: block;
-	max-width: 100%;
 }
 
 /* CX-SID-76: a row marked as a product, warned in its row (never blocked). */
@@ -937,6 +933,11 @@ body.sidrena-cijena-screen #footer-left {
 
 .sidrena-cijena-catalog .js-url {
 	min-width: 140px;
+}
+
+/* CX-SID-134 (Norman B4): a whole EAN-13 or an own code stays readable. */
+.sidrena-cijena-catalog .js-barkod {
+	min-width: 150px;
 }
 
 .sidrena-cijena-catalog .js-sku,
@@ -1384,6 +1385,27 @@ a.cx-status__tile:focus {
 .cx-status__desc {
 	color: #50575e;
 	font-size: 13px;
+}
+/* CX-SID-112: on a tablet and a phone (WordPress's own admin breakpoint) the four tiles two by two, on a phone (up to
+   480 px) one under another. In one row they were ~76 px wide at 390 px, the words went one under another and the price
+   list's time ran to the edge; two by two on a phone the date "26.11.2026." (161 px) still broke inside the word, in one
+   column the whole time fits on one line. A word longer than its tile (a long count) breaks instead of running out.
+   Here, not in the block above: that block comes before the rule with four columns, which has the same specificity and
+   would win; for the same reason the 480 px block comes after the 782 px one. Under .cx-status only: the Import screens
+   use the same tile classes with a grid of their own (admin-import.css), and nothing changes there. */
+@media (max-width: 782px) {
+	.cx-status .cx-status__tiles {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.cx-status .cx-status__num {
+		overflow-wrap: break-word;
+	}
+}
+@media (max-width: 480px) {
+	.cx-status .cx-status__tiles {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 .cx-status__table {
 	width: 100%;

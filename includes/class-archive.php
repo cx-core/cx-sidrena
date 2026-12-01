@@ -1563,6 +1563,8 @@ class CX_Sidrena_Archive {
 
 		$name = self::instance()->sanitize_archive_name( $name );
 		nocache_headers();
+		// As published, and exactly Content-Length bytes: nothing a cache plugin appends after it (CX-SID-174).
+		CX_Sidrena_Page_Cache::raw_response();
 		header( 'Content-Type: ' . ( 'csv' === strtolower( (string) pathinfo( $name, PATHINFO_EXTENSION ) ) ? 'text/csv' : 'application/xml' ) . '; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename="' . str_replace( array( '"', "\r", "\n" ), '', $name ) . '"; filename*=UTF-8\'\'' . rawurlencode( $name ) );
 		header( 'Content-Length: ' . strlen( $body ) );
