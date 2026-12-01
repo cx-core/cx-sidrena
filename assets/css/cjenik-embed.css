@@ -7,6 +7,12 @@
 	margin: 0 0 14px;
 }
 
+/* The search box's label is a block of its own (CX-SID-193): a theme that gives every label display:inline-block shrank
+   it to the input's own width, so the input's 100 % could not reach 360 px and the end of its placeholder was cut. */
+.sidrena-cjenik .cjenik-search {
+	display: block;
+}
+
 .sidrena-cjenik .cjenik-search input {
 	width: 100%;
 	max-width: 360px;
@@ -112,6 +118,16 @@
 .sidrena-cjenik .cjenik-table td:nth-child(n + 3) {
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
+}
+
+/* The SKU on one line in the table too (CX-SID-193): it broke at its hyphen ('ID-' / '2500') when the table had to
+   shrink. Only the SKU cell, by its class (CX-SID-254): by position (the 2nd column) the rule also hit the brand, the
+   net quantity or the unit of a shop with no SKU, and the services' retail price, and the wider table turned into
+   cards sooner. :where() keeps this rule as specific as the card rules below, which come later and win: in a card the
+   cell still wraps and a long code still breaks. A browser without :where() (Safari before 14) skips the rule, and the
+   SKU wraps there as before. */
+.sidrena-cjenik .cjenik-table td:where(.cjenik-col-sku) {
+	white-space: nowrap;
 }
 
 .sidrena-cjenik .cjenik-upit-note {

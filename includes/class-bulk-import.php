@@ -2158,6 +2158,12 @@ class CX_Sidrena_Bulk_Import {
 				'datum_default' => 'usluga' !== $vrsta && '' === trim( (string) $after['sidrena_datum'] ),
 			);
 			$entry['returned'] = $returned; // CX-SID-198: an item the place had, back with its own date or today's
+			// CX-SID-244: imported with its date as the file has it, also when that is not a real date (Hrvoje, Rook 5500:
+			// warned, never refused). The file's own text goes into the Preview (Norman W2), not the date as shown.
+			$file_date = $this->mapped_text( $row, $datum );
+			if ( null !== $file_date && ! CX_Sidrena_Money::is_real_date( $file_date ) ) {
+				$entry['bad_date'] = $file_date;
+			}
 			if ( ! $catalog->is_public_row( $after ) ) {
 				$why            = $catalog->service_state( $after )['reason'];
 				$state['res'][] = $entry + array( 'list' => 'waits', 'code' => 'no_bazna' === $why ? 'no_bazna' : 'no_date' ); // a service (CX-SID-130)
@@ -2282,10 +2288,19 @@ class CX_Sidrena_Bulk_Import {
 	private function summary( $state ) {
 		$counts  = array( 'new' => 0, 'changed' => 0, 'same' => 0, 'waits' => 0, 'skipped' => 0, 'removed' => 0, 'od_danas' => 0, 'like_code' => 0 );
 		$reasons = array();
+		$bad     = array( 'count' => 0, 'lines' => array(), 'more' => false ); // CX-SID-244, Norman W3: the first ten lines
 		foreach ( $state['res'] as $r ) {
 			++$counts[ $r['list'] ];
 			if ( '' !== (string) $r['code'] && 'removed' !== $r['code'] ) {
 				$reasons[ $r['code'] ] = ( isset( $reasons[ $r['code'] ] ) ? $reasons[ $r['code'] ] : 0 ) + 1;
+			}
+			if ( isset( $r['bad_date'] ) ) {
+				++$bad['count'];
+				if ( count( $bad['lines'] ) < 10 ) {
+					$bad['lines'][] = (int) $r['line'];
+				} else {
+					$bad['more'] = true;
+				}
 			}
 		}
 
@@ -2294,6 +2309,7 @@ class CX_Sidrena_Bulk_Import {
 			'goods'    => (int) $state['goods'],
 			'services' => (int) $state['services'],
 			'reasons'  => $reasons,
+			'bad_date' => $bad,
 		);
 	}
 
@@ -2327,6 +2343,7 @@ class CX_Sidrena_Bulk_Import {
 					'datum'  => isset( $r['new'] ) && is_array( $r['new'] ) ? array( 'value' => $r['new']['datum'], 'default' => ! empty( $r['datum_default'] ) ) : null,
 					'reason' => '' === (string) $r['code'] ? null : array( 'code' => (string) $r['code'], 'detail' => isset( $r['detail'] ) ? (string) $r['detail'] : '' ),
 					'returned' => isset( $r['returned'] ) ? $r['returned'] : null, // CX-SID-198: null, earlier or today
+					'bad_date' => isset( $r['bad_date'] ) ? (string) $r['bad_date'] : null, // CX-SID-244: the file's text
 				);
 			}
 		}

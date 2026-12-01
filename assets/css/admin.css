@@ -913,6 +913,11 @@ body.sidrena-cijena-screen #footer-left {
 	white-space: normal;
 }
 
+/* CX-SID-244: under a date that is not a real date (Norman W1), as wide as the help it stands in for. */
+.sidrena-cijena-datum-bad {
+	min-width: 16em;
+}
+
 /* CX-SID-76: a row marked as a product, warned in its row (never blocked). */
 .sidrena-cijena-upit-warn {
 	margin: 6px 0 0;
@@ -931,7 +936,9 @@ body.sidrena-cijena-screen #footer-left {
 	min-width: 160px;
 }
 
-.sidrena-cijena-catalog .js-url {
+/* CX-SID-234 (Norman 5392): the Brand had no width of its own and the table squeezed it to ~36 px. */
+.sidrena-cijena-catalog .js-url,
+.sidrena-cijena-catalog .js-marka {
 	min-width: 140px;
 }
 
@@ -957,8 +964,11 @@ body.sidrena-cijena-screen #footer-left {
 	min-width: 130px;
 }
 
+/* CX-SID-234 (Norman 5270, 5521): at 96 px a saved date lost its last dot on a computer and part of the year on a phone.
+   WordPress gives the field 12 px padding each side and, up to 782 px, 16 px text: a date is ~97 px there, so 120 was
+   still too narrow. 128 leaves ~5 px on a phone, one width everywhere. */
 .sidrena-cijena-catalog .js-datum {
-	min-width: 96px;
+	min-width: 128px;
 }
 
 .sidrena-cijena-catalog .js-vrsta,
@@ -1211,8 +1221,10 @@ body.sidrena-cijena-screen #footer-left {
 	background: #f0f0f1;
 }
 
-/* The page after a save lands on the section: its heading and a refused save's line clear of the admin bar. */
-.sidrena-cijena-settings #cx-outlets {
+/* The page after a save lands on the section: its heading and a refused save's line clear of the admin bar
+   (CX-SID-230: the Dates too). */
+.sidrena-cijena-settings #cx-outlets,
+.sidrena-cijena-settings #cx-dates {
 	scroll-margin-top: 48px;
 }
 
@@ -1386,14 +1398,16 @@ a.cx-status__tile:focus {
 	color: #50575e;
 	font-size: 13px;
 }
-/* CX-SID-112: on a tablet and a phone (WordPress's own admin breakpoint) the four tiles two by two, on a phone (up to
-   480 px) one under another. In one row they were ~76 px wide at 390 px, the words went one under another and the price
-   list's time ran to the edge; two by two on a phone the date "26.11.2026." (161 px) still broke inside the word, in one
-   column the whole time fits on one line. A word longer than its tile (a long count) breaks instead of running out.
+/* CX-SID-112, CX-SID-229: up to 1080 px the four tiles two by two, on a phone (up to 480 px) one under another. In one
+   row the price list's date "26.11.2026." (161 px at 24 px, it does not break) ran out of the fourth tile: on a phone
+   (~76 px tiles at 390 px), and above WordPress's 782 px break too, up to ~910 px with the admin menu folded and up to
+   ~1034 px with it open (WordPress opens it above 960 px; below that the owner can open it). 1080 leaves room above the
+   last of those (CX-SID-229). Two by two on a phone the date still broke inside the word, in one column the whole time
+   fits on one line. A word longer than its tile (a long count) breaks instead of running out.
    Here, not in the block above: that block comes before the rule with four columns, which has the same specificity and
-   would win; for the same reason the 480 px block comes after the 782 px one. Under .cx-status only: the Import screens
-   use the same tile classes with a grid of their own (admin-import.css), and nothing changes there. */
-@media (max-width: 782px) {
+   would win; for the same reason the 480 px block comes after this one. Under .cx-status only: the Import screens use
+   the same tile classes with a grid of their own (admin-import.css), and nothing changes there. */
+@media (max-width: 1080px) {
 	.cx-status .cx-status__tiles {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}

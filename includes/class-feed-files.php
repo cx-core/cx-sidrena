@@ -1163,7 +1163,11 @@ class CX_Sidrena_Feed_Files {
 
 			$html .= '<tr data-search="' . ( $exact ? $this->text_html( $search, true ) : esc_attr( $search ) ) . '"' . $hidden . '>';
 			foreach ( $columns as $key => $column ) {
-				$html .= '<td data-label="' . esc_attr( $column['label'] ) . '">' . $cells[ $key ] . '</td>';
+				// The SKU cell has its own class (CX-SID-254): the CSS keeps only the SKU on one line in the table. By
+				// position (2nd column) it also hit the brand, the net quantity or the unit when no row has a SKU. The
+				// class goes after data-label, so a reader looking for <td data-label="..."> still finds it.
+				$sku_class = 'sku' === $key ? ' class="cjenik-col-sku"' : '';
+				$html     .= '<td data-label="' . esc_attr( $column['label'] ) . '"' . $sku_class . '>' . $cells[ $key ] . '</td>';
 			}
 			$html .= '</tr>';
 		}

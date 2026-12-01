@@ -90,6 +90,12 @@ h1 {
 	margin: 0 0 14px;
 }
 
+/* The search box's label is a block of its own, as in cjenik-embed.css (CX-SID-193). This page has no theme, so nothing
+   changes here; the two files stay the same. */
+.cjenik-search {
+	display: block;
+}
+
 .cjenik-search input {
 	width: 100%;
 	max-width: 360px;
@@ -193,6 +199,12 @@ h1 {
 .cjenik-table td:nth-child(n + 3) {
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
+}
+
+/* The SKU on one line in the table too, as in cjenik-embed.css (CX-SID-193), only the SKU cell by its class
+   (CX-SID-254): :where() keeps it as specific as the card rules below, so in a card the cell still wraps. */
+.cjenik-table td:where(.cjenik-col-sku) {
+	white-space: nowrap;
 }
 
 .cjenik-upit-note {

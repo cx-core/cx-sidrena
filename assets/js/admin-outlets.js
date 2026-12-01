@@ -18,6 +18,7 @@
 		var $json = $("#sidrena-poslovnice-json");
 		var $loaded = $("#sidrena-poslovnice-loaded");
 		var $refused = $("#sidrena-poslovnice-refused");
+		var $archive = $("#sidrena-poslovnice-archive");
 		var $webCode = $("#sidrena_cijena_file_oznaka");
 		var $webMsg = $webCode.siblings(".js-msg");
 		if (!$list.length || !$json.length) {
@@ -53,6 +54,16 @@
 		function idList(value) {
 			return ($.isArray(value) ? value : []).map(String);
 		}
+
+		// The codes old price lists in the archive have (CX-SID-149), as code keys. None when the list cannot be read:
+		// then the server alone refuses such a code.
+		var archiveKeys = (function () {
+			try {
+				return idList(JSON.parse($archive.val() || "[]")).map(codeKey);
+			} catch (e) {
+				return [];
+			}
+		})();
 
 		function field(cls, label, $control, helpText, wide) {
 			var id = "sidrena-p" + $control.data("uid") + "-" + cls;
@@ -486,8 +497,9 @@
 		}
 
 		// Which code each card may not have: the server's rule (plan_form_save()): the webshop's code and every code that
-		// did not change stay; a new or changed code that one of them, or an earlier card, already has is refused (so of
-		// two new ones the lower card). A code that did not change is never refused. A changed published code: D1.
+		// did not change stay; a new or changed code that one of them, the archive's old price lists (CX-SID-149), or an
+		// earlier card already has is refused (so of two new ones the lower card). A code that did not change is never
+		// refused. A changed published code: D1.
 		function codeProblems(cards) {
 			var taken = {};
 			var web = webKey();
@@ -497,6 +509,11 @@
 			cards.forEach(function (c) {
 				if (c.unchanged) {
 					taken[c.key] = { card: c };
+				}
+			});
+			archiveKeys.forEach(function (k) {
+				if (k && !taken[k]) {
+					taken[k] = { archive: true };
 				}
 			});
 			var out = {};
@@ -593,6 +610,9 @@
 				return i18n.outletCodeLocked || "";
 			}
 			var holder = problem.holder || {};
+			if (holder.archive) {
+				return fmt(i18n.outletCodeArchive, [problem.code]);
+			}
 			if (holder.webshop) {
 				return fmt(i18n.outletCodeWebshop, [problem.code]);
 			}
@@ -757,14 +777,15 @@
 			}
 		}
 
-		// cx_outlet_error=adresa:N|vrsta:N|oznaka:N|zauzeto (N = the card's place in the sent list), or isti:CODE (CX-SID-113:
-		// the same price list for all places refused while the place CODE has its own prices).
+		// cx_outlet_error=adresa:N|vrsta:N|oznaka:N|arhiva:N|zauzeto (N = the card's place in the sent list; arhiva: a code
+		// only old price lists in the archive have, CX-SID-149), or isti:CODE (CX-SID-113: the same price list for all
+		// places refused while the place CODE has its own prices).
 		function parseRefusal(text) {
 			var out = [];
 			String(text || "")
 				.split("|")
 				.forEach(function (part) {
-					var m = /^(adresa|vrsta|oznaka):(\d+)$/.exec(part.trim());
+					var m = /^(adresa|vrsta|oznaka|arhiva):(\d+)$/.exec(part.trim());
 					var isti = /^isti:([A-Za-z0-9-]+)$/.exec(part.trim());
 					if (isti) {
 						out.push({ reason: "isti", code: isti[1] });
@@ -884,6 +905,10 @@
 				} else if ("vrsta" === r.reason) {
 					$c = $card.find(".js-oblik");
 					text = i18n.outletNoOblik;
+				} else if ("arhiva" === r.reason) {
+					// The server's reason, also when this page's list of the archive's codes is older (CX-SID-149).
+					$c = $card.find(".js-oznaka");
+					text = codeMessage({ holder: { archive: true }, code: codeKey($c.val()) });
 				} else {
 					$c = $card.find(".js-oznaka");
 					var problem;
@@ -919,7 +944,7 @@
 			if (has.vrsta) {
 				why.push(i18n.outletsWhyOblik || "");
 			}
-			if (has.oznaka) {
+			if (has.oznaka || has.arhiva) {
 				why.push(i18n.outletsWhyCode || "");
 			}
 			if (has.webshop) {

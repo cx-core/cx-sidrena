@@ -205,8 +205,9 @@ class CX_Sidrena_Admin {
 			?>
 			<hr class="wp-header-end" />
 
-			<?php if ( isset( $_GET['cx_dates_error'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended ?>
-				<div class="notice notice-error"><p><?php echo esc_html__( 'Dates were not saved. Choose one of the two dates for every category.', 'cx-sidrena' ); ?></p></div>
+			<?php $dates_error = self::dates_error_notice(); ?>
+			<?php if ( null !== $dates_error ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html( $dates_error ); ?></p></div>
 			<?php endif; ?>
 
 			<?php
@@ -528,7 +529,14 @@ class CX_Sidrena_Admin {
 		// CX-SID-133: goods saved without a bazna cijena say so too (before it they vanished under the green "saved").
 		$nobazna = isset( $_GET['cx_nobazna'] ) ? absint( wp_unslash( $_GET['cx_nobazna'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		if ( 0 === $unpub && 0 === $nobazna ) {
-			return array( array( 'success', __( 'Additional items saved.', 'cx-sidrena' ) ) );
+			// CX-SID-231 (Norman 5413): without WooCommerce the section is "Products" (tab-proizvodi.php), so the green
+			// names that, under its heading (148) and at the top. The same condition names the section.
+			return array(
+				array(
+					'success',
+					CX_Sidrena_Plugin::woocommerce_active() ? __( 'Additional items saved.', 'cx-sidrena' ) : __( 'Products saved.', 'cx-sidrena' ),
+				),
+			);
 		}
 		$notices = array();
 		if ( $unpub > 0 ) {
@@ -590,6 +598,21 @@ class CX_Sidrena_Admin {
 	}
 
 	/**
+	 * Saving Settings refused the Dates (cx_dates_error, CX_Sidrena_Admin_Save): the text, else null. Shown at the top of
+	 * the page and in the Dates section, where the save lands (CX-SID-230, Norman 5395): at the top it was just above
+	 * the screen.
+	 *
+	 * @return string|null
+	 */
+	public static function dates_error_notice() {
+		if ( ! isset( $_GET['cx_dates_error'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			return null;
+		}
+
+		return __( 'Dates were not saved. Choose one of the two dates for every category.', 'cx-sidrena' );
+	}
+
+	/**
 	 * The save of Products / Additional items was refused (CX-SID-142): the page did not confirm that it had read both
 	 * lists, or it sent an empty list the owner did not clear. Norman C3 (ev 3240), at the top and at #cx-items.
 	 *
@@ -617,6 +640,7 @@ class CX_Sidrena_Admin {
 	 * after the page loads, so a refresh does not show the notice again (CX-SID-142, Norman SHOULD 1, ev 3316), and the
 	 * typed OIB leaves the address with them (cx_oib, cx_oib_typed: CX-SID-146; the hash stays). Not cx_outlet_error:
 	 * admin-outlets.js reads it from location.search, the canonical script would remove it first (CX-SID-131: the script).
+	 * The PHP of the page has read them by then, so the first display is the same.
 	 *
 	 * @param string[] $args Removable query args.
 	 * @return string[]
@@ -628,6 +652,14 @@ class CX_Sidrena_Admin {
 		$args[] = 'cx_base_was';
 		$args[] = 'cx_oib'; // CX-SID-146: the OIB notice does not come back on a refresh
 		$args[] = 'cx_oib_typed';
+		// CX-SID-225 (Norman 5412): a build's result (Settings, Status), the Dates error and the sentence that the build
+		// ran in admin because the shop's front did not let it through. Refreshed, each told of a build or a save that
+		// had not happened again; what lasts (the Cjenik tile and its time, the red blocks) Status shows without them.
+		// Status's own refresh of #cx-status (admin-bazna.js) reads location.href, so it no longer brings one back either.
+		$args[] = 'sidrena_xml';
+		$args[] = 'cx_updated';
+		$args[] = 'cx_dates_error';
+		$args[] = CX_Sidrena_Export::FRONT_FALLBACK;
 
 		return $args;
 	}
@@ -1209,6 +1241,8 @@ class CX_Sidrena_Admin {
 						/* translators: %s: date (10.9.2026., the earliest date of a service) */
 						'datumHelpUsluga'  => sprintf( __( 'If you already offer this service, enter the day you started offering it (for an earlier day, %s) and, as the bazna cijena, its price on that day. Without it, the service is not in the price list.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::SERVICE_FROM ) ),
 						'unpubRow'         => __( 'Not in the price list: no date or bazna cijena.', 'cx-sidrena' ),
+						// CX-SID-244 (Norman W1): under a date that is not a real date, typed or stored; never refused.
+						'badDate'          => __( 'This is not a real date, but it can be saved. Correct it, e.g. 10.9.2026.', 'cx-sidrena' ),
 						'noBaznaRow'       => __( 'No bazna cijena.', 'cx-sidrena' ), // CX-SID-133, Norman 3272
 						'todayDate'        => CX_Sidrena_Money::customer_date( CX_Sidrena_Archive::legal_date( 'd.m.Y.' ) ),
 						'serviceFrom'      => CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::SERVICE_FROM ),
@@ -1250,6 +1284,8 @@ class CX_Sidrena_Admin {
 						'outletCodeWebshop' => /* translators: %s: the label as it would be saved */ __( 'The webshop already has the label %s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
 						'outletCodeTaken' => /* translators: 1: the label as it would be saved, 2: the name of the outlet that has it */ __( 'The outlet %2$s already has the label %1$s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
 						'outletCodeOther' => /* translators: %s: the label as it would be saved */ __( 'Another outlet already has the label %s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
+						// CX-SID-149 (Norman A1, 5421): a code only old price lists in the archive have (cx_outlet_error=arhiva:N).
+						'outletCodeArchive' => /* translators: %s: the label as it would be saved */ __( 'Old price lists in the archive have the label %s, so this outlet would show them in its archive. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
 						'outletNoProducts' => __( 'Choose at least one product, or All published webshop products.', 'cx-sidrena' ),
 						// A save the server refused (cx_outlet_error): the form shows what was sent (S1), or only the stored state (S2).
 						'outletsRefused' => __( 'The outlets are not saved. The reason is next to the outlet below.', 'cx-sidrena' ),
@@ -1257,7 +1293,8 @@ class CX_Sidrena_Admin {
 						// S2's reasons (Norman 3132): without the sent values the page knows neither the place nor the label.
 						'outletsWhyAddress' => __( 'An outlet without an address can\'t be saved, because the address goes into the official name of its price list file.', 'cx-sidrena' ),
 						'outletsWhyOblik'   => __( 'An outlet without a type can\'t be saved, because the type goes into the official name of its price list file.', 'cx-sidrena' ),
-						'outletsWhyCode'    => __( 'The webshop or another outlet already has the label you entered, or the outlet has published a price list in the meantime, so its label no longer changes.', 'cx-sidrena' ),
+						// Also for arhiva:N (CX-SID-149, Norman S2 5421).
+						'outletsWhyCode'    => __( 'The webshop, another outlet or old price lists in the archive already have the label you entered, or the outlet has published a price list in the meantime, so its label no longer changes.', 'cx-sidrena' ),
 						// The webshop's label is one a place keeps (cx_outlet_error=oznaka:webshop; Norman W1-W3, 3242/3245).
 						'outletWebCodeTaken' => /* translators: 1: the label as it would be saved, 2: the name of the outlet that has it */ __( 'The outlet %2$s already has the label %1$s. Enter another label for the webshop: the address of the webshop\'s price list has no label, so it stays the same.', 'cx-sidrena' ),
 						'outletWebCodeOther' => /* translators: %s: the label as it would be saved */ __( 'Another outlet already has the label %s. Enter another label for the webshop: the address of the webshop\'s price list has no label, so it stays the same.', 'cx-sidrena' ),
@@ -1572,6 +1609,11 @@ class CX_Sidrena_Admin {
 					'T95a'        => __( 'The same as the existing SKU %s, apart from a dot, leading zeros, spaces or letter case. To import it as an item of its own, add its bazna cijena and date to the file.', 'cx-sidrena' ),
 					/* translators: %d: rows */
 					'T95b'        => __( 'SKUs that match existing ones apart from a dot, leading zeros or spaces: %d. These are not imported. If they are the same items, their SKUs were probably changed when the file was saved again in Excel (12.050 → 12050, 0345 → 345): upload the file as your till gave it. If they are different items, add their bazna cijena and date to the file.', 'cx-sidrena' ),
+					// CX-SID-244 (Norman W2, W3): a date in the file that is not a real date; imported as it is.
+					/* translators: %s: the date as the file has it */
+					'W2'          => __( '%s (not a real date)', 'cx-sidrena' ),
+					/* translators: 1: number of items, 2: their line numbers in the file */
+					'W3'          => __( 'Items whose date is not a real date (%1$d) will be imported with that date as it is. Their lines in the file: %2$s. You can correct the date there, e.g. 10.9.2026., and upload the file again.', 'cx-sidrena' ),
 					/* translators: 1: items, 2: date */
 					'T88b'        => __( 'New items dated today: %1$d. Their bazna cijena is dated %2$s, the day they were first offered. If any of them was offered before, add its bazna cijena and date to the file and upload it again.', 'cx-sidrena' ),
 					/* translators: %d: items */

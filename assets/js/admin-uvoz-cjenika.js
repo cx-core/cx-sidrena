@@ -985,6 +985,7 @@
 			sw ? el('p', { class: 'cx-ui__warn', 'data-state': 'switch', text: hasWebRows(sw) ? sprintf(T.T80p, num(sw.web_rows)) : T.T80pn }) : null,
 			// SKUs like existing ones: said before any click, as their number may be the whole file (SPEC-DUCAN §3.3).
 			num(c.like_code) ? el('p', { class: 'cx-ui__warn', 'data-state': 'like_code', text: sprintf(T.T95b, num(c.like_code)) }) : null,
+			badDateLine(),
 			tiles,
 			el('p', { class: 'cx-ui__muted', 'data-state': 'list-note', hidden: true }),
 			el('table', { class: 'cx-ui__table cx-uvoz__table' }, [el('thead'), el('tbody')]),
@@ -1040,7 +1041,9 @@
 				el('td', { class: 'cx-uvoz__nw', text: r.vrsta === 'usluga' ? T.T45 : (r.vrsta === 'roba' ? T.T44 : '') }),
 				el('td', { class: 'cx-uvoz__nw', text: change(pair(r, 'cijena'), fmtPrice) }),
 				el('td', { class: 'cx-uvoz__nw', text: change(pair(r, 'bazna'), fmtPrice) }),
-				el('td', { class: 'cx-uvoz__nw', text: dateCell(r.datum, r.returned) })
+				// CX-SID-244 (Norman W2): a date that is not a real one, as the file has it (not through fmtDate, which makes
+				// 2026-09-10 look real), with its mark; the cell wraps so the column does not grow.
+				r.bad_date ? el('td', { text: sprintf(T.W2, r.bad_date) }) : el('td', { class: 'cx-uvoz__nw', text: dateCell(r.datum, r.returned) })
 			];
 			if (why) {
 				cells.push(el('td', { text: reasonText(r.reason, list) }));
@@ -1067,6 +1070,19 @@
 		var n = f(v.new);
 		return v.old !== null && v.old !== undefined && v.old !== '' && o !== n && n !== '' ? o + ' → ' + n : (n || o);
 	};
+	/** CX-SID-244 (Norman W3): items imported with a date that is not a real date, how many and their first ten lines in
+	 *  the file (", …" past ten). Preview and Confirm, one text. */
+	var badDateLine = function () {
+		var b = S.run && S.run.bad_date;
+		if (!b || !num(b.count)) {
+			return null;
+		}
+		var lines = (b.lines || []).map(function (n) {
+			return String(num(n));
+		}).join(', ') + (b.more ? ', …' : '');
+		return el('p', { class: 'cx-ui__warn', 'data-state': 'bad_date', text: sprintf(T.W3, num(b.count), lines) });
+	};
+
 	/** A date with its mark: the shop's default (T46), a returned item's earlier date (T89) or today's (T89d, 198).
 	 *  returned is on the date (contract 198) or, from an older answer, on the row. */
 	var dateCell = function (d, rowReturned) {
@@ -1145,6 +1161,8 @@
 			num(c.like_code) && num(c.removed) ? el('p', { class: 'cx-ui__warn', 'data-state': 'like_code', text: sprintf(T.T95c, num(c.like_code)) }) : null,
 			// The owner confirms by name knowing these items are dated today (T88b, SPEC-DUCAN §3.2).
 			num(c.od_danas) ? el('p', { class: 'cx-ui__warn', 'data-state': 'od_danas', text: sprintf(T.T88b, num(c.od_danas), fmtDate(serverToday())) }) : null,
+			// The bazna confirmed is the price "on the date given with it": the owner sees which dates are not real (W3).
+			badDateLine(),
 			errLine(),
 			el('div', { class: 'cx-ui__foot' }, [back, el('span', { class: 'cx-ui__sp' }), go])
 		];

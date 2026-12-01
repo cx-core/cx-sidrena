@@ -224,6 +224,21 @@ $fmt_time  = function ( $ts ) {
 			}
 		}
 	}
+	// CX-SID-244 (Norman E3 v3, Hrvoje b): a row in the price list whose own date is not a real date stays there as it is;
+	// this only says so, one line per row, or one line for more than three. Never red.
+	$bad = CX_Sidrena_Catalog::instance()->bad_dates();
+	if ( $bad['count'] > 3 ) {
+		/* translators: %d: number of rows */
+		$lines[] = sprintf( __( 'Items in the price list whose date is not a real date: %d. Correct them in the table.', 'cx-sidrena' ), $bad['count'] );
+	} else {
+		foreach ( $bad['first'] as $one ) {
+			$lines[] = 'usluga' === $one['vrsta']
+				/* translators: 1: service name, 2: its date as stored */
+				? sprintf( __( 'Service %1$s is in the price list, but its date is not a real date: %2$s. Correct it to the day you started offering it, e.g. 10.9.2026.', 'cx-sidrena' ), $one['naziv'], $one['date'] )
+				/* translators: 1: product name, 2: its date as stored */
+				: sprintf( __( 'Product %1$s is in the price list, but its date is not a real date: %2$s. Correct it to the day you started offering it, e.g. 10.9.2026.', 'cx-sidrena' ), $one['naziv'], $one['date'] );
+		}
+	}
 	?>
 	<?php foreach ( $lines as $line ) : ?>
 		<p class="cx-status__line">
@@ -351,6 +366,22 @@ $fmt_time  = function ( $ts ) {
 				<span class="cx-status__num">—</span>
 				<span class="cx-status__desc">
 					<?php echo esc_html__( 'Price list', 'cx-sidrena' ); ?>: <?php echo esc_html__( 'Not created yet.', 'cx-sidrena' ); ?>
+					<?php if ( $next ) : ?>
+						<?php /* translators: %s: date and time of the next scheduled run */ ?>
+						<?php echo esc_html( sprintf( __( 'Next: %s.', 'cx-sidrena' ), CX_Sidrena_Archive::legal_date( 'j.n.Y. H:i', $next ) ) ); ?>
+					<?php endif; ?>
+				</span>
+			<?php elseif ( ! $export->live_published() ) : ?>
+				<?php
+				// Built once, but no live file now (CX-SID-233, Norman): B2B removed it and a build without the OIB or MBO is
+				// refused (CX-SID-171), or the shop is B2B only. The meta's time and the links would show a price list that
+				// the public address answers with "not published yet". The next run only when one can come: not without an
+				// OIB or MBO (CX-SID-159), not on a B2B shop, which publishes nothing (CX-SID-28, as red_reason()).
+				$next = ( $export->waiting_for_legal_id() || CX_Sidrena_Settings::instance()->is_b2b_only() ) ? 0 : $export->get_next_daily_timestamp();
+				?>
+				<span class="cx-status__num">—</span>
+				<span class="cx-status__desc">
+					<?php echo esc_html__( 'Price list', 'cx-sidrena' ); ?>: <?php echo esc_html__( 'not published.', 'cx-sidrena' ); ?>
 					<?php if ( $next ) : ?>
 						<?php /* translators: %s: date and time of the next scheduled run */ ?>
 						<?php echo esc_html( sprintf( __( 'Next: %s.', 'cx-sidrena' ), CX_Sidrena_Archive::legal_date( 'j.n.Y. H:i', $next ) ) ); ?>

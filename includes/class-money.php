@@ -210,6 +210,29 @@ class CX_Sidrena_Money {
 	}
 
 	/**
+	 * Whether a row's own date is a real date or empty (CX-SID-244): d.m.Y with leading zeros and the final dot optional,
+	 * a day the calendar has (31.02.2026. is not), as the Import reads one (CX_Sidrena_History::parse_date()). A row's
+	 * date is never refused for it (Hrvoje, Rook 5500): the owner is warned, in the form, the import's Preview and on
+	 * Status. A date in the future is a real date. The form's script has the same rule (admin-catalog.js isRealDate()),
+	 * so it is plain string work: whitespace is only the ASCII one, and dots at the end are one dot, as normalize_date()
+	 * stores them.
+	 *
+	 * @param mixed $date The date as typed, in a file, or stored.
+	 * @return bool True for empty and for a real date.
+	 */
+	public static function is_real_date( $date ) {
+		$date = (string) preg_replace( '/^[ \t\n\x0B\f\r]+|[ \t\n\x0B\f\r]+$/', '', (string) $date );
+		if ( '' === $date ) {
+			return true;
+		}
+		if ( ! preg_match( '/^(\d{1,2})\.[ \t\n\x0B\f\r]*(\d{1,2})\.[ \t\n\x0B\f\r]*(\d{4})$/', rtrim( $date, '.' ), $m ) ) {
+			return false;
+		}
+
+		return checkdate( (int) $m[2], (int) $m[1], (int) $m[3] );
+	}
+
+	/**
 	 * Trailing period without extra sanitizing (product-meta display dates).
 	 *
 	 * @param string $date Raw date.

@@ -108,6 +108,57 @@
 			return m ? parseInt(m[3], 10) * 10000 + parseInt(m[2], 10) * 100 + parseInt(m[1], 10) : 0;
 		}
 
+		// CX-SID-244: empty or a real date, as the server reads one (CX_Sidrena_Money::is_real_date(), the same rule):
+		// d.m.Y, leading zeros and the final dot optional, a day the calendar has. Only ASCII whitespace, and dots at the
+		// end count as one, as the date is stored. A future date is real.
+		function isRealDate(value) {
+			var t = String(value === undefined || value === null ? "" : value).replace(/^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g, "");
+			if (!t) {
+				return true;
+			}
+			var m = /^(\d{1,2})\.[ \t\n\v\f\r]*(\d{1,2})\.[ \t\n\v\f\r]*(\d{4})$/.exec(t.replace(/\.+$/, ""));
+			if (!m) {
+				return false;
+			}
+			var d = parseInt(m[1], 10);
+			var mo = parseInt(m[2], 10);
+			var y = parseInt(m[3], 10);
+			var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+			var days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+			return y >= 1 && mo >= 1 && mo <= 12 && d >= 1 && d <= days[mo - 1];
+		}
+
+		// Norman W1 (CX-SID-244): under a date that is not a real date, typed or stored, the same line; it stands in for
+		// F1/F2 while it shows, and the field is described by it. Yellow as the row's other marks, never red: Save sends.
+		function badDateHtml(row, id) {
+			var bad = !isRealDate(dateValue(row));
+			return (
+				'<p class="sidrena-cijena-unpub sidrena-cijena-datum-bad js-datum-bad" role="status" id="' +
+				id +
+				'"' +
+				(bad ? "" : " hidden") +
+				">" +
+				escAttr(i18n.badDate || "") +
+				"</p>"
+			);
+		}
+
+		function syncBadDate($tr) {
+			var $datum = $tr.find(".js-datum");
+			var $bad = $tr.find(".js-datum-bad");
+			var $help = $tr.find(".js-datum-help");
+			var bad = !isRealDate($datum.val());
+			$bad.prop("hidden", !bad);
+			$help.prop("hidden", bad);
+			if (bad) {
+				$datum.attr("aria-describedby", $bad.attr("id"));
+			} else if ($help.length) {
+				$datum.attr("aria-describedby", $help.attr("id"));
+			} else {
+				$datum.removeAttr("aria-describedby");
+			}
+		}
+
 		// A new service whose date is still the form's, empty or today's: the server gives it today's regular price as its
 		// bazna (CX-SID-232, Norman d). Any other date is the day it was offered from, with its own bazna.
 		function newFromToday(row) {
@@ -132,7 +183,9 @@
 			return (
 				'<p class="description sidrena-cijena-datum-help js-datum-help" id="' +
 				id +
-				'">' +
+				'"' +
+				(isRealDate(dateValue(row)) ? "" : " hidden") +
+				">" +
 				escAttr(dateHelpText(row)) +
 				"</p>"
 			);
@@ -300,6 +353,8 @@
 			row = emptyRow(row);
 			var helpId = "sidrena-cijena-datum-help-" + ++helpSeq;
 			var help = dateHelpHtml(row, helpId);
+			var badId = "sidrena-cijena-datum-bad-" + helpSeq;
+			var described = !isRealDate(dateValue(row)) ? badId : help ? helpId : "";
 			return (
 				"<tr>" +
 				'<td><input type="hidden" class="js-id" value="' +
@@ -332,13 +387,14 @@
 				escAttr(row.datum_usluge || "") +
 				'"' +
 				(row.datum_auto && !row.id ? ' data-datum-auto="1"' : "") +
-				(help ? ' aria-describedby="' + helpId + '"' : "") +
+				(described ? ' aria-describedby="' + described + '"' : "") +
 				' placeholder="' +
 				escAttr(datePlaceholder(row)) +
 				'" value="' +
 				escAttr(dateValue(row)) +
 				'" />' +
 				help +
+				badDateHtml(row, badId) +
 				"</td>" +
 				shortcodeCell(row.id) +
 				'<td><input type="text" class="js-sale" inputmode="decimal" value="' +
@@ -422,6 +478,9 @@
 					neobjavljeno: $tr.find(".js-unpub").length > 0,
 					bez_bazne: $tr.find(".js-nobazna").length > 0,
 					datum_auto: $tr.find(".js-datum").attr("data-datum-auto") === "1",
+					// CX-SID-242: a stored service keeps its grey publication date when the page is redrawn (add, copy,
+					// remove, the pager); only for its placeholder, the server never reads it.
+					datum_usluge: $tr.find(".js-datum").attr("data-datum-usluge") || "",
 				});
 			});
 			return rows;
@@ -868,6 +927,14 @@
 		$tbody.on("input", ".js-datum", function () {
 			$(this).removeAttr("data-datum-auto");
 			syncServiceRow($(this).closest("tr"));
+			// CX-SID-244: W1 goes while typing as soon as the date reads right; it comes when the field is left (change).
+			if (isRealDate($(this).val())) {
+				syncBadDate($(this).closest("tr"));
+			}
+		});
+
+		$tbody.on("change", ".js-datum", function () {
+			syncBadDate($(this).closest("tr"));
 		});
 
 		$tbody.on("change", ".js-vrsta", function () {

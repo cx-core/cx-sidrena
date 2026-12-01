@@ -58,6 +58,12 @@ defined( 'ABSPATH' ) || exit;
 		if ( ! is_string( $loaded_json ) ) {
 			$loaded_json = '[]';
 		}
+		// The codes the archive has (the same read as "objavljeno" above): the form marks a new or changed code that only
+		// old price lists have before it is sent, as the server refuses it (CX-SID-149). Only the codes; never posted.
+		$archive_json = wp_json_encode( array_map( 'strval', array_keys( $places->published_oznake() ) ) );
+		if ( ! is_string( $archive_json ) ) {
+			$archive_json = '[]';
+		}
 		$woo = CX_Sidrena_Plugin::woocommerce_active();
 
 		?>
@@ -104,6 +110,7 @@ defined( 'ABSPATH' ) || exit;
 			<input type="hidden" name="sidrena_cijena_action" value="save_poslovnice" />
 			<input type="hidden" name="sidrena_cijena_poslovnice_json" id="sidrena-poslovnice-json" value="<?php echo esc_attr( $json ); ?>" />
 			<input type="hidden" name="sidrena_cijena_poslovnice_loaded" id="sidrena-poslovnice-loaded" value="<?php echo esc_attr( $loaded_json ); ?>" />
+			<input type="hidden" id="sidrena-poslovnice-archive" value="<?php echo esc_attr( $archive_json ); ?>" />
 			<?php // Set by the form's script only when it read the places and sends them (Tux, CX-SID-142): empty = not confirmed. ?>
 			<input type="hidden" name="sidrena_cijena_poslovnice_ok" id="sidrena-poslovnice-ok" value="" />
 			<input type="hidden" name="sidrena_cijena_poslovnice_cleared" id="sidrena-poslovnice-cleared" value="" />

@@ -47,6 +47,12 @@ class CX_Sidrena_Catalog {
 	const LOCK_STALE = 300;
 
 	/**
+	 * The highest id of the manual rows' history that a new row's id starts above (CX-SID-238, Rook 5693): a new id stays a
+	 * whole number everywhere (32-bit PHP, the bigint column, d<id>). Above it, the history is not used and a line is logged.
+	 */
+	const HISTORY_ID_LIMIT = 2147483646;
+
+	/**
 	 * "Try again" waits this long (seconds) for the admin request that takes it (CX-SID-136 return 2, Rook 5286 (1)): a
 	 * click whose page was closed before any admin page of the owner came does not try hours later.
 	 */
@@ -112,6 +118,20 @@ class CX_Sidrena_Catalog {
 	 * @var array<int, array<string, string>>|null
 	 */
 	private $cached_all = null;
+
+	/**
+	 * The stored services Status asks about, when all() is not loaded (status_rows(): CX-SID-243).
+	 *
+	 * @var array<int, array<string, string>>|null
+	 */
+	private $status_rows = null;
+
+	/**
+	 * What Status says about dates that are not real dates, from status_rows()'s one read (bad_dates(): CX-SID-244).
+	 *
+	 * @var array{count: int, first: array<int, array{naziv: string, vrsta: string, date: string, id: string}>}|null
+	 */
+	private $status_bad = null;
 
 	/**
 	 * The row upsert_working_row() wrote last (CX-SID-130: the import counts services that wait).
@@ -313,15 +333,18 @@ class CX_Sidrena_Catalog {
 
 		$clean = $this->service_rules( $clean );
 
-		$next = $this->next_id( $clean );
+		// The rows before, read past every cache (for the price history, CX-SID-135), before the new rows get their ids:
+		// a stored row's id is never given to a new row (CX-SID-238).
+		$before = $this->history_state();
+		$next   = null;
 		foreach ( $clean as $index => $item ) {
 			if ( '' === $item['id'] ) {
+				$next                  = null === $next ? $this->next_id( $clean, $before ) : $next;
 				$clean[ $index ]['id'] = (string) $next;
 				++$next;
 			}
 		}
 
-		$before = $this->history_state();
 		update_option( self::OPTION_KEY, $clean, false );
 		$this->cached_all = $clean;
 		if ( $this->stored_raw() === maybe_serialize( $clean ) ) {
@@ -488,13 +511,13 @@ class CX_Sidrena_Catalog {
 	}
 
 	/**
-	 * Services that are not published, with why (Status, the save's message; CX-SID-130).
+	 * Services that are not published, with why (Status, the save's message; CX-SID-130). From status_rows().
 	 *
 	 * @return array<int, array{naziv: string, reason: string, date: string, id: string}>
 	 */
 	public function unpublished_services() {
 		$out = array();
-		foreach ( $this->all() as $row ) {
+		foreach ( $this->status_rows() as $row ) {
 			if ( 'usluga' !== $this->row_vrsta( $row ) ) {
 				continue;
 			}
@@ -510,6 +533,102 @@ class CX_Sidrena_Catalog {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Rows in the price list whose own date is not a real date (CX-SID-244, Status's E3): goods, and services that are
+	 * published (one that is not keeps its line of unpublished_services()). Their number and the first four in the
+	 * catalog's order, each with the stored date without its final dot: E3 names up to three and only counts more. Nothing
+	 * else of those rows is kept, so a catalog whose every date is such (a till writing 2026-09-10) costs Status no more
+	 * memory than one without (Argus SHOULD-1: a normalized copy of every such row was 65 MB more on 55,000 rows).
+	 * From status_rows()'s one read, or from all() when this request already has it.
+	 *
+	 * @return array{count: int, first: array<int, array{naziv: string, vrsta: string, date: string, id: string}>}
+	 */
+	public function bad_dates() {
+		if ( null !== $this->cached_all ) {
+			$bad = array( 'count' => 0, 'first' => array() );
+			foreach ( $this->cached_all as $row ) {
+				$this->add_bad_date( $bad, $row );
+			}
+
+			return $bad;
+		}
+		$this->status_rows();
+
+		return $this->status_bad;
+	}
+
+	/**
+	 * Counts one clean row (as all() gives it) into bad_dates()'s answer when its own date is not a real date and it is in
+	 * the price list; the first four are kept.
+	 *
+	 * @param array{count: int, first: array<int, array<string, string>>} $bad The answer so far.
+	 * @param array<string, string>                                        $row Row.
+	 */
+	private function add_bad_date( &$bad, $row ) {
+		if ( CX_Sidrena_Money::is_real_date( $row['sidrena_datum'] ) || ! $this->is_public_row( $row ) ) {
+			return;
+		}
+		++$bad['count'];
+		if ( count( $bad['first'] ) < 4 ) {
+			$bad['first'][] = array(
+				'naziv' => $row['naziv'],
+				'vrsta' => $this->row_vrsta( $row ),
+				'date'  => rtrim( $row['sidrena_datum'], '.' ),
+				'id'    => $row['id'],
+			);
+		}
+	}
+
+	/**
+	 * The rows Status asks about: all()'s when this request already has them (the save's message: save() leaves them),
+	 * otherwise only the stored services, each as all() gives it, in their order (CX-SID-243). They are read once past the
+	 * options cache, as stored_state() reads, and kept for this request; nothing else of the catalog is: all() leaves the
+	 * whole catalog in the options cache and a normalized copy of every row, and on a big manual catalog (55,000 rows: a
+	 * 301 MB peak) Status ran out of memory at 256M only to find its few services. The same pass gives bad_dates() its
+	 * answer (CX-SID-244): a row whose own date is not a real date is normalized alone, counted and let go. Here the other
+	 * rows go before any is normalized: the peak is the stored value while it is unserialized.
+	 *
+	 * @return array<int, array<string, string>>
+	 */
+	private function status_rows() {
+		global $wpdb;
+
+		if ( null !== $this->cached_all ) {
+			return $this->cached_all;
+		}
+		if ( null !== $this->status_rows ) {
+			return $this->status_rows;
+		}
+		$raw = $this->stored_raw();
+		$wpdb->flush(); // $wpdb's own copies of that row (its last result) go now, before the value is unserialized
+		$stored = null === $raw ? array() : maybe_unserialize( $raw );
+		unset( $raw );
+		$keep = array();
+		$bad  = array( 'count' => 0, 'first' => array() );
+		foreach ( is_array( $stored ) ? $stored : array() as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$service = 'usluga' === $this->row_vrsta( $row );
+			// The raw date is enough to pass over a goods row: a date real before sanitizing is real after it. Any other
+			// row is judged on its clean row, as all() gives it (rows_from() takes each row on its own).
+			if ( ! $service && CX_Sidrena_Money::is_real_date( isset( $row['sidrena_datum'] ) && is_scalar( $row['sidrena_datum'] ) ? $row['sidrena_datum'] : '' ) ) {
+				continue;
+			}
+			foreach ( $this->rows_from( array( $row ) ) as $clean ) {
+				if ( $service ) {
+					$keep[] = $clean;
+				}
+				$this->add_bad_date( $bad, $clean );
+			}
+		}
+		unset( $stored, $row, $clean );
+		$this->status_rows = $keep;
+		$this->status_bad  = $bad;
+
+		return $this->status_rows;
 	}
 
 	/**
@@ -1610,7 +1729,9 @@ class CX_Sidrena_Catalog {
 	 * (Rook 5244 c), is the frozen catalog.
 	 */
 	private function forget_cached_catalog() {
-		$this->cached_all = null;
+		$this->cached_all  = null;
+		$this->status_rows = null;
+		$this->status_bad  = null;
 		wp_cache_delete( self::OPTION_KEY, 'options' );
 		$all = wp_cache_get( 'alloptions', 'options' );
 		if ( is_array( $all ) && isset( $all[ self::OPTION_KEY ] ) ) { // a catalog stored autoloaded by an older version
@@ -1829,6 +1950,94 @@ class CX_Sidrena_Catalog {
 	}
 
 	/**
+	 * In which price lists a manual row is, for its price history (CX-SID-237): the rule the build uses
+	 * (collect_rows_now(), belongs_to_webshop(), belongs_to_outlet()), worked out once for the places as they are now.
+	 * The answer for a row is what the history's poslovnica column gets:
+	 * - a row with its own poslovnica: that field, as before (it is in that place's list only);
+	 * - without WooCommerce, a row of the webshop picked on a place's card, or a row of the webshop while a place has all
+	 *   of the webshop's rows (dodjela 'svi'): those places' codes in the places' order, separated by commas, with
+	 *   'webshop' first when the row is also in the webshop's list (a code is never 'webshop': normalize_oznaka());
+	 * - otherwise (only the webshop's list; with WooCommerce, where a place picks WooCommerce products and a manual row
+	 *   is a place's only by its own field, CX-SID-74 N2; one price list for all places, CX-SID-113): the field, as before.
+	 * At most 191 characters, the column's size: whole codes only, the rest counted as ",+N".
+	 *
+	 * @return callable(array<string, string>): string
+	 */
+	public function history_lists() {
+		$field = static function ( $row ) {
+			return isset( $row['poslovnica'] ) ? (string) $row['poslovnica'] : '';
+		};
+		if ( CX_Sidrena_Plugin::woocommerce_active() || ! class_exists( 'CX_Sidrena_Poslovnice' ) || CX_Sidrena_Settings::instance()->is_isti_cjenik() ) {
+			return $field;
+		}
+		$places   = CX_Sidrena_Poslovnice::instance();
+		$ids      = static function ( $list ) {
+			$out = array();
+			foreach ( (array) $list as $id ) {
+				$id = preg_replace( '/\D/', '', (string) $id );
+				if ( is_string( $id ) && '' !== $id ) {
+					$out[ $id ] = true;
+				}
+			}
+			return $out;
+		};
+		$taken = $ids( array_keys( $places->assigned_ids_lookup() ) ); // picked on a card: off the webshop's list
+		$cards = array();
+		foreach ( $places->all() as $place ) {
+			$code = CX_Sidrena_Settings::instance()->normalize_oznaka( isset( $place['oznaka'] ) ? $place['oznaka'] : '' );
+			if ( '' !== $code ) {
+				$cards[] = array( $code, 'svi' === $places->dodjela( $place ), $ids( isset( $place['products'] ) ? $place['products'] : array() ) );
+			}
+		}
+		$self = $this;
+
+		return static function ( $row ) use ( $self, $field, $taken, $cards ) {
+			if ( ! is_array( $row ) || '' !== $self->row_poslovnica( $row ) ) {
+				return $field( $row );
+			}
+			$id    = isset( $row['id'] ) ? (string) preg_replace( '/\D/', '', (string) $row['id'] ) : '';
+			$web   = $self->belongs_to_webshop( $row, $taken );
+			$codes = array();
+			foreach ( $cards as $card ) {
+				if ( $card[1] ? $web : ( '' !== $id && isset( $card[2][ $id ] ) ) ) {
+					$codes[] = $card[0];
+				}
+			}
+			if ( ! $codes ) {
+				return $field( $row );
+			}
+			if ( $web ) {
+				array_unshift( $codes, 'webshop' );
+			}
+
+			return self::codes_within( $codes, 191 );
+		};
+	}
+
+	/**
+	 * Codes joined by commas within $max characters: whole codes only, those left out counted as ",+N" (CX-SID-237).
+	 *
+	 * @param array<int, string> $codes Codes.
+	 * @param int                $max   Characters.
+	 * @return string
+	 */
+	public static function codes_within( $codes, $max ) {
+		$all = implode( ',', $codes );
+		if ( strlen( $all ) <= $max ) {
+			return $all;
+		}
+		for ( $keep = count( $codes ) - 1; $keep >= 0; $keep-- ) {
+			$text = implode( ',', array_slice( $codes, 0, $keep ) );
+			$text = ( '' === $text ? '' : $text . ',' ) . '+' . ( count( $codes ) - $keep );
+			if ( strlen( $text ) <= $max ) {
+				return $text;
+			}
+		}
+
+		return '+' . count( $codes );
+	}
+
+	/**
 	 * Catalog rows for one public feed.
 	 *
 	 * @param bool               $missing_only Empty sidrena only.
@@ -1895,17 +2104,33 @@ class CX_Sidrena_Catalog {
 	}
 
 	/**
-	 * Next unused numeric id.
+	 * Next unused numeric id: above every row being saved, every row stored before the save (one deleted in it too) and
+	 * every manual row the price history names (CX-SID-238).
 	 *
-	 * @param array<int, array<string, string>> $rows Rows.
+	 * @param array<int, array<string, string>> $rows   Rows.
+	 * @param array<int, array<string, string>> $stored The rows stored before the save.
 	 * @return int
 	 */
-	private function next_id( $rows ) {
+	private function next_id( $rows, $stored = array() ) {
 		$max = 0;
-		foreach ( $rows as $row ) {
+		foreach ( array_merge( $rows, $stored ) as $row ) {
 			$id = isset( $row['id'] ) ? (int) $row['id'] : 0;
 			if ( $id > $max ) {
 				$max = $id;
+			}
+		}
+
+		// CX-SID-238: an id the manual rows' history has is never given again, so 'history d<id>' never mixes two rows
+		// (the history stays after uninstall and purge, the catalog does not). Any such id counts, however far above the
+		// catalog: a row made before 135 has no history, so the gap says nothing (Argus MUST-1/2, Rook 5693). Only an id
+		// that is not a whole number up to HISTORY_ID_LIMIT is not used: the rule above, and a line in the PHP log.
+		$hist = class_exists( 'CX_Sidrena_History' ) ? CX_Sidrena_History::catalog_max_item() : null;
+		if ( null !== $hist ) {
+			$digits = ltrim( $hist, '0' );
+			if ( ! preg_match( '/^\d+$/', $hist ) || strlen( $digits ) > 10 || (int) $digits > self::HISTORY_ID_LIMIT ) {
+				error_log( sprintf( 'CX Sidrena: the manual rows history names id %s, above %d; new rows start at %d.', substr( $hist, 0, 40 ), self::HISTORY_ID_LIMIT, $max + 1 ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+			} elseif ( (int) $digits > $max ) {
+				$max = (int) $digits;
 			}
 		}
 

@@ -24,6 +24,13 @@ class CX_Sidrena_Feed_Rows {
 	const OTHER_CODE_KEYS = array( '_global_unique_id', '_gtin', '_ean', '_upc', '_isbn', '_barcode', 'barcode', '_alg_ean', '_wpm_gtin_code', 'hwp_product_gtin' );
 
 	/**
+	 * How many products' meta a build reads at once and holds in WordPress's object cache (CX-SID-221). Once their rows
+	 * are built, that meta leaves the cache again (forget_meta()). Before, every product's meta stayed until the end of
+	 * the request: on S14 (1343 products, ~245 meta rows each, mostly oEmbed caches) that was ~230 MB of a 256 MB limit.
+	 */
+	const META_BATCH = 25;
+
+	/**
 	 * Singleton.
 	 *
 	 * @var self|null
@@ -228,29 +235,35 @@ class CX_Sidrena_Feed_Rows {
 					break;
 				}
 
-				update_meta_cache( 'post', $ids );
+				// The meta of META_BATCH products at a time, out of the cache again once their rows are built (CX-SID-221).
+				foreach ( array_chunk( $ids, self::META_BATCH ) as $chunk ) {
+					update_meta_cache( 'post', $chunk );
 
-				foreach ( $ids as $product_id ) {
-					$product = wc_get_product( $product_id );
-					if ( ! $product ) {
-						continue;
-					}
-
-					if ( $product->is_type( 'variable' ) || $product->is_type( 'variable-subscription' ) ) {
-						$children = $product->get_children();
-						if ( ! empty( $children ) ) {
-							update_meta_cache( 'post', $children );
+					foreach ( $chunk as $product_id ) {
+						$product = wc_get_product( $product_id );
+						if ( ! $product ) {
+							continue;
 						}
-						foreach ( $children as $variation_id ) {
-							$variation = wc_get_product( $variation_id );
-							if ( $variation ) {
-								$this->maybe_add_row( $rows, $variation, $meta, $missing_only, $public );
+
+						if ( $product->is_type( 'variable' ) || $product->is_type( 'variable-subscription' ) ) {
+							$children = $product->get_children();
+							if ( ! empty( $children ) ) {
+								update_meta_cache( 'post', $children );
 							}
+							foreach ( $children as $variation_id ) {
+								$variation = wc_get_product( $variation_id );
+								if ( $variation ) {
+									$this->maybe_add_row( $rows, $variation, $meta, $missing_only, $public );
+								}
+							}
+							$this->forget_meta( $children );
+							continue;
 						}
-						continue;
+
+						$this->maybe_add_row( $rows, $product, $meta, $missing_only, $public );
 					}
 
-					$this->maybe_add_row( $rows, $product, $meta, $missing_only, $public );
+					$this->forget_meta( $chunk );
 				}
 
 				if ( count( $ids ) < CX_Sidrena_Export::BATCH_SIZE ) {
@@ -358,46 +371,72 @@ class CX_Sidrena_Feed_Rows {
 			return array();
 		}
 
-		update_meta_cache( 'post', array_map( 'intval', array_keys( $lookup ) ) );
-
 		$meta = CX_Sidrena_Product_Meta::instance();
 		$rows = array();
 		$seen = array();
 
-		foreach ( array_keys( $lookup ) as $id ) {
-			$product = wc_get_product( (int) $id );
-			if ( ! $product ) {
-				continue;
+		// As collect_woo_rows(): the meta of META_BATCH products at a time, out of the cache again after their rows
+		// (CX-SID-221). Before, the meta of every picked product was read at once and stayed.
+		foreach ( array_chunk( array_map( 'intval', array_keys( $lookup ) ), self::META_BATCH ) as $chunk ) {
+			update_meta_cache( 'post', $chunk );
+			$parents = array();
+
+			foreach ( $chunk as $id ) {
+				$product = wc_get_product( $id );
+				if ( ! $product ) {
+					continue;
+				}
+
+				if ( $product->is_type( 'variable' ) || $product->is_type( 'variable-subscription' ) ) {
+					$children = $product->get_children();
+					if ( ! empty( $children ) ) {
+						update_meta_cache( 'post', $children );
+					}
+					foreach ( $children as $variation_id ) {
+						$variation_id = (int) $variation_id;
+						if ( isset( $seen[ $variation_id ] ) ) {
+							continue;
+						}
+						$seen[ $variation_id ] = true;
+						$variation             = wc_get_product( $variation_id );
+						if ( $variation ) {
+							$this->maybe_add_row( $rows, $variation, $meta, $missing_only, $public );
+						}
+					}
+					$this->forget_meta( $children );
+					continue;
+				}
+
+				// A variation picked by itself: WooCommerce read its parent's meta too.
+				if ( $product->get_parent_id() ) {
+					$parents[] = (int) $product->get_parent_id();
+				}
+				$product_id = (int) $product->get_id();
+				if ( isset( $seen[ $product_id ] ) ) {
+					continue;
+				}
+				$seen[ $product_id ] = true;
+				$this->maybe_add_row( $rows, $product, $meta, $missing_only, $public );
 			}
 
-			if ( $product->is_type( 'variable' ) || $product->is_type( 'variable-subscription' ) ) {
-				$children = $product->get_children();
-				if ( ! empty( $children ) ) {
-					update_meta_cache( 'post', $children );
-				}
-				foreach ( $children as $variation_id ) {
-					$variation_id = (int) $variation_id;
-					if ( isset( $seen[ $variation_id ] ) ) {
-						continue;
-					}
-					$seen[ $variation_id ] = true;
-					$variation             = wc_get_product( $variation_id );
-					if ( $variation ) {
-						$this->maybe_add_row( $rows, $variation, $meta, $missing_only, $public );
-					}
-				}
-				continue;
-			}
-
-			$product_id = (int) $product->get_id();
-			if ( isset( $seen[ $product_id ] ) ) {
-				continue;
-			}
-			$seen[ $product_id ] = true;
-			$this->maybe_add_row( $rows, $product, $meta, $missing_only, $public );
+			$this->forget_meta( array_merge( $chunk, $parents ) );
 		}
 
 		return $rows;
+	}
+
+	/**
+	 * Drop these posts' meta from WordPress's object cache once their rows are built (CX-SID-221), so a build holds the
+	 * meta of META_BATCH products, not of the whole catalog. With a persistent object cache (Redis, Memcached) it leaves
+	 * that cache too: the next reader of such a product reads its meta from the database once, in one query, and the
+	 * cache has it again. Nothing is read wrong for it, only once more (Rook 5428).
+	 *
+	 * @param array<int, int|string> $ids Post ids.
+	 */
+	private function forget_meta( $ids ) {
+		if ( array() !== $ids ) {
+			wp_cache_delete_multiple( array_map( 'intval', $ids ), 'post_meta' );
+		}
 	}
 
 	/**

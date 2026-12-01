@@ -594,6 +594,14 @@ class CX_Sidrena_Poslovnice {
 				$taken[ self::code_key( $row['oznaka'] ) ] = 'kept';
 			}
 		}
+		// Codes only old price lists in the archive have (an earlier webshop code, a deleted place's; also one deleted in
+		// this save): a new or changed code may not take one, or that place would show those price lists in its archive,
+		// which groups by code (CX-SID-149). An unchanged code with files of its own stays above. Also for an empty code.
+		foreach ( array_keys( $this->published_oznake() ) as $code ) {
+			if ( ! isset( $taken[ self::code_key( $code ) ] ) ) {
+				$taken[ self::code_key( $code ) ] = 'arhiva';
+			}
+		}
 
 		$errors = array();
 		$out    = array();
@@ -626,7 +634,7 @@ class CX_Sidrena_Poslovnice {
 			} elseif ( '' !== $typed ) {
 				$oznaka = strtoupper( $typed );
 				if ( isset( $taken[ self::code_key( $oznaka ) ] ) ) {
-					$errors[] = 'oznaka:' . $n;
+					$errors[] = ( 'arhiva' === $taken[ self::code_key( $oznaka ) ] ? 'arhiva:' : 'oznaka:' ) . $n;
 				}
 				$taken[ self::code_key( $oznaka ) ] = $n;
 			}
@@ -689,10 +697,8 @@ class CX_Sidrena_Poslovnice {
 			return new WP_Error( 'cx_outlet_error', implode( '|', $errors ) );
 		}
 
-		// Empty codes: the next free number, never one the webshop, a place or the archive (a deleted place's files) has.
-		foreach ( array_keys( $this->published_oznake() ) as $code ) {
-			$taken[ self::code_key( $code ) ] = 'archive';
-		}
+		// Empty codes: the next free number, never one the webshop, a place or the archive (a deleted place's files) has
+		// (the archive's codes are in $taken from above).
 		$next = 2;
 		foreach ( $out as $i => $row ) {
 			if ( '' !== $row['oznaka'] ) {

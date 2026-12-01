@@ -231,20 +231,32 @@ class CX_Sidrena_Admin_Status {
 		// own lowest price: the customer sees that one, and ours could contradict it.
 		if ( function_exists( 'wc_get_product_ids_on_sale' ) && function_exists( 'cx_sidrena_n30_prior' ) ) {
 			$remind = class_exists( 'CX_Sidrena_Compat' ) && ! CX_Sidrena_Compat::lowest_price_plugin_active();
+			// WooCommerce reads ALL meta of each product it loads (and of a size's parent) into the object cache, where it
+			// stayed to the end of the request: a sale on the whole of S14 was ~220 MB (CX-SID-217). Each item's meta leaves
+			// the cache once it is read; a parent's when the next item has another parent, so its sizes read it once.
+			$parent = 0;
 			foreach ( wc_get_product_ids_on_sale() as $sid ) {
 				$sid = (int) $sid;
 				if ( ! isset( $out['rows'][ $sid ] ) ) {
 					continue; // a variable parent, a draft, or an item without a price
 				}
+				$of = (int) $out['rows'][ $sid ]->post_parent;
+				if ( $parent && $of !== $parent ) {
+					self::forget_meta( $parent );
+				}
+				$parent  = $of;
 				$product = wc_get_product( $sid );
-				if ( ! $product || ! $product->is_on_sale() ) {
-					continue;
+				if ( $product && $product->is_on_sale() ) {
+					$out['on_sale']++;
+					$low = $remind ? (string) cx_sidrena_n30_prior( $product ) : '';
+					if ( '' !== $low && (float) $product->get_sale_price() >= (float) $low ) {
+						$out['n30_reminder'][] = $sid;
+					}
 				}
-				$out['on_sale']++;
-				$low = $remind ? (string) cx_sidrena_n30_prior( $product ) : '';
-				if ( '' !== $low && (float) $product->get_sale_price() >= (float) $low ) {
-					$out['n30_reminder'][] = $sid;
-				}
+				self::forget_meta( $sid );
+			}
+			if ( $parent ) {
+				self::forget_meta( $parent );
 			}
 		}
 
@@ -269,6 +281,17 @@ class CX_Sidrena_Admin_Status {
 		$ids = get_option( self::TWO_CAT_OK, array() );
 
 		return is_array( $ids ) ? array_map( 'intval', $ids ) : array();
+	}
+
+	/**
+	 * Drop one post's meta from WordPress's object cache once scan() has read it (CX-SID-217). With a persistent object
+	 * cache (Redis, Memcached) it leaves that cache too: the next reader reads it from the database once, in one query,
+	 * and the cache has it again (Rook 5428, the same rule as CX-SID-221).
+	 *
+	 * @param int $id Post id.
+	 */
+	private static function forget_meta( $id ) {
+		wp_cache_delete( (int) $id, 'post_meta' );
 	}
 
 	/**

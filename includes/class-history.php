@@ -772,6 +772,9 @@ KEY ref (ref)
 			$src    = self::source();
 			$now    = time();
 			$user   = get_current_user_id();
+			// In which price lists each row is (CX-SID-237), worked out once for this save: a row of the webshop picked on
+			// a place's card is in that place's list, not only in the webshop's, and its poslovnica field says ''.
+			$lists  = CX_Sidrena_Catalog::instance()->history_lists();
 			$before = array();
 			foreach ( $old as $row ) {
 				if ( is_array( $row ) && isset( $row['id'] ) && '' !== (string) $row['id'] ) {
@@ -804,7 +807,7 @@ KEY ref (ref)
 						$last[ $key ] = $v;
 					}
 				}
-				if ( ! $push( self::catalog_row( $id, $row, self::DELETED_KEY, $last ? wp_json_encode( $last ) : null, null, $src, $now, $user ) ) ) {
+				if ( ! $push( self::catalog_row( $id, $row, self::DELETED_KEY, $last ? wp_json_encode( $last ) : null, null, $src, $now, $user, $lists ) ) ) {
 					return;
 				}
 			}
@@ -817,7 +820,7 @@ KEY ref (ref)
 				foreach ( self::CATALOG_KEYS as $key => $field ) {
 					$o = null === $was ? null : self::value( isset( $was[ $field ] ) ? $was[ $field ] : null );
 					$n = self::value( isset( $row[ $field ] ) ? $row[ $field ] : null );
-					if ( ! self::same( $key, $o, $n ) && ! $push( self::catalog_row( $id, $row, $key, $o, $n, $src, $now, $user ) ) ) {
+					if ( ! self::same( $key, $o, $n ) && ! $push( self::catalog_row( $id, $row, $key, $o, $n, $src, $now, $user, $lists ) ) ) {
 						return;
 					}
 				}
@@ -837,9 +840,10 @@ KEY ref (ref)
 	 * @param array<string,mixed> $src   From source().
 	 * @param int                 $now   Time of the save.
 	 * @param int                 $user  Who saved.
+	 * @param callable            $lists In which price lists the row is (CX_Sidrena_Catalog::history_lists()).
 	 * @return array<string,mixed>
 	 */
-	private static function catalog_row( $id, $row, $key, $old, $new, $src, $now, $user ) {
+	private static function catalog_row( $id, $row, $key, $old, $new, $src, $now, $user, $lists ) {
 		$context = $src['context'];
 		$cut     = static function ( $text, $n ) {
 			return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, $n ) : substr( $text, 0, $n );
@@ -847,7 +851,7 @@ KEY ref (ref)
 
 		return array(
 			'item_id'    => (int) $id,
-			'poslovnica' => $cut( isset( $row['poslovnica'] ) ? (string) $row['poslovnica'] : '', 191 ),
+			'poslovnica' => $cut( (string) $lists( $row ), 191 ),
 			'naziv'      => isset( $row['naziv'] ) ? (string) $row['naziv'] : '',
 			'meta_key'   => $key, // phpcs:ignore WordPress.DB.SlowDBQuery
 			'old_value'  => $old,
@@ -1498,6 +1502,32 @@ KEY ref (ref)
 		$wpdb->suppress_errors( $suppress );
 
 		return is_array( $rows ) ? array_reverse( $rows ) : array();
+	}
+
+	/**
+	 * The highest manual row id the manual rows' history has (CX-SID-238), as the database gives it: only the keys that
+	 * history writes (CATALOG_KEYS and DELETED_KEY), so another kind of row never moves a new manual row's id (Rook 5486).
+	 * It reads the key item_changed from its highest item_id down and stops at the first such row (Rook 5694: not the
+	 * whole table; the table holds only those keys, so that is the first row it reads). Null when there is no such row,
+	 * the table is not there or the query fails: the caller keeps its own rule.
+	 *
+	 * @return string|null
+	 */
+	public static function catalog_max_item() {
+		global $wpdb;
+
+		$keys     = array_merge( array_keys( self::CATALOG_KEYS ), array( self::DELETED_KEY ) );
+		$in       = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
+		$table    = self::catalog_table();
+		$suppress = $wpdb->suppress_errors( true );
+		$max      = $wpdb->get_var( $wpdb->prepare( "SELECT item_id FROM {$table} WHERE meta_key IN ({$in}) ORDER BY item_id DESC LIMIT 1", $keys ) ); // phpcs:ignore WordPress.DB
+		$err      = (string) $wpdb->last_error;
+		$wpdb->suppress_errors( $suppress );
+		if ( '' !== $err || null === $max ) {
+			return null;
+		}
+
+		return (string) $max;
 	}
 
 	/**
