@@ -379,8 +379,9 @@ class CX_Sidrena_Admin {
 			return array();
 		}
 		if ( '1' === $part ) {
-			$oib = self::oib_notice();
-			return array( array( 'success', null !== $oib && 'error' === $oib[0] ? __( 'Other settings saved.', 'cx-sidrena' ) : __( 'Settings saved.', 'cx-sidrena' ) ) );
+			$oib     = self::oib_notice();
+			$refused = ( null !== $oib && 'error' === $oib[0] ) || null !== self::dates_error_notice();
+			return array( array( 'success', $refused ? __( 'Other settings saved.', 'cx-sidrena' ) : __( 'Settings saved.', 'cx-sidrena' ) ) );
 		}
 		if ( 'outlets' === $part ) {
 			return array( array( 'success', __( 'Outlets saved.', 'cx-sidrena' ) ) );
@@ -683,8 +684,9 @@ class CX_Sidrena_Admin {
 		}
 
 		$replacement = CX_Sidrena_Settings::bazna_replacement( $prefix );
-		$use_url     = wp_nonce_url( add_query_arg( 'sidrena_cijena_use_bazna', '1' ), 'sidrena_cijena_use_bazna' );
-		$keep_url    = wp_nonce_url( add_query_arg( 'sidrena_cijena_dismiss_prefix', '1' ), 'sidrena_cijena_dismiss_prefix' );
+		$here     = remove_query_arg( array_merge( wp_removable_query_args(), array( 'cx_outlet_error' ) ) );
+		$use_url  = wp_nonce_url( add_query_arg( 'sidrena_cijena_use_bazna', '1', $here ), 'sidrena_cijena_use_bazna' );
+		$keep_url = wp_nonce_url( add_query_arg( 'sidrena_cijena_dismiss_prefix', '1', $here ), 'sidrena_cijena_dismiss_prefix' );
 
 		echo '<p class="description cx-settings__advice">';
 		echo esc_html(

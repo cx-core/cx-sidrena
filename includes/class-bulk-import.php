@@ -836,7 +836,7 @@ class CX_Sidrena_Bulk_Import {
 	}
 
 	private function special_form_flag_field( $fields ) {
-		return CX_Sidrena_Import_Parse::instance()->guess_named_field( $fields, array( 'poseban_oblik' ) );
+		return CX_Sidrena_Import_Parse::instance()->guess_named_field( $fields, array( 'posebni_oblik_prodaje', 'poseban_oblik' ) );
 	}
 
 	private function special_form_unnamed( $row, $flag_field, $oblik ) {

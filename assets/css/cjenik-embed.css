@@ -12,6 +12,7 @@
 }
 
 .sidrena-cjenik .cjenik-search input {
+	box-sizing: border-box;
 	width: 100%;
 	max-width: 360px;
 	padding: 10px 14px;
@@ -75,7 +76,8 @@
 .sidrena-cjenik .cjenik-table-wrap[hidden],
 .sidrena-cjenik .cjenik-usluge-title[hidden],
 .sidrena-cjenik .cjenik-upit-title[hidden],
-.sidrena-cjenik .cjenik-upit-note[hidden] {
+.sidrena-cjenik .cjenik-upit-note[hidden],
+.sidrena-cjenik .cjenik-empty-filter[hidden] {
 	display: none !important;
 }
 
@@ -229,7 +231,7 @@
 		font-size: 0.72rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: #6b7c86;
+		color: #5b6b76;
 		margin-bottom: 2px;
 	}
 
@@ -264,7 +266,7 @@
 		font-size: 0.72rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: #6b7c86;
+		color: #5b6b76;
 		margin-bottom: 2px;
 	}
 }
@@ -300,7 +302,7 @@
 	font-size: 0.72rem;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: #6b7c86;
+	color: #5b6b76;
 	margin-bottom: 2px;
 }
 
@@ -335,6 +337,6 @@
 	font-size: 0.72rem;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: #6b7c86;
+	color: #5b6b76;
 	margin-bottom: 2px;
 }

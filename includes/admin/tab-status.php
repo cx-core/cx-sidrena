@@ -129,7 +129,7 @@ $fmt_time  = function ( $ts ) {
 		<div class="cx-status__banner cx-status__banner--green" id="cx-status-all-set" role="status"<?php echo ( $display && $display['missed'] ) ? ' hidden' : ''; ?>>
 			<p class="cx-status__headline">
 				<?php echo esc_html__( 'All set. Every product has a bazna cijena.', 'cx-sidrena' ); ?>
-				<?php if ( $feed ) : ?>
+				<?php if ( $feed && $export->live_published() ) : ?>
 					<?php  ?>
 					<?php echo esc_html( sprintf( __( 'Price list updated %s.', 'cx-sidrena' ), $fmt_time( $feed ) ) ); ?>
 				<?php endif; ?>

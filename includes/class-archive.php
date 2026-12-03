@@ -214,7 +214,9 @@ class CX_Sidrena_Archive {
 		}
 
 		if ( null !== $newest && $this->is_current( $newest, $body, $format, $outlet, $timestamp, $vrsta ) ) {
-			if ( ! file_exists( $live ) || hash_file( 'sha256', $live ) !== hash_file( 'sha256', $newest['path'] ) ) {
+			clearstatcache( true, $live );
+			$have = file_exists( $live ) ? @hash_file( 'sha256', $live ) : false;
+			if ( false === $have || $have !== hash_file( 'sha256', $newest['path'] ) ) {
 				if ( ! $ff->copy_atomic( $newest['path'], $live ) ) {
 					return new WP_Error( 'sidrena_xml_write', __( 'The public price list could not be saved.', 'cx-sidrena' ) );
 				}

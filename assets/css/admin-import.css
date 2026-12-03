@@ -769,3 +769,10 @@
 		padding: 20px;
 	}
 }
+
+@media screen and (max-width: 782px) {
+	#cx-import.cx-ui .cx-dialog__consent input[type="checkbox"],
+	#cx-import.cx-ui .cx-uvoz__consent input[type="checkbox"] {
+		flex: none;
+	}
+}

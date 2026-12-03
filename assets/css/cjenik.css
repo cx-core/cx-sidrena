@@ -89,6 +89,7 @@ h1 {
 }
 
 .cjenik-search input {
+	box-sizing: border-box;
 	width: 100%;
 	max-width: 360px;
 	padding: 10px 14px;
@@ -150,7 +151,8 @@ h1 {
 .cjenik-table-wrap[hidden],
 .cjenik-usluge-title[hidden],
 .cjenik-upit-title[hidden],
-.cjenik-upit-note[hidden] {
+.cjenik-upit-note[hidden],
+.cjenik-empty-filter[hidden] {
 	display: none !important;
 }
 
@@ -309,7 +311,7 @@ a {
 		font-size: 0.72rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: #6b7c86;
+		color: #5b6b76;
 		margin-bottom: 2px;
 	}
 
@@ -344,7 +346,7 @@ a {
 		font-size: 0.72rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: #6b7c86;
+		color: #5b6b76;
 		margin-bottom: 2px;
 	}
 }
@@ -380,7 +382,7 @@ a {
 	font-size: 0.72rem;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: #6b7c86;
+	color: #5b6b76;
 	margin-bottom: 2px;
 }
 
@@ -415,6 +417,6 @@ a {
 	font-size: 0.72rem;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: #6b7c86;
+	color: #5b6b76;
 	margin-bottom: 2px;
 }

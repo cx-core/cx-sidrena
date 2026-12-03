@@ -8,9 +8,9 @@ class CX_Sidrena_Feed_Files {
 
 	const LEGACY_SEARCH_SCRIPT = "<script>(function(){\nvar root=document.getElementById(\"sidrena-cjenik-dom-7f3a9c\");";
 
-	const COLUMNS_ROBA = array( 'naziv', 'sifra', 'marka', 'neto_kolicina', 'jedinica_mjere', 'maloprodajna_cijena', 'poseban_oblik', 'cijena_jedinice_mjere', 'barkod', 'ean_barkod', 'bazna_cijena' );
+	const COLUMNS_ROBA = array( 'naziv', 'sifra', 'marka', 'neto_kolicina', 'jedinica_mjere', 'maloprodajna_cijena', 'posebni_oblik_prodaje', 'cijena_za_jedinicu_mjere', 'barkod', 'ean_barkod', 'bazna_cijena' );
 
-	const COLUMNS_USLUGA = array( 'naziv', 'maloprodajna_cijena', 'poseban_oblik', 'bazna_cijena' );
+	const COLUMNS_USLUGA = array( 'naziv', 'maloprodajna_cijena', 'posebni_oblik_prodaje', 'bazna_cijena' );
 
 	const COLUMNS_ADMIN = array( 'id', 'vrsta', 'naziv_posebnog_oblika', 'sidrena_datum' );
 
@@ -145,7 +145,7 @@ class CX_Sidrena_Feed_Files {
 	}
 
 	public function csv_price_keys() {
-		return array( 'cijena_redovna', 'cijena_akcijska', 'cijena_jedinice_mjere', 'maloprodajna_cijena', 'sidrena_cijena', 'bazna_cijena', 'neto_kolicina' );
+		return array( 'cijena_redovna', 'cijena_akcijska', 'cijena_jedinice_mjere', 'cijena_za_jedinicu_mjere', 'maloprodajna_cijena', 'sidrena_cijena', 'bazna_cijena', 'neto_kolicina' );
 	}
 
 	public function csv_amount( $value ) {
@@ -199,17 +199,17 @@ class CX_Sidrena_Feed_Files {
 		$codes = $this->row_codes( $row );
 
 		return array(
-			'naziv'                 => $value( 'naziv' ),
-			'sifra'                 => $value( 'sku' ),
-			'marka'                 => $value( 'marka' ),
-			'neto_kolicina'         => $value( 'neto_kolicina' ),
-			'jedinica_mjere'        => $value( 'jedinica_mjere' ),
-			'maloprodajna_cijena'   => $value( 'maloprodajna_cijena' ),
-			'poseban_oblik'         => 'da' === $value( 'poseban_oblik' ) ? 'DA' : 'NE',
-			'cijena_jedinice_mjere' => $value( 'cijena_jedinice_mjere' ),
-			'barkod'                => $codes['barkod'],
-			'ean_barkod'            => $codes['ean_barkod'],
-			'bazna_cijena'          => $value( 'sidrena_cijena' ),
+			'naziv'                    => $value( 'naziv' ),
+			'sifra'                    => $value( 'sku' ),
+			'marka'                    => $value( 'marka' ),
+			'neto_kolicina'            => $value( 'neto_kolicina' ),
+			'jedinica_mjere'           => $value( 'jedinica_mjere' ),
+			'maloprodajna_cijena'      => $value( 'maloprodajna_cijena' ),
+			'posebni_oblik_prodaje'    => 'da' === $value( 'poseban_oblik' ) ? 'DA' : 'NE',
+			'cijena_za_jedinicu_mjere' => $value( 'cijena_jedinice_mjere' ),
+			'barkod'                   => $codes['barkod'],
+			'ean_barkod'               => $codes['ean_barkod'],
+			'bazna_cijena'             => $value( 'sidrena_cijena' ),
 		);
 	}
 

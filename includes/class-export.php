@@ -35,7 +35,7 @@ class CX_Sidrena_Export {
 	const RETRY_OPTION     = 'cx_sidrena_rebuild_fails';
 	const RETRY_DELAYS     = array( 300, 900, 3600 );
 	const AWAIT_BAZNA      = 'cx_sidrena_await_bazna';
-	const FEED_LAYOUT      = '030';
+	const FEED_LAYOUT      = '043';
 
 	private static $instance = null;
 
