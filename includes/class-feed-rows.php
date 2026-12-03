@@ -111,7 +111,7 @@ class CX_Sidrena_Feed_Rows {
 	 * - no retail price, no row: a row the consumer cannot read a price from is not in the price list;
 	 * - the bazna date only next to a bazna;
 	 * - poseban_oblik: da when the row is in a special form of sale, ne otherwise (art. 3(2) of the Pravilnik o cjeniku,
-	 *   NN 132/2026-1584; the file writes it DA|NE, CX_Sidrena_Feed_Files::legal_row()).
+	 *   NN 132/2026-1584; the file writes it DA|NE as posebni_oblik_prodaje, CX_Sidrena_Feed_Files::legal_row()).
 	 *
 	 * @param array<int, array<string, string>> $rows Public rows.
 	 * @return array<int, array<string, string>>

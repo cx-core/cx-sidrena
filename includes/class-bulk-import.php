@@ -286,8 +286,9 @@ class CX_Sidrena_Bulk_Import {
 			// CX-SID-134: a manual row's one code. Our own download has barkod before ean_barkod, so barkod is taken, and
 			// its empty cell falls back to ean_barkod (barcode_into()).
 			'barkod'          => array( 'barkod', 'barcode', 'ean', 'ean_barkod', 'gtin' ),
-			// Not 'poseban_oblik': since CX-SID-109 that column is DA/NE (is the retail price a special form's), never
-			// empty, so every row read as a sale (Argus 110-D; the rest is CX-SID-114).
+			// Not 'poseban_oblik' nor 'posebni_oblik_prodaje' (its name since CX-SID-277): since CX-SID-109 that column
+			// is DA/NE (is the retail price a special form's), never empty, so every row read as a sale (Argus 110-D; the
+			// rest is CX-SID-114). Names are matched exactly (guess_named_field()), so neither is one of these.
 			'oblik'           => array( 'naziv_posebnog_oblika', 'oblik', 'naziv_posebnog_oblika_prodaje' ),
 			'cjm'             => array( 'cjm', 'sidrena_cijena_cjm' ),
 			'cjm_suffix'      => array( 'cjm_suffix', 'cjm_dodatak', 'sidrena_cijena_cjm_suffix' ),
@@ -1065,14 +1066,14 @@ class CX_Sidrena_Bulk_Import {
 	}
 
 	/**
-	 * The column that says whether the retail price is a special form of sale's (poseban_oblik, DA/NE since CX-SID-109;
-	 * da/ne before), or ''.
+	 * The column that says whether the retail price is a special form of sale's (posebni_oblik_prodaje since
+	 * CX-SID-277, poseban_oblik in the files up to 0.4.2; DA/NE since CX-SID-109, da/ne before), or ''.
 	 *
 	 * @param array<int, string> $fields Header fields.
 	 * @return string
 	 */
 	private function special_form_flag_field( $fields ) {
-		return CX_Sidrena_Import_Parse::instance()->guess_named_field( $fields, array( 'poseban_oblik' ) );
+		return CX_Sidrena_Import_Parse::instance()->guess_named_field( $fields, array( 'posebni_oblik_prodaje', 'poseban_oblik' ) );
 	}
 
 	/**

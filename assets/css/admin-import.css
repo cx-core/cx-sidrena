@@ -799,3 +799,15 @@
 		padding: 20px;
 	}
 }
+
+/* ---------- up to 782 px: the consent boxes stay square (CX-SID-275) ---------- */
+/* WordPress makes a checkbox 25 x 25 for phones. In our flex consent labels the box was a flex item that may shrink,
+   so with the consent over several lines it shrank to its 16 px min-width and stayed 25 high, a tall narrow box, and
+   the tick (made for 25) stuck out on its right. Both consents of this screen (Bazne cijene, Cjenik iz datoteke);
+   from 783 px the box is 16 x 16 and nothing here applies. The fill dialog on Status has its own rule (admin.css). */
+@media screen and (max-width: 782px) {
+	#cx-import.cx-ui .cx-dialog__consent input[type="checkbox"],
+	#cx-import.cx-ui .cx-uvoz__consent input[type="checkbox"] {
+		flex: none;
+	}
+}

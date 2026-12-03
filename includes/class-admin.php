@@ -514,9 +514,11 @@ class CX_Sidrena_Admin {
 			return array();
 		}
 		if ( '1' === $part ) {
-			// CX-SID-110: the OIB was not saved, and "Settings saved." next to the red said both.
-			$oib = self::oib_notice();
-			return array( array( 'success', null !== $oib && 'error' === $oib[0] ? __( 'Other settings saved.', 'cx-sidrena' ) : __( 'Settings saved.', 'cx-sidrena' ) ) );
+			// CX-SID-110: the OIB was not saved, and "Settings saved." next to the red said both. CX-SID-247: the same when
+			// the Dates were refused; the rest of the form is stored then too (CX_Sidrena_Admin_Save).
+			$oib     = self::oib_notice();
+			$refused = ( null !== $oib && 'error' === $oib[0] ) || null !== self::dates_error_notice();
+			return array( array( 'success', $refused ? __( 'Other settings saved.', 'cx-sidrena' ) : __( 'Settings saved.', 'cx-sidrena' ) ) );
 		}
 		if ( 'outlets' === $part ) {
 			return array( array( 'success', __( 'Outlets saved.', 'cx-sidrena' ) ) );
@@ -976,8 +978,13 @@ class CX_Sidrena_Admin {
 		}
 
 		$replacement = CX_Sidrena_Settings::bazna_replacement( $prefix );
-		$use_url     = wp_nonce_url( add_query_arg( 'sidrena_cijena_use_bazna', '1' ), 'sidrena_cijena_use_bazna' );
-		$keep_url    = wp_nonce_url( add_query_arg( 'sidrena_cijena_dismiss_prefix', '1' ), 'sidrena_cijena_dismiss_prefix' );
+		// CX-SID-256: right after a save or a build the address still has that action's arguments (WordPress takes them
+		// only out of the bar), and handle_prefix_choice() returns to the link's address, so the action's notices came
+		// back. The links leave out what WordPress removes (our filter adds ours) and cx_outlet_error, which
+		// admin-outlets.js removes itself (CX-SID-131).
+		$here     = remove_query_arg( array_merge( wp_removable_query_args(), array( 'cx_outlet_error' ) ) );
+		$use_url  = wp_nonce_url( add_query_arg( 'sidrena_cijena_use_bazna', '1', $here ), 'sidrena_cijena_use_bazna' );
+		$keep_url = wp_nonce_url( add_query_arg( 'sidrena_cijena_dismiss_prefix', '1', $here ), 'sidrena_cijena_dismiss_prefix' );
 
 		echo '<p class="description cx-settings__advice">';
 		echo esc_html(

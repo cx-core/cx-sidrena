@@ -13,7 +13,10 @@
 	display: block;
 }
 
+/* Padding and border inside the 360 px (CX-SID-265): a theme with normalize gives input[type=search] box-sizing:
+   content-box, and the box was then 390 px wide, past its place and past the edge of a 390 px phone. */
 .sidrena-cjenik .cjenik-search input {
+	box-sizing: border-box;
 	width: 100%;
 	max-width: 360px;
 	padding: 10px 14px;
@@ -74,11 +77,13 @@
 	display: none !important;
 }
 
-/* A table the search finds nothing in hides its frame and its heading (CX-SID-208): no theme's display brings them back. */
+/* A table the search finds nothing in hides its frame and its heading (CX-SID-208): no theme's display brings them back.
+   The same for the "no products" line (CX-SID-213): it is a p, and a theme's p { display: block } showed it always. */
 .sidrena-cjenik .cjenik-table-wrap[hidden],
 .sidrena-cjenik .cjenik-usluge-title[hidden],
 .sidrena-cjenik .cjenik-upit-title[hidden],
-.sidrena-cjenik .cjenik-upit-note[hidden] {
+.sidrena-cjenik .cjenik-upit-note[hidden],
+.sidrena-cjenik .cjenik-empty-filter[hidden] {
 	display: none !important;
 }
 
@@ -248,7 +253,7 @@
 		font-size: 0.72rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: #6b7c86;
+		color: #5b6b76;
 		margin-bottom: 2px;
 	}
 
@@ -283,7 +288,7 @@
 		font-size: 0.72rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: #6b7c86;
+		color: #5b6b76;
 		margin-bottom: 2px;
 	}
 }
@@ -322,7 +327,7 @@
 	font-size: 0.72rem;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: #6b7c86;
+	color: #5b6b76;
 	margin-bottom: 2px;
 }
 
@@ -357,6 +362,6 @@
 	font-size: 0.72rem;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: #6b7c86;
+	color: #5b6b76;
 	margin-bottom: 2px;
 }

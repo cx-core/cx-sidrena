@@ -376,7 +376,12 @@ class CX_Sidrena_Archive {
 		}
 
 		if ( null !== $newest && $this->is_current( $newest, $body, $format, $outlet, $timestamp, $vrsta ) ) {
-			if ( ! file_exists( $live ) || hash_file( 'sha256', $live ) !== hash_file( 'sha256', $newest['path'] ) ) {
+			// The live file's hash is read once, and a live file that cannot be read is one to copy. file_exists() may still
+			// say a file is there that a build of an earlier request removed (seen in Playground after "the same price list
+			// for all places" was switched off, CX-SID-207); hash_file() then warned for every place's live file.
+			clearstatcache( true, $live );
+			$have = file_exists( $live ) ? @hash_file( 'sha256', $live ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- false = copy it
+			if ( false === $have || $have !== hash_file( 'sha256', $newest['path'] ) ) {
 				if ( ! $ff->copy_atomic( $newest['path'], $live ) ) {
 					return new WP_Error( 'sidrena_xml_write', __( 'The public price list could not be saved.', 'cx-sidrena' ) );
 				}

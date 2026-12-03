@@ -1427,6 +1427,111 @@ a.cx-status__tile:focus {
 .cx-status__table td {
 	vertical-align: middle;
 }
+/* CX-SID-260: up to 782 px (WordPress's own break for phones, where its lists turn into rows too) "Needs attention" has
+   no columns: each product is one block across the width, its name, problem and button one under another (Norman's
+   shape). A table cannot get narrower than its content: the button does not wrap and a long name does not break inside
+   a cell, so on a 390 px phone the table was 406 px, the phone zoomed the page out and the button was cut off. The head
+   row is hidden, the three lines say what they are. Under .cx-status only (Import has tables of its own); from 783 px
+   nothing here applies. admin-bazna.js removes a fixed row (tr), so its block goes the same way. */
+@media screen and (max-width: 782px) {
+	.cx-status .cx-status__table,
+	.cx-status .cx-status__table tbody,
+	.cx-status .cx-status__table tr,
+	.cx-status .cx-status__table td {
+		display: block;
+	}
+
+	/* As a block, width:100% would add the frame's two pixels (a table counts its border inside its width). */
+	.cx-status .cx-status__table {
+		width: auto;
+	}
+
+	.cx-status .cx-status__table thead {
+		display: none;
+	}
+
+	.cx-status .cx-status__table tr {
+		padding: 10px 12px;
+	}
+
+	.cx-status .cx-status__table tr + tr {
+		border-top: 1px solid #dcdcde;
+	}
+
+	.cx-status .cx-status__table td {
+		padding: 0;
+	}
+
+	.cx-status .cx-status__table td:nth-child(1),
+	.cx-status .cx-status__table td:nth-child(1) a {
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+
+	.cx-status .cx-status__table td:nth-child(2) {
+		margin-top: 4px;
+	}
+
+	.cx-status .cx-status__table td:nth-child(3) {
+		margin-top: 8px;
+	}
+
+	/* The button at its own width on the left; a label that does not fit breaks inside it, never wider than the block.
+	   WordPress gives a phone button 4 px under it and middle alignment, which would make the block's bottom 14 px or
+	   more; top alignment and no margin keep it at 10. */
+	.cx-status .cx-status__table .button {
+		max-width: 100%;
+		height: auto;
+		margin-bottom: 0;
+		vertical-align: top;
+		white-space: normal;
+	}
+
+	/* The fill dialog ("Use regular price", "Fix all"; it sits outside .cx-status) on a narrow screen (Norman). On a
+	   desktop it is 570 px outside and its 400 px name field sets its width, so once the page above fits the phone it
+	   stuck out past the right edge and the end of the sentence the owner confirms was cut off. Here it keeps at least
+	   16 px of the dimmed page on every side (the browser's own limit leaves none once the content is wide), with 16 px
+	   inside left and right. The name field takes the full width; WordPress's 1 px side margins would then push it past
+	   the content and the dialog would scroll sideways. A long product name breaks. The buttons fill the width: in one
+	   row while both fit, else one under the other with "Use regular price" on top, next to the consent it follows
+	   (wrap-reverse: the markup and the focus order stay Cancel, then OK). */
+	#cx-fill-dialog {
+		box-sizing: border-box;
+		max-width: min(570px, calc(100% - 32px));
+		max-height: calc(100% - 32px);
+		padding-right: 16px;
+		padding-left: 16px;
+	}
+
+	#cx-fill-dialog #cx-fill-by {
+		width: 100%;
+		margin-right: 0;
+		margin-left: 0;
+	}
+
+	#cx-fill-dialog .cx-dialog__count {
+		overflow-wrap: anywhere;
+	}
+
+	#cx-fill-dialog .cx-dialog__buttons {
+		flex-wrap: wrap-reverse;
+	}
+
+	#cx-fill-dialog .cx-dialog__buttons .button {
+		flex: 1 1 auto;
+		min-width: 0;
+		height: auto;
+		white-space: normal;
+	}
+
+	/* CX-SID-274: the consent box keeps WordPress's 25 x 25 for phones. In the flex label it was a flex item that may
+	   shrink, so with the consent over several lines it shrank to its 16 px min-width and stayed 25 high, a tall
+	   narrow box, and the tick (made for 25) stuck out on its right. Only this dialog; from 783 px the box is 16 x 16
+	   and nothing here applies. */
+	#cx-fill-dialog .cx-dialog__consent input[type="checkbox"] {
+		flex: none;
+	}
+}
 .cx-settings__preview {
 	display: inline-flex;
 	flex-direction: column;

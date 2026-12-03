@@ -59,7 +59,7 @@ class CX_Sidrena_Export {
 	const AWAIT_BAZNA      = 'cx_sidrena_await_bazna';
 	// The columns of the public files (CX_Sidrena_Feed_Files::COLUMNS_*). Every build stores it in the public meta; a
 	// shop whose meta has another one (an update) gets one rebuild on the next visit, not at 00:05 (CX-SID-109).
-	const FEED_LAYOUT      = '030'; // 030: the 0.3.0 rules (every sale DA 179, places 74, services 75/130/138, brand and EAN 122, tax 160, unit price 38), rebuilt right after the update to 0.3.0; before: 88 (0.2.3)
+	const FEED_LAYOUT      = '043'; // 043: the columns posebni_oblik_prodaje and cijena_za_jedinicu_mjere (CX-SID-277, the inspectorate's names); 030: the 0.3.0 rules (every sale DA 179, places 74, services 75/130/138, brand and EAN 122, tax 160, unit price 38), rebuilt right after the update to 0.3.0; before: 88 (0.2.3)
 
 	/**
 	 * Singleton.

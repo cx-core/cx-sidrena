@@ -28,14 +28,16 @@ class CX_Sidrena_Feed_Files {
 	 * Columns of a public price list file for goods, in the order of the items of art. 3(2) of the Pravilnik o cjeniku
 	 * (NN 132/2026-1584): naziv, šifra, marka, neto količina, jedinica mjere, maloprodajna cijena and whether it is
 	 * one of a special form of sale, cijena za jedinicu mjere, barkod, EAN barkod, bazna cijena. Art. 3(4): this order.
+	 * The Pravilnik gives no names; posebni_oblik_prodaje and cijena_za_jedinicu_mjere are the inspectorate's, which
+	 * most of the market uses (CX-SID-277; up to 0.4.2 poseban_oblik and cijena_jedinice_mjere, which Import still reads).
 	 */
-	const COLUMNS_ROBA = array( 'naziv', 'sifra', 'marka', 'neto_kolicina', 'jedinica_mjere', 'maloprodajna_cijena', 'poseban_oblik', 'cijena_jedinice_mjere', 'barkod', 'ean_barkod', 'bazna_cijena' );
+	const COLUMNS_ROBA = array( 'naziv', 'sifra', 'marka', 'neto_kolicina', 'jedinica_mjere', 'maloprodajna_cijena', 'posebni_oblik_prodaje', 'cijena_za_jedinicu_mjere', 'barkod', 'ean_barkod', 'bazna_cijena' );
 
 	/**
 	 * Columns for services, art. 3(3): naziv, maloprodajna cijena and whether it is one of a special form of sale,
-	 * bazna cijena.
+	 * bazna cijena (names as COLUMNS_ROBA, CX-SID-277).
 	 */
-	const COLUMNS_USLUGA = array( 'naziv', 'maloprodajna_cijena', 'poseban_oblik', 'bazna_cijena' );
+	const COLUMNS_USLUGA = array( 'naziv', 'maloprodajna_cijena', 'posebni_oblik_prodaje', 'bazna_cijena' );
 
 	/**
 	 * Only in the price list downloaded from the admin, after the columns of the Pravilnik (CX-SID-110, Argus 110-D):
@@ -218,12 +220,13 @@ class CX_Sidrena_Feed_Files {
 
 	/**
 	 * Columns written with a Croatian decimal comma in CSV only: the amounts, and the net quantity (CX-SID-38: Excel
-	 * would read '1.5' as a date).
+	 * would read '1.5' as a date). By name: cijena_za_jedinicu_mjere is the price list file's (CX-SID-277),
+	 * cijena_jedinice_mjere the row's own key.
 	 *
 	 * @return array<int, string>
 	 */
 	public function csv_price_keys() {
-		return array( 'cijena_redovna', 'cijena_akcijska', 'cijena_jedinice_mjere', 'maloprodajna_cijena', 'sidrena_cijena', 'bazna_cijena', 'neto_kolicina' );
+		return array( 'cijena_redovna', 'cijena_akcijska', 'cijena_jedinice_mjere', 'cijena_za_jedinicu_mjere', 'maloprodajna_cijena', 'sidrena_cijena', 'bazna_cijena', 'neto_kolicina' );
 	}
 
 	/**
@@ -297,7 +300,8 @@ class CX_Sidrena_Feed_Files {
 
 	/**
 	 * A public row under the names of the price list file. The rows keep their own keys (sku, sidrena_cijena,
-	 * naziv_posebnog_oblika), which the HTML table, the shortcode and the admin read; only the file uses these.
+	 * naziv_posebnog_oblika, poseban_oblik, cijena_jedinice_mjere), which the HTML table, the shortcode and the admin
+	 * read; only the file uses these.
 	 *
 	 * @param array<string, string> $row Public row (CX_Sidrena_Feed_Rows::finish_public_rows()).
 	 * @return array<string, string>
@@ -309,17 +313,17 @@ class CX_Sidrena_Feed_Files {
 		$codes = $this->row_codes( $row );
 
 		return array(
-			'naziv'                 => $value( 'naziv' ),
-			'sifra'                 => $value( 'sku' ),
-			'marka'                 => $value( 'marka' ),
-			'neto_kolicina'         => $value( 'neto_kolicina' ), // from the net quantity (CX-SID-38), dot decimal
-			'jedinica_mjere'        => $value( 'jedinica_mjere' ),
-			'maloprodajna_cijena'   => $value( 'maloprodajna_cijena' ),
-			'poseban_oblik'         => 'da' === $value( 'poseban_oblik' ) ? 'DA' : 'NE',
-			'cijena_jedinice_mjere' => $value( 'cijena_jedinice_mjere' ),
-			'barkod'                => $codes['barkod'],
-			'ean_barkod'            => $codes['ean_barkod'],
-			'bazna_cijena'          => $value( 'sidrena_cijena' ),
+			'naziv'                    => $value( 'naziv' ),
+			'sifra'                    => $value( 'sku' ),
+			'marka'                    => $value( 'marka' ),
+			'neto_kolicina'            => $value( 'neto_kolicina' ), // from the net quantity (CX-SID-38), dot decimal
+			'jedinica_mjere'           => $value( 'jedinica_mjere' ),
+			'maloprodajna_cijena'      => $value( 'maloprodajna_cijena' ),
+			'posebni_oblik_prodaje'    => 'da' === $value( 'poseban_oblik' ) ? 'DA' : 'NE',
+			'cijena_za_jedinicu_mjere' => $value( 'cijena_jedinice_mjere' ),
+			'barkod'                   => $codes['barkod'],
+			'ean_barkod'               => $codes['ean_barkod'],
+			'bazna_cijena'             => $value( 'sidrena_cijena' ),
 		);
 	}
 

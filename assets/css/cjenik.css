@@ -96,7 +96,10 @@ h1 {
 	display: block;
 }
 
+/* Padding and border inside the 360 px, as in cjenik-embed.css (CX-SID-265). This page has no theme, so nothing
+   changes here; the two files stay the same. */
 .cjenik-search input {
+	box-sizing: border-box;
 	width: 100%;
 	max-width: 360px;
 	padding: 10px 14px;
@@ -155,11 +158,13 @@ h1 {
 	display: none !important;
 }
 
-/* A table the search finds nothing in hides its frame and its heading (CX-SID-208): no theme's display brings them back. */
+/* A table the search finds nothing in hides its frame and its heading (CX-SID-208): no theme's display brings them back.
+   The same for the "no products" line (CX-SID-213): it is a p, and a theme's p { display: block } showed it always. */
 .cjenik-table-wrap[hidden],
 .cjenik-usluge-title[hidden],
 .cjenik-upit-title[hidden],
-.cjenik-upit-note[hidden] {
+.cjenik-upit-note[hidden],
+.cjenik-empty-filter[hidden] {
 	display: none !important;
 }
 
@@ -330,7 +335,7 @@ a {
 		font-size: 0.72rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: #6b7c86;
+		color: #5b6b76;
 		margin-bottom: 2px;
 	}
 
@@ -365,7 +370,7 @@ a {
 		font-size: 0.72rem;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: #6b7c86;
+		color: #5b6b76;
 		margin-bottom: 2px;
 	}
 }
@@ -404,7 +409,7 @@ a {
 	font-size: 0.72rem;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: #6b7c86;
+	color: #5b6b76;
 	margin-bottom: 2px;
 }
 
@@ -439,6 +444,6 @@ a {
 	font-size: 0.72rem;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: #6b7c86;
+	color: #5b6b76;
 	margin-bottom: 2px;
 }
