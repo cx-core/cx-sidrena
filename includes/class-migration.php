@@ -6,6 +6,8 @@ final class CX_Sidrena_Migration {
 
 	const DONE_OPTION = 'cx_sidrena_migrated';
 
+	const TAKEN_AT_KEY = 'mjdd_at';
+
 	const NOTICE_OPTION = 'cx_sidrena_notice';
 
 	const N30_DISPLAY_OPTION = 'cx_sidrena_n30_display';
@@ -17,12 +19,34 @@ final class CX_Sidrena_Migration {
 		'tooltip' => array( 'enable_tooltip', 'tooltip', 'i18n.tooltip' ),
 	);
 
-	const MJDD_MAIN  = 'sidrena-cijena.php';
-	const ADDON_MAIN = 'bazna-dodatak.php';
+	const PREVIOUS_MAIN = 'sidrena-cijena.php';
+	const ADDON_MAIN    = 'bazna-dodatak.php';
+
+	const PREVIOUS_SLUG = 'mjdd-sidrena-cijena';
+
+	private const BRENDIGO_MAIN = 'brendigo-sidrena-cijena.php';
 
 	const FOREIGN_CRON = array( 'sidrena_cijena_daily_xml', 'sidrena_cijena_generate_xml', 'sidrena_cijena_snapshot_batch', 'bazna_n30_seed' );
 
-	const MJDD_DIR = 'sidrena-cijena';
+	private const BRENDIGO_CRON = array( 'sidrena_cijena_automation_health', 'brendigo_sidrena_history_seed_batch', 'brendigo_sidrena_manual_history_seed_batch', 'bazna_license_periodic_check' );
+
+	private const MARK_KEYS = array(
+		'iskljucenje' => array( '_sidrena_iskljuci_javni', '_brendigo_sidrena_cjenik_visibility', '_cjenik_visibility_override' ),
+		'neto'        => array( '_sidrena_neto_kolicina', '_bazna_neto_kolicina' ),
+		'vrsta'       => array( '_sidrena_vrsta' ),
+		'ean'         => array( '_bazna_ean_barkod' ),
+		'barkod'      => array( '_brendigo_sidrena_barcode' ),
+	);
+
+	private const MARKS_HOOK = 'cx_sidrena_oznake';
+
+	private const MARKS_LOCK = 'cx_sidrena_oznake.lock';
+
+	private const MARKS_STALE = 600;
+
+	private const MARKS_BATCH = 500;
+
+	const PREVIOUS_DIR = 'sidrena-cijena';
 
 	public static function register() {
 		add_action( 'plugins_loaded', array( __CLASS__, 'on_load' ), 0 );
@@ -33,8 +57,9 @@ final class CX_Sidrena_Migration {
 
 	public static function on_load() {
 		if ( false === get_option( self::DONE_OPTION, false ) ) {
-			self::copy_from_mjdd();
+			self::copy_from_previous();
 		}
+		self::marks_on_load();
 
 		$conflicts = self::active_conflicts();
 		if ( ! $conflicts ) {
@@ -42,6 +67,7 @@ final class CX_Sidrena_Migration {
 		}
 
 		remove_action( 'plugins_loaded', array( 'Sidrena_Cijena_Plugin', 'init' ) );
+		remove_action( 'plugins_loaded', array( 'Brendigo_Sidrena_Cijena_Plugin', 'init' ) );
 		foreach ( $conflicts as $file ) {
 			if ( self::ADDON_MAIN === basename( $file ) ) {
 				self::remove_callbacks_from_dir( WP_PLUGIN_DIR . '/' . dirname( $file ) );
@@ -76,46 +102,58 @@ final class CX_Sidrena_Migration {
 		if ( $off ) {
 			deactivate_plugins( $off, true );
 		}
-		foreach ( self::FOREIGN_CRON as $hook ) {
+		foreach ( array_merge( self::FOREIGN_CRON, self::BRENDIGO_CRON ) as $hook ) {
 			wp_unschedule_hook( $hook );
 		}
 
 		CX_Sidrena_Export::instance()->register_rewrite();
 		flush_rewrite_rules();
-		update_option( CX_Sidrena_Export::REWRITE_OPTION, CX_Sidrena_Export::rewrite_fingerprint(), false );
+		$routes = CX_Sidrena_Export::rewrite_fingerprint();
+		update_option( CX_Sidrena_Export::REWRITE_OPTION, $routes, false );
 
 		$names = array();
 		foreach ( $off as $file ) {
 			$names[] = self::plugin_name( $file );
 		}
+		$shown = array_values( array_unique( array_map( array( __CLASS__, 'shown_name' ), $names ) ) );
 
 		if ( 'took_over' === $why ) {
+			$brendigo = false !== get_option( 'brendigo_sidrena_cijena_migration_version', false );
+			foreach ( $off as $file ) {
+				$brendigo = $brendigo || self::BRENDIGO_MAIN === basename( $file );
+			}
 			$done = get_option( self::DONE_OPTION, array() );
 			if ( is_array( $done ) && $done ) {
 				$done['off'] = $names;
+				if ( $brendigo ) {
+					$done['od'] = 'brendigo';
+				}
 				update_option( self::DONE_OPTION, $done, true );
 			}
 			if ( ! empty( $done['options'] ) || ! empty( $done['files'] ) || $names ) {
-				$msg = sprintf(
-					__( 'CX Sidrena has taken over the settings (%1$d) and the price list and archive files (%2$d) from the MJDD Sidrena i bazna cijena plugin. Bazna cijena values, dates and price history on products stay as they are. Switched off: %3$s.', 'cx-sidrena' ),
+				$from = $shown ? implode( ', ', $shown ) : ( $brendigo ? 'BAZNA – Bazne cijene i cjenici' : 'Sidrena i bazna cijena' );
+				$msg = sprintf( __( 'Cx-sidrena has taken over the data of the plugin “%s”.', 'cx-sidrena' ), $from ) . ' ' . sprintf(
+					__( 'Settings: %1$d. Price list and archive files: %2$d. Bazna cijena values, dates and price history on products stay as they are, and the public price list stays at the same address.', 'cx-sidrena' ),
 					isset( $done['options'] ) ? (int) $done['options'] : 0,
-					isset( $done['files'] ) ? (int) $done['files'] : 0,
-					$names ? implode( ', ', $names ) : __( 'nothing', 'cx-sidrena' )
+					isset( $done['files'] ) ? (int) $done['files'] : 0
 				);
+				if ( $shown ) {
+					$msg .= ' ' . sprintf( __( 'Switched off: %s. Cx-sidrena does the same, and two such plugins switched on together would show prices twice.', 'cx-sidrena' ), implode( ', ', $shown ) );
+				}
 				self::add_notice( $msg, 'info' );
 			}
 		} elseif ( $names ) {
 			self::add_notice(
 				sprintf(
-					__( 'Switched off: %s. CX Sidrena does the same, and two such plugins switched on together would show prices twice.', 'cx-sidrena' ),
-					implode( ', ', $names )
+					__( 'Switched off: %s. Cx-sidrena does the same, and two such plugins switched on together would show prices twice.', 'cx-sidrena' ),
+					implode( ', ', $shown )
 				),
 				'warning'
 			);
 		}
 	}
 
-	public static function copy_from_mjdd() {
+	public static function copy_from_previous() {
 		global $wpdb;
 
 		$done  = get_option( self::DONE_OPTION, array() );
@@ -130,7 +168,7 @@ final class CX_Sidrena_Migration {
 				'bazna_n30_seeded'
 			)
 		);
-		if ( ! $rows && ! self::mjdd_dir_present() ) {
+		if ( ! $rows && ! self::previous_dir_present() ) {
 			if ( $first ) {
 				update_option(
 					self::DONE_OPTION,
@@ -141,6 +179,7 @@ final class CX_Sidrena_Migration {
 						'options' => 0,
 						'files'   => 0,
 						'fp'      => array(),
+						'oznake'  => self::marks_zero(),
 					),
 					true
 				);
@@ -197,11 +236,14 @@ final class CX_Sidrena_Migration {
 			'options' => $copied,
 			'files'   => $files,
 			'fp'      => $fp,
-			'mjdd_at' => self::mjdd_at( $done, $first ),
+			self::TAKEN_AT_KEY => self::taken_over_at( $done, $first ),
 			'off'     => isset( $done['off'] ) && is_array( $done['off'] ) ? $done['off'] : array(),
 		);
 		if ( ! empty( $done['fresh'] ) ) {
 			$marker['fresh'] = true;
+		}
+		if ( isset( $done['oznake'] ) ) {
+			$marker['oznake'] = $done['oznake'];
 		}
 		update_option( self::DONE_OPTION, $marker, true );
 
@@ -209,15 +251,17 @@ final class CX_Sidrena_Migration {
 			self::switch_display();
 		}
 
+		self::marks_first();
+
 		return true;
 	}
 
-	private static function mjdd_at( array $done, $first ) {
+	private static function taken_over_at( array $done, $first ) {
 		if ( $first ) {
 			return time();
 		}
-		if ( isset( $done['mjdd_at'] ) ) {
-			return (int) $done['mjdd_at'];
+		if ( isset( $done[ self::TAKEN_AT_KEY ] ) ) {
+			return (int) $done[ self::TAKEN_AT_KEY ];
 		}
 		return empty( $done['fresh'] ) && ! empty( $done['fp'] ) && ! empty( $done['first'] ) ? (int) $done['first'] : 0;
 	}
@@ -260,7 +304,7 @@ final class CX_Sidrena_Migration {
 					$ours['i18n']                    = isset( $ours['i18n'] ) && is_array( $ours['i18n'] ) ? $ours['i18n'] : array();
 					$ours['i18n'][ substr( $f, 5 ) ] = $defaults['i18n'][ substr( $f, 5 ) ];
 				} else {
-					$ours[ $f ] = $defaults[ $f ];
+					$ours[ $f ] = 'tooltip' === $f ? CX_Sidrena_Settings::OLD_DEFAULT_TOOLTIP : $defaults[ $f ];
 				}
 			}
 			$switched[] = $group;
@@ -286,9 +330,9 @@ final class CX_Sidrena_Migration {
 
 		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", 'sidrena_cijena_settings' ) );
 		if ( null !== $raw && md5( (string) $raw ) === $fingerprint ) {
-			$mjdd = maybe_unserialize( $raw );
-			if ( is_array( $mjdd ) ) {
-				return $mjdd;
+			$theirs = maybe_unserialize( $raw );
+			if ( is_array( $theirs ) ) {
+				return $theirs;
 			}
 		}
 
@@ -296,7 +340,7 @@ final class CX_Sidrena_Migration {
 			'prefix'         => 'Bazna cijena',
 			'date_style'     => 'parens',
 			'enable_tooltip' => 'yes',
-			'tooltip'        => CX_Sidrena_Settings::DEFAULT_TOOLTIP,
+			'tooltip'        => CX_Sidrena_Settings::OLD_DEFAULT_TOOLTIP,
 			'i18n'           => array(
 				'prefix'  => array(),
 				'tooltip' => array(),
@@ -316,19 +360,18 @@ final class CX_Sidrena_Migration {
 			$v = CX_Sidrena_Settings::strip_date_from_prefix( (string) $v );
 		}
 		if ( 'tooltip' === $field && CX_Sidrena_Settings::PREVIOUS_TOOLTIP === $v ) {
-			$v = CX_Sidrena_Settings::DEFAULT_TOOLTIP;
+			$v = CX_Sidrena_Settings::OLD_DEFAULT_TOOLTIP;
 		}
 
 		return is_string( $v ) ? trim( $v ) : $v;
 	}
 
 	private static function copy_files() {
-		$uploads = wp_upload_dir( null, false );
-		if ( ! empty( $uploads['error'] ) || empty( $uploads['basedir'] ) ) {
+		$from = self::previous_dir();
+		if ( '' === $from ) {
 			return 0;
 		}
-		$from = trailingslashit( $uploads['basedir'] ) . self::MJDD_DIR;
-		$to   = CX_Sidrena_Feed_Files::instance()->get_public_dir();
+		$to = CX_Sidrena_Feed_Files::instance()->get_public_dir();
 		if ( ! is_dir( $from ) || '' === $to || ! wp_mkdir_p( $to ) ) {
 			return 0;
 		}
@@ -347,12 +390,27 @@ final class CX_Sidrena_Migration {
 			if ( is_file( $src ) ) {
 				$count += self::copy_one( $src, $dst, true );
 			} elseif ( is_dir( $src ) && wp_mkdir_p( $dst ) ) {
-				$subs = scandir( $src );
-				foreach ( is_array( $subs ) ? $subs : array() as $sub ) {
-					if ( '.' !== $sub && '..' !== $sub && is_file( $src . '/' . $sub ) ) {
-						$count += self::copy_one( $src . '/' . $sub, $dst . '/' . $sub, false );
-					}
+				$count += self::copy_tree( $src, $dst, false, is_link( $src ) );
+			}
+		}
+
+		return $count;
+	}
+
+	private static function copy_tree( $src, $dst, $deeper, $flat = false ) {
+		$count = 0;
+		$subs  = scandir( $src );
+		foreach ( is_array( $subs ) ? $subs : array() as $sub ) {
+			$from = $src . '/' . $sub;
+			if ( '.' === $sub || '..' === $sub || ( $deeper && is_link( $from ) ) ) {
+				continue;
+			}
+			if ( is_file( $from ) ) {
+				if ( wp_mkdir_p( $dst ) ) {
+					$count += self::copy_one( $from, $dst . '/' . $sub, false );
 				}
+			} elseif ( ! $flat && ! is_link( $from ) && is_dir( $from ) ) {
+				$count += self::copy_tree( $from, $dst . '/' . $sub, true );
 			}
 		}
 
@@ -374,17 +432,17 @@ final class CX_Sidrena_Migration {
 		return 1;
 	}
 
-	private static function keep_counter( $mjdd, $ours ) {
-		if ( is_array( $mjdd ) && is_array( $ours ) && isset( $ours['file_pohrana'] ) ) {
-			$mjdd['file_pohrana'] = max( absint( $ours['file_pohrana'] ), isset( $mjdd['file_pohrana'] ) ? absint( $mjdd['file_pohrana'] ) : 0 );
+	private static function keep_counter( $theirs, $ours ) {
+		if ( is_array( $theirs ) && is_array( $ours ) && isset( $ours['file_pohrana'] ) ) {
+			$theirs['file_pohrana'] = max( absint( $ours['file_pohrana'] ), isset( $theirs['file_pohrana'] ) ? absint( $theirs['file_pohrana'] ) : 0 );
 		}
 
-		return $mjdd;
+		return $theirs;
 	}
 
-	private static function keep_outlet_counters( $mjdd, $ours ) {
-		if ( ! is_array( $mjdd ) || ! is_array( $ours ) ) {
-			return $mjdd;
+	private static function keep_outlet_counters( $theirs, $ours ) {
+		if ( ! is_array( $theirs ) || ! is_array( $ours ) ) {
+			return $theirs;
 		}
 		$have = array();
 		foreach ( $ours as $row ) {
@@ -392,13 +450,13 @@ final class CX_Sidrena_Migration {
 				$have[ (string) $row['id'] ] = absint( $row['pohrana'] );
 			}
 		}
-		foreach ( $mjdd as $i => $row ) {
+		foreach ( $theirs as $i => $row ) {
 			if ( is_array( $row ) && isset( $row['id'] ) && isset( $have[ (string) $row['id'] ] ) ) {
-				$mjdd[ $i ]['pohrana'] = max( $have[ (string) $row['id'] ], isset( $row['pohrana'] ) ? absint( $row['pohrana'] ) : 0 );
+				$theirs[ $i ]['pohrana'] = max( $have[ (string) $row['id'] ], isset( $row['pohrana'] ) ? absint( $row['pohrana'] ) : 0 );
 			}
 		}
 
-		return $mjdd;
+		return $theirs;
 	}
 
 	private static function autoload_flag( $autoload ) {
@@ -412,14 +470,19 @@ final class CX_Sidrena_Migration {
 		return null;
 	}
 
-	private static function mjdd_data_present() {
-		return false !== get_option( 'sidrena_cijena_settings', false ) || self::mjdd_dir_present();
+	private static function previous_dir_present() {
+		$dir = self::previous_dir();
+
+		return '' !== $dir && is_dir( $dir );
 	}
 
-	private static function mjdd_dir_present() {
-		$uploads = wp_upload_dir( null, false );
+	private static function previous_dir() {
+		$up = wp_get_upload_dir();
+		if ( empty( $up['basedir'] ) || ! empty( $up['error'] ) ) {
+			return '';
+		}
 
-		return empty( $uploads['error'] ) && ! empty( $uploads['basedir'] ) && is_dir( trailingslashit( $uploads['basedir'] ) . self::MJDD_DIR );
+		return trailingslashit( $up['basedir'] ) . self::PREVIOUS_DIR;
 	}
 
 	public static function active_conflicts() {
@@ -434,7 +497,7 @@ final class CX_Sidrena_Migration {
 	}
 
 	private static function is_conflict( $file ) {
-		return in_array( basename( $file ), array( self::MJDD_MAIN, self::ADDON_MAIN ), true );
+		return in_array( basename( $file ), array( self::PREVIOUS_MAIN, self::ADDON_MAIN, self::BRENDIGO_MAIN ), true );
 	}
 
 	private static function addon_active() {
@@ -451,7 +514,7 @@ final class CX_Sidrena_Migration {
 		global $wp_filter;
 
 		$dir = wp_normalize_path( untrailingslashit( (string) realpath( $dir ) ) );
-		if ( '' === $dir ) {
+		if ( 0 === strlen( $dir ) ) {
 			return;
 		}
 		foreach ( array_keys( (array) $wp_filter ) as $hook ) {
@@ -485,6 +548,10 @@ final class CX_Sidrena_Migration {
 		$file = $ref->getFileName();
 
 		return is_string( $file ) ? $file : '';
+	}
+
+	public static function shown_name( $name ) {
+		return false !== stripos( (string) $name, 'MJDD' ) ? 'Sidrena i bazna cijena' : (string) $name;
 	}
 
 	private static function plugin_name( $file ) {
@@ -533,5 +600,378 @@ final class CX_Sidrena_Migration {
 				esc_html( isset( $n['text'] ) ? (string) $n['text'] : '' )
 			);
 		}
+	}
+
+	private static function marks_zero() {
+		$state           = self::marks_new();
+		$state['kraj']   = $state['pocetak'];
+		$state['do']     = array(
+			'prolaz' => 2,
+			'id'     => 0,
+		);
+		$state['gotovo'] = true;
+
+		return $state;
+	}
+
+	private static function marks_new() {
+		return array(
+			'pocetak'     => time(),
+			'kraj'        => 0,
+			'do'          => array(
+				'prolaz' => 1,
+				'id'     => 0,
+			),
+			'gotovo'      => false,
+			'iskljucenje' => array(
+				'preneseno'  => 0,
+				'preskoceno' => 0,
+				'roditelj'   => 0,
+			),
+			'neto'        => array(
+				'preneseno'  => 0,
+				'preskoceno' => 0,
+				'nejasno'    => 0,
+				'ne_cita'    => 0,
+				'odbijeno'   => 0,
+			),
+			'vrsta'       => array(
+				'preneseno'     => 0,
+				'preskoceno'    => 0,
+				'mjesovito'     => 0,
+				'samo_roditelj' => 0,
+				'virtualni'     => 0,
+			),
+			'ean'         => array(
+				'preneseno'  => 0,
+				'preskoceno' => 0,
+				'nije_ean'   => 0,
+			),
+			'barkod'      => array(
+				'preneseno'  => 0,
+				'preskoceno' => 0,
+			),
+		);
+	}
+
+	private static function marks_finished( $done ) {
+		return is_array( $done ) && isset( $done['oznake'] ) && is_array( $done['oznake'] ) && ! empty( $done['oznake']['gotovo'] );
+	}
+
+	private static function marks_save( array $state ) {
+		$done = get_option( self::DONE_OPTION, array() );
+		if ( ! is_array( $done ) ) {
+			return;
+		}
+		$done['oznake'] = $state;
+		update_option( self::DONE_OPTION, $done, true );
+	}
+
+	private static function marks_on_load() {
+		$done = get_option( self::DONE_OPTION, false );
+		if ( ! is_array( $done ) || self::marks_finished( $done ) ) {
+			return;
+		}
+		if ( ! empty( $done['fresh'] ) ) {
+			self::marks_save( self::marks_zero() );
+			return;
+		}
+		if ( has_action( 'wp_loaded', array( __CLASS__, 'marks_batch' ) ) ) {
+			return;
+		}
+		add_action( self::MARKS_HOOK, array( __CLASS__, 'marks_batch' ) );
+		if ( CX_Sidrena_Plugin::woocommerce_active() && false === wp_next_scheduled( self::MARKS_HOOK ) ) {
+			wp_schedule_single_event( time(), self::MARKS_HOOK );
+		}
+	}
+
+	private static function marks_first() {
+		if ( did_action( 'wp_loaded' ) ) {
+			self::marks_batch();
+			return;
+		}
+		$done = get_option( self::DONE_OPTION, false );
+		if ( ! is_array( $done ) || self::marks_finished( $done ) ) {
+			return;
+		}
+		if ( ! empty( $done['fresh'] ) || ! self::marks_any() ) {
+			self::marks_save( self::marks_zero() );
+			return;
+		}
+		add_action( 'wp_loaded', array( __CLASS__, 'marks_batch' ) );
+	}
+
+	private static function marks_any() {
+		global $wpdb;
+		$keys = call_user_func_array( 'array_merge', array_values( self::MARK_KEYS ) );
+
+		return null !== $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key IN (" . implode( ',', array_fill( 0, count( $keys ), '%s' ) ) . ') LIMIT 1',
+				$keys
+			)
+		);
+	}
+
+	public static function marks_batch() {
+		$done = get_option( self::DONE_OPTION, false );
+		if ( ! is_array( $done ) || self::marks_finished( $done ) || ! CX_Sidrena_Plugin::woocommerce_active() ) {
+			return;
+		}
+		if ( ! empty( $done['fresh'] ) ) {
+			self::marks_save( self::marks_zero() );
+			return;
+		}
+		if ( ! class_exists( 'CX_Sidrena_Product_Meta', false ) ) {
+			require_once __DIR__ . '/class-product-meta.php';
+		}
+		if ( ! self::marks_lock() ) {
+			return;
+		}
+
+		$state = isset( $done['oznake'] ) && is_array( $done['oznake'] ) ? array_replace_recursive( self::marks_new(), $done['oznake'] ) : self::marks_new();
+		$pass  = 2 === (int) $state['do']['prolaz'] ? 2 : 1;
+		$ids   = self::marks_ids( $pass, (int) $state['do']['id'] );
+		if ( 1 === $pass && ! $ids ) {
+			$pass        = 2;
+			$state['do'] = array(
+				'prolaz' => 2,
+				'id'     => 0,
+			);
+			$ids         = self::marks_ids( 2, 0 );
+		}
+		$wrote = 0;
+		foreach ( $ids as $id ) {
+			$wrote += 1 === $pass ? self::marks_exclude( $id, $state ) : self::marks_rest( $id, $state );
+		}
+		$more = true;
+		if ( count( $ids ) === self::MARKS_BATCH ) {
+			$state['do']['id'] = (int) end( $ids );
+		} elseif ( 1 === $pass ) {
+			$state['do'] = array(
+				'prolaz' => 2,
+				'id'     => 0,
+			);
+		} else {
+			$state['vrsta']['virtualni'] = self::marks_virtual();
+			$state['do']['id']           = $ids ? (int) end( $ids ) : (int) $state['do']['id'];
+			$state['kraj']               = time();
+			$state['gotovo']             = true;
+			$more                        = false;
+		}
+		self::marks_save( $state );
+		self::marks_unlock();
+
+		if ( $more && false === wp_next_scheduled( self::MARKS_HOOK ) ) {
+			if ( ! has_action( self::MARKS_HOOK, array( __CLASS__, 'marks_batch' ) ) ) {
+				add_action( self::MARKS_HOOK, array( __CLASS__, 'marks_batch' ) );
+			}
+			wp_schedule_single_event( time(), self::MARKS_HOOK );
+		}
+		if ( $wrote ) {
+			$build = CX_Sidrena_Export::instance();
+			$build->queue_public_xml();
+		}
+	}
+
+	private static function marks_ids( $pass, $after ) {
+		global $wpdb;
+		$keys = 1 === $pass ? self::MARK_KEYS['iskljucenje'] : array_merge( self::MARK_KEYS['neto'], self::MARK_KEYS['vrsta'], self::MARK_KEYS['ean'], self::MARK_KEYS['barkod'] );
+		$args = array_merge( $keys, array( $after, self::MARKS_BATCH ) );
+
+		$ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key IN (" . implode( ',', array_fill( 0, count( $keys ), '%s' ) ) . ') AND post_id > %d ORDER BY post_id LIMIT %d',
+				$args
+			)
+		);
+
+		return array_map( 'intval', (array) $ids );
+	}
+
+	private static function marks_exclude( $id, array &$state ) {
+		$own = (string) get_post_meta( $id, '_brendigo_sidrena_cjenik_visibility', true );
+		if ( '' === $own ) {
+			$own = (string) get_post_meta( $id, '_cjenik_visibility_override', true );
+		}
+		if ( 'yes' !== get_post_meta( $id, '_sidrena_iskljuci_javni', true ) && 'exclude' !== $own ) {
+			return 0;
+		}
+		if ( 'product' === get_post_type( $id ) && 'variable' === WC_Product_Factory::get_product_type( $id ) ) {
+			$state['iskljucenje']['roditelj']++;
+			return 0;
+		}
+		$fields = CX_Sidrena_Product_Meta::instance();
+		if ( $fields->is_excluded( $id ) ) {
+			$state['iskljucenje']['preskoceno']++;
+			return 0;
+		}
+		$fields->set_excluded( $id, true );
+		$state['iskljucenje']['preneseno']++;
+
+		return 1;
+	}
+
+	private static function marks_rest( $id, array &$state ) {
+		$wrote = self::marks_neto( $id, $state ) + self::marks_vrsta( $id, $state );
+
+		$ean = (string) get_post_meta( $id, '_bazna_ean_barkod', true );
+		if ( '' !== $ean ) {
+			if ( ! CX_Sidrena_Feed_Rows::is_ean( $ean ) ) {
+				$state['ean']['nije_ean']++;
+			} elseif ( '' !== (string) get_post_meta( $id, CX_Sidrena_Feed_Rows::META_EAN, true ) ) {
+				$state['ean']['preskoceno']++;
+			} else {
+				update_post_meta( $id, CX_Sidrena_Feed_Rows::META_EAN, $ean );
+				$state['ean']['preneseno']++;
+				$wrote++;
+			}
+		}
+
+		$code = CX_Sidrena_Feed_Rows::instance()->clean_barcode( get_post_meta( $id, '_brendigo_sidrena_barcode', true ) );
+		if ( '' !== $code ) {
+			if ( '' !== (string) get_post_meta( $id, CX_Sidrena_Feed_Rows::META_BARKOD, true ) ) {
+				$state['barkod']['preskoceno']++;
+			} else {
+				update_post_meta( $id, CX_Sidrena_Feed_Rows::META_BARKOD, $code );
+				$state['barkod']['preneseno']++;
+				$wrote++;
+			}
+		}
+
+		return $wrote;
+	}
+
+	private static function marks_neto( $id, array &$state ) {
+		$text = '';
+		foreach ( self::MARK_KEYS['neto'] as $key ) {
+			$text = trim( (string) get_post_meta( $id, $key, true ) );
+			if ( '' !== $text ) {
+				break;
+			}
+		}
+		if ( '' === $text ) {
+			return 0;
+		}
+		$fields = CX_Sidrena_Product_Meta::instance();
+		$ours = $fields->get_neto( $id );
+		if ( '' !== $ours['neto'] || '' !== $ours['jm'] ) {
+			$state['neto']['preskoceno']++;
+			return 0;
+		}
+		$text = trim( str_replace( "\xc2\xa0", ' ', $text ) );
+		if ( ! preg_match( '/^(\d+(?:[.,]\d+)?)\s*(g|kg|ml|l)$/iD', $text, $m ) ) {
+			$state['neto']['ne_cita']++;
+			return 0;
+		}
+		if ( preg_match( '/^\d+\.\d{3}$/D', $m[1] ) ) {
+			$state['neto']['nejasno']++;
+			return 0;
+		}
+		if ( ! $fields->set_neto( $id, $m[1], $m[2] ) ) {
+			$state['neto']['odbijeno']++;
+			return 0;
+		}
+		$state['neto']['preneseno']++;
+
+		return 1;
+	}
+
+	private static function marks_vrsta( $id, array &$state ) {
+		global $wpdb;
+		$raw = get_post_meta( $id, '_sidrena_vrsta', true );
+		if ( '' === $raw || ! is_scalar( $raw ) ) {
+			return 0;
+		}
+		$service = static function ( $value ) {
+			$value = str_replace( array( ' ', '_', '-' ), '', strtolower( sanitize_text_field( (string) $value ) ) );
+			return in_array( $value, array( 'usluga', 'usluge', 'service', 'services' ), true );
+		};
+
+		$type   = get_post_type( $id );
+		$target = $id;
+		if ( 'product_variation' === $type ) {
+			$target = (int) wp_get_post_parent_id( $id );
+			$sizes = $wpdb->get_results( $wpdb->prepare( "SELECT p.ID, m.meta_value FROM {$wpdb->posts} p LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_sidrena_vrsta' WHERE p.post_parent = %d AND p.post_type = 'product_variation' ORDER BY p.ID", $target ) );
+			$first = 0;
+			$all   = true;
+			$some  = false;
+			foreach ( (array) $sizes as $row ) {
+				$has   = null !== $row->meta_value && '' !== $row->meta_value;
+				$first = ( $has && 0 === $first ) ? (int) $row->ID : $first;
+				$yes   = $has && $service( $row->meta_value );
+				$all   = $all && $yes;
+				$some  = $some || $yes;
+			}
+			if ( $first !== $id ) {
+				return 0;
+			}
+			if ( ! $all ) {
+				$state['vrsta']['mjesovito'] += $some ? 1 : 0;
+				return 0;
+			}
+		} elseif ( 'product' !== $type || ! $service( $raw ) ) {
+			return 0;
+		} elseif ( 'variable' === WC_Product_Factory::get_product_type( $id ) ) {
+			$keyed = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_sidrena_vrsta' WHERE p.post_parent = %d AND p.post_type = 'product_variation'", $id ) );
+			$state['vrsta']['samo_roditelj'] += 0 === (int) $keyed ? 1 : 0;
+			return 0;
+		}
+
+		if ( ! in_array( WC_Product_Factory::get_product_type( $target ), CX_Sidrena_Product_Fields::SERVICE_TYPES, true ) ) {
+			return 0;
+		}
+		if ( '' !== (string) get_post_meta( $target, CX_Sidrena_Product_Fields::META_SERVICE, true ) ) {
+			$state['vrsta']['preskoceno']++;
+			return 0;
+		}
+		update_post_meta( $target, CX_Sidrena_Product_Fields::META_SERVICE, 'yes' );
+		$state['vrsta']['preneseno']++;
+
+		return 1;
+	}
+
+	private static function marks_virtual() {
+		global $wpdb;
+		if ( null === $wpdb->get_var( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_sidrena_vrsta' LIMIT 1" ) ) {
+			return 0;
+		}
+		$ids = $wpdb->get_col( "SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} v ON v.post_id = p.ID AND v.meta_key = '_virtual' AND v.meta_value = 'yes' LEFT JOIN {$wpdb->postmeta} k ON k.post_id = p.ID AND k.meta_key = '_sidrena_vrsta' WHERE p.post_type = 'product' AND ( k.meta_id IS NULL OR k.meta_value = '' )" );
+		$n   = 0;
+		foreach ( (array) $ids as $pid ) {
+			$n += 'simple' === WC_Product_Factory::get_product_type( (int) $pid ) ? 1 : 0;
+		}
+
+		return $n;
+	}
+
+	private static function marks_lock() {
+		global $wpdb;
+		for ( $try = 0; $try < 2; $try++ ) {
+			$suppress = $wpdb->suppress_errors( true );
+			$ins      = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'no' )", self::MARKS_LOCK, (string) time() ) );
+			$wpdb->suppress_errors( $suppress );
+			if ( $ins ) {
+				return true;
+			}
+			$row = $wpdb->get_row( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::MARKS_LOCK ) );
+			$at  = is_object( $row ) ? (string) $row->option_value : null;
+			if ( null === $at ) {
+				continue;
+			}
+			if ( (int) $at > time() - self::MARKS_STALE ) {
+				return false;
+			}
+			$took = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) time(), self::MARKS_LOCK, $at ) );
+
+			return 1 === (int) $took;
+		}
+
+		return false;
+	}
+
+	private static function marks_unlock() {
+		global $wpdb;
+		$wpdb->delete( $wpdb->options, array( 'option_name' => self::MARKS_LOCK ) );
 	}
 }

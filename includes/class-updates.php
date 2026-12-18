@@ -39,8 +39,8 @@ final class CX_Sidrena_Updates {
 		if ( $file === plugin_basename( CX_SIDRENA_FILE ) || ( '' === $file && self::SLUG === $slug ) ) {
 			return ! self::opted_out();
 		}
-		if ( in_array( basename( $file ), array( CX_Sidrena_Migration::MJDD_MAIN, CX_Sidrena_Migration::ADDON_MAIN ), true )
-			|| in_array( $slug, array( 'mjdd-sidrena-cijena', 'bazna-dodatak' ), true ) ) {
+		if ( in_array( basename( $file ), array( CX_Sidrena_Migration::PREVIOUS_MAIN, CX_Sidrena_Migration::ADDON_MAIN ), true )
+			|| in_array( $slug, array( CX_Sidrena_Migration::PREVIOUS_SLUG, 'bazna-dodatak' ), true ) ) {
 			return false;
 		}
 

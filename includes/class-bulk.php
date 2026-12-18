@@ -265,24 +265,24 @@ final class CX_Sidrena_Bulk {
 	}
 
 	public static function shape( array $job ) {
-		$out = array(
+		$view = array(
 			'job'       => (string) $job['id'],
 			'total'     => (int) $job['total'],
 			'processed' => (int) $job['pos'],
 			'finished'  => ! empty( $job['finished'] ),
 		);
-		if ( $out['finished'] ) {
-			$out['result'] = array(
+		if ( $view['finished'] ) {
+			$view['result'] = array(
 				'updated'      => (int) $job['updated'],
 				'skipped'      => (int) $job['skipped'],
 				'skipped_rows' => array_values( (array) $job['skipped_rows'] ),
 			);
 			if ( ! empty( $job['cancelled'] ) ) {
-				$out['result']['cancelled'] = (int) $job['cancelled']['left'];
+				$view['result']['cancelled'] = (int) $job['cancelled']['left'];
 			}
 		}
 
-		return $out;
+		return $view;
 	}
 
 	private static function lock( $name, $stale ) {
@@ -295,7 +295,8 @@ final class CX_Sidrena_Bulk {
 			if ( $ins ) {
 				return true;
 			}
-			$at = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $opt ) );
+			$row = $wpdb->get_row( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $opt ) );
+			$at  = is_object( $row ) ? (string) $row->option_value : null;
 			if ( null === $at ) {
 				continue;
 			}

@@ -55,48 +55,45 @@ class CX_Sidrena_Archive {
 	}
 
 	public function legal_filename( $format = '', $timestamp = 0, $pohrana = 0, $outlet = null, $vrsta = 'proizvod' ) {
-		$settings = CX_Sidrena_Settings::instance();
-		$format   = '' === $format ? CX_Sidrena_Feed_Files::instance()->export_format() : CX_Sidrena_Feed_Files::instance()->sanitize_ext( $format );
-		$tz       = self::legal_timezone();
-		$dt       = $timestamp > 0 ? new DateTime( '@' . (int) $timestamp ) : new DateTime( 'now', $tz );
-		$dt->setTimezone( $tz );
+		$shop  = CX_Sidrena_Settings::instance();
+		$ext   = '' === $format ? CX_Sidrena_Feed_Files::instance()->export_format() : CX_Sidrena_Feed_Files::instance()->sanitize_ext( $format );
+		$zone  = self::legal_timezone();
+		$when  = $timestamp > 0 ? new DateTime( '@' . (int) $timestamp ) : new DateTime( 'now', $zone );
+		$when->setTimezone( $zone );
 
-		if ( self::ALL_PLACES === $outlet ) {
-			$seq   = $pohrana > 0 ? (int) $pohrana : $this->next_pohrana( self::ALL_PLACES, $outlet );
-			$parts = array( self::ALL_PLACES, self::vrsta_token( $vrsta ), (string) $seq, $dt->format( 'Ymd' ), $dt->format( 'Hi' ) );
-			$oib   = $settings->legal_id();
-			if ( '' !== $oib ) {
-				array_unshift( $parts, $oib );
-			}
-
-			return implode( '_', $parts ) . '.' . $format;
-		}
-
-		if ( is_array( $outlet ) ) {
-			$oblik  = $settings->sanitize_file_part( isset( $outlet['oblik'] ) ? $outlet['oblik'] : '', '' );
-			$adresa = $settings->sanitize_file_part( isset( $outlet['adresa'] ) ? $outlet['adresa'] : '', '' );
-			$oznaka = $settings->normalize_oznaka( isset( $outlet['oznaka'] ) ? $outlet['oznaka'] : '' );
+		$all = self::ALL_PLACES === $outlet;
+		if ( $all ) {
+			$place = array( self::ALL_PLACES );
+		} elseif ( is_array( $outlet ) ) {
+			$place = array(
+				$shop->sanitize_file_part( $outlet['oblik'] ?? '', '' ),
+				$shop->sanitize_file_part( $outlet['adresa'] ?? '', '' ),
+				$shop->normalize_oznaka( $outlet['oznaka'] ?? '' ),
+			);
 		} else {
-			$oblik  = $settings->sanitize_file_part( $settings->get( 'file_oblik', 'webshop' ), 'webshop' );
-			$adresa = $settings->sanitize_file_part( $settings->get( 'file_adresa', '' ), '' );
-			$oznaka = $settings->normalize_oznaka( $settings->get( 'file_oznaka', '001' ) );
+			$place = array(
+				$shop->sanitize_file_part( $shop->get( 'file_oblik', 'webshop' ), 'webshop' ),
+				$shop->sanitize_file_part( $shop->get( 'file_adresa', '' ), '' ),
+				$shop->normalize_oznaka( $shop->get( 'file_oznaka', '001' ) ),
+			);
 		}
-		$seq = $pohrana > 0 ? (int) $pohrana : $this->next_pohrana( $this->scope_oznaka( $outlet ), $outlet );
-
-		if ( '' === $adresa && ! is_array( $outlet ) ) {
-			$adresa = $settings->sanitize_file_part( $settings->default_file_address(), 'webshop' );
-		}
-		if ( '' === $oznaka ) {
-			$oznaka = '001';
-		}
-
-		$oib   = $settings->legal_id();
-		$parts = array( $oblik, $adresa, $oznaka, self::vrsta_token( $vrsta ), (string) $seq, $dt->format( 'Ymd' ), $dt->format( 'Hi' ) );
-		if ( '' !== $oib ) {
-			array_unshift( $parts, $oib );
+		$number = $pohrana > 0 ? (int) $pohrana : $this->next_pohrana( $this->scope_oznaka( $outlet ), $outlet );
+		if ( ! $all ) {
+			if ( '' === $place[1] && ! is_array( $outlet ) ) {
+				$place[1] = $shop->sanitize_file_part( $shop->default_file_address(), 'webshop' );
+			}
+			if ( '' === $place[2] ) {
+				$place[2] = '001';
+			}
 		}
 
-		return implode( '_', $parts ) . '.' . $format;
+		$parts = array_merge( $place, array( self::vrsta_token( $vrsta ), (string) $number, $when->format( 'Ymd' ), $when->format( 'Hi' ) ) );
+		$id    = $shop->legal_id();
+		if ( '' !== $id ) {
+			array_unshift( $parts, $id );
+		}
+
+		return implode( '_', $parts ) . '.' . $ext;
 	}
 
 	public static function vrsta_token( $vrsta ) {
@@ -140,11 +137,9 @@ class CX_Sidrena_Archive {
 		if ( 6 !== $n ) {
 			return null;
 		}
-		$date = $parts[4];
-		$time = $parts[5];
-		$old  = (bool) preg_match( '/^\d{8}$/', $date ) && (bool) preg_match( '/^\d{4}$/', $time );
-		$new  = (bool) preg_match( '/^\d{2}\.\d{2}\.\d{4}$/', $date ) && (bool) preg_match( '/^\d{2}[:\-]\d{2}$/', $time );
-		if ( ! $old && ! $new ) {
+		$compact = preg_match( '/^\d{8}$/', $parts[4] ) && preg_match( '/^\d{4}$/', $parts[5] );
+		$dotted  = preg_match( '/^\d{2}\.\d{2}\.\d{4}$/', $parts[4] ) && preg_match( '/^\d{2}[:\-]\d{2}$/', $parts[5] );
+		if ( ! $compact && ! $dotted ) {
 			return null;
 		}
 
@@ -160,48 +155,39 @@ class CX_Sidrena_Archive {
 	}
 
 	public function archive_name_for_disk( $filename ) {
-		if ( '\\' === DIRECTORY_SEPARATOR && false !== strpos( $filename, ':' ) ) {
-			return str_replace( ':', '-', $filename );
-		}
+		$windows = '\\' === DIRECTORY_SEPARATOR;
 
-		return $filename;
+		return $windows && false !== strpos( $filename, ':' ) ? str_replace( ':', '-', $filename ) : $filename;
 	}
 
 	public function published_filename( $format = '' ) {
-		$meta = CX_Sidrena_Export::instance()->get_public_meta();
-		if ( ! empty( $meta['filename'] ) && is_string( $meta['filename'] ) ) {
-			$name = $this->sanitize_archive_name( $meta['filename'] );
-			if ( '' !== $name ) {
-				return $name;
-			}
+		$published = CX_Sidrena_Export::instance()->get_public_meta();
+		$name      = ! empty( $published['filename'] ) && is_string( $published['filename'] ) ? $this->sanitize_archive_name( $published['filename'] ) : '';
+		if ( '' !== $name ) {
+			return $name;
 		}
 
-		$stamp = ! empty( $meta['generated'] ) ? (int) $meta['generated'] : 0;
-
-		return $this->legal_filename( $format, $stamp );
+		return $this->legal_filename( $format, empty( $published['generated'] ) ? 0 : (int) $published['generated'] );
 	}
 
 	public function get_archive_dir() {
-		$dir = CX_Sidrena_Feed_Files::instance()->get_public_dir();
-		if ( '' === $dir ) {
-			return '';
-		}
+		$base = CX_Sidrena_Feed_Files::instance()->get_public_dir();
 
-		return trailingslashit( $dir ) . 'arhiva';
+		return '' === $base ? '' : trailingslashit( $base ) . 'arhiva';
 	}
 
 	public function publish( $body, $format, $outlet = null, $timestamp = 0, $vrsta = 'proizvod', $pohrana = 0, $live = '' ) {
 		$ff        = CX_Sidrena_Feed_Files::instance();
 		$format    = $ff->sanitize_ext( $format );
 		$timestamp = $timestamp > 0 ? (int) $timestamp : time();
-		$dir       = $this->get_archive_dir();
-		if ( '' === $dir || ! wp_mkdir_p( $dir ) ) {
-			return new WP_Error( 'sidrena_xml_archive_mkdir', __( 'The archive folder could not be created.', 'cx-sidrena' ) );
+		$folder    = $this->get_archive_dir();
+		if ( '' === $folder || ! wp_mkdir_p( $folder ) ) {
+			return new WP_Error( 'sidrena_xml_archive_mkdir', __( 'The archive folder could not be made on this server.', 'cx-sidrena' ) );
 		}
 
-		$index = trailingslashit( $dir ) . 'index.php';
-		if ( ! file_exists( $index ) ) {
-			file_put_contents( $index, "<?php\ndefined( 'ABSPATH' ) || exit;\n" );
+		$guard = trailingslashit( $folder ) . 'index.php';
+		if ( ! file_exists( $guard ) ) {
+			file_put_contents( $guard, "<?php\ndefined( 'ABSPATH' ) || exit;\n" );
 		}
 
 		$oznaka = $this->scope_oznaka( $outlet );
@@ -218,7 +204,7 @@ class CX_Sidrena_Archive {
 			$have = file_exists( $live ) ? @hash_file( 'sha256', $live ) : false;
 			if ( false === $have || $have !== hash_file( 'sha256', $newest['path'] ) ) {
 				if ( ! $ff->copy_atomic( $newest['path'], $live ) ) {
-					return new WP_Error( 'sidrena_xml_write', __( 'The public price list could not be saved.', 'cx-sidrena' ) );
+					return new WP_Error( 'sidrena_xml_write', __( 'Saving the public price list file failed.', 'cx-sidrena' ) );
 				}
 			}
 
@@ -233,22 +219,22 @@ class CX_Sidrena_Archive {
 		}
 
 		$pohrana = $pohrana > 0 ? (int) $pohrana : $this->next_pohrana( $oznaka, $outlet );
-		$name    = $this->legal_filename( $format, $timestamp, $pohrana, $outlet, $vrsta );
-		for ( $tries = 0; $this->name_taken( $name ) && $tries < 1000; $tries++ ) {
+		$fresh   = $this->legal_filename( $format, $timestamp, $pohrana, $outlet, $vrsta );
+		for ( $tries = 0; $this->name_taken( $fresh ) && $tries < 1000; $tries++ ) {
 			++$pohrana;
-			$name = $this->legal_filename( $format, $timestamp, $pohrana, $outlet, $vrsta );
+			$fresh = $this->legal_filename( $format, $timestamp, $pohrana, $outlet, $vrsta );
 		}
-		if ( $this->name_taken( $name ) ) {
-			return new WP_Error( 'sidrena_xml_archive_copy', __( 'The archive price list could not be saved.', 'cx-sidrena' ) );
+		if ( $this->name_taken( $fresh ) ) {
+			return new WP_Error( 'sidrena_xml_archive_copy', __( 'The price list could not be saved to the archive.', 'cx-sidrena' ) );
 		}
 
-		$path    = trailingslashit( $dir ) . $name;
+		$path    = trailingslashit( $folder ) . $fresh;
 		$written = $ff->write_atomic( $path, $body );
 		if ( false === $written ) {
-			return new WP_Error( 'sidrena_xml_archive_copy', __( 'The archive price list could not be saved.', 'cx-sidrena' ) );
+			return new WP_Error( 'sidrena_xml_archive_copy', __( 'The price list could not be saved to the archive.', 'cx-sidrena' ) );
 		}
 		if ( ! $ff->copy_atomic( $path, $live ) ) {
-			return new WP_Error( 'sidrena_xml_write', __( 'The public price list could not be saved.', 'cx-sidrena' ) );
+			return new WP_Error( 'sidrena_xml_write', __( 'Saving the public price list file failed.', 'cx-sidrena' ) );
 		}
 
 		$this->raise_pohrana( is_array( $outlet ) && isset( $outlet['id'] ) ? $outlet['id'] : '', $pohrana + 1 );
@@ -256,7 +242,7 @@ class CX_Sidrena_Archive {
 		$this->move_old();
 
 		return array(
-			'filename'  => $name,
+			'filename'  => $fresh,
 			'pohrana'   => $pohrana,
 			'generated' => $timestamp,
 			'published' => $timestamp,
@@ -307,19 +293,17 @@ class CX_Sidrena_Archive {
 		if ( self::ALL_PLACES === $outlet ) {
 			return self::ALL_PLACES;
 		}
-		$settings = CX_Sidrena_Settings::instance();
-		$oznaka   = is_array( $outlet )
-			? $settings->normalize_oznaka( isset( $outlet['oznaka'] ) ? $outlet['oznaka'] : '' )
-			: $settings->normalize_oznaka( $settings->get( 'file_oznaka', '001' ) );
+		$shop = CX_Sidrena_Settings::instance();
+		$code = $shop->normalize_oznaka( is_array( $outlet ) ? ( $outlet['oznaka'] ?? '' ) : $shop->get( 'file_oznaka', '001' ) );
 
-		return '' !== $oznaka ? $oznaka : '001';
+		return '' === $code ? '001' : $code;
 	}
 
 	public function newest_file( $oznaka, $vrsta = 'proizvod' ) {
-		foreach ( $this->get_archive_files() as $file ) {
-			$p = $this->parse_name( $file['name'] );
+		foreach ( $this->get_archive_files() as $entry ) {
+			$p = $this->parse_name( $entry['name'] );
 			if ( null !== $p && $p['oznaka'] === $oznaka && $p['vrsta'] === $vrsta ) {
-				return $file;
+				return $entry;
 			}
 		}
 
@@ -330,17 +314,13 @@ class CX_Sidrena_Archive {
 		if ( self::ALL_PLACES === $outlet ) {
 			return $this->newest_file( self::ALL_PLACES, $vrsta );
 		}
-		$oznaka = $this->scope_oznaka( $outlet );
-		$other  = false;
-		if ( is_array( $outlet ) ) {
-			if ( $oznaka === $this->scope_oznaka( null ) ) {
-				$other = null;
-			}
+		$oznaka   = $this->scope_oznaka( $outlet );
+		$is_place = is_array( $outlet );
+		if ( $is_place ) {
+			$other = $oznaka === $this->scope_oznaka( null ) ? null : false;
 		} else {
 			$place = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
-			if ( is_array( $place ) ) {
-				$other = $place;
-			}
+			$other = is_array( $place ) ? $place : false;
 		}
 		if ( false === $other ) {
 			return $this->newest_file( $oznaka, $vrsta );
@@ -354,10 +334,10 @@ class CX_Sidrena_Archive {
 		if ( $theirs === $pair( $outlet ) ) {
 			return $this->newest_file( $oznaka, $vrsta );
 		}
-		foreach ( $this->get_archive_files() as $file ) {
-			$p = $this->parse_name( $file['name'] );
+		foreach ( $this->get_archive_files() as $entry ) {
+			$p = $this->parse_name( $entry['name'] );
 			if ( null !== $p && $p['oznaka'] === $oznaka && $p['vrsta'] === $vrsta && $p['oblik'] . "\0" . $p['adresa'] !== $theirs ) {
-				return $file;
+				return $entry;
 			}
 		}
 
@@ -366,11 +346,11 @@ class CX_Sidrena_Archive {
 
 	private function all_archive_names() {
 		$names = array();
-		foreach ( $this->get_archive_files() as $file ) {
-			$names[] = $file['name'];
+		foreach ( $this->get_archive_files() as $entry ) {
+			$names[] = $entry['name'];
 		}
-		foreach ( $this->kept_files() as $file ) {
-			$names[] = $file['name'];
+		foreach ( $this->kept_files() as $entry ) {
+			$names[] = $entry['name'];
 		}
 
 		return $names;
@@ -384,7 +364,8 @@ class CX_Sidrena_Archive {
 		$stored  = $this->stored_pohrana( $outlet );
 		$highest = 0;
 		$codes   = array( $oznaka => true );
-		if ( ! is_array( $outlet ) ) {
+		$shared  = ! is_array( $outlet );
+		if ( $shared ) {
 			$codes[ self::ALL_PLACES ]             = true;
 			$codes[ $this->scope_oznaka( null ) ] = true;
 		}
@@ -398,13 +379,11 @@ class CX_Sidrena_Archive {
 	}
 
 	public function stored_pohrana( $outlet = null ) {
-		$settings = CX_Sidrena_Settings::instance();
-		$old      = is_array( $outlet )
-			? $settings->sanitize_pohrana( isset( $outlet['pohrana'] ) ? $outlet['pohrana'] : 1 )
-			: $settings->sanitize_pohrana( $settings->get( 'file_pohrana', 1 ) );
-		$row      = $this->read_pohrana_row( $this->pohrana_row_name( is_array( $outlet ) && isset( $outlet['id'] ) ? $outlet['id'] : '' ) );
+		$shop = CX_Sidrena_Settings::instance();
+		$old  = $shop->sanitize_pohrana( is_array( $outlet ) ? ( $outlet['pohrana'] ?? 1 ) : $shop->get( 'file_pohrana', 1 ) );
+		$row  = $this->read_pohrana_row( $this->pohrana_row_name( is_array( $outlet ) ? ( $outlet['id'] ?? '' ) : '' ) );
 
-		return max( $old, null === $row ? 0 : $row );
+		return max( $old, (int) $row );
 	}
 
 	public function raise_pohrana( $outlet_id, $to ) {
@@ -424,26 +403,24 @@ class CX_Sidrena_Archive {
 				}
 				continue;
 			}
-			if ( $have >= $to ) {
-				return $have;
+			if ( (int) $have >= $to ) {
+				return (int) $have;
 			}
-			$done = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $to, $name, (string) $have ) );
+			$done = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", (string) $to, $name, $have ) );
 			if ( 1 === (int) $done ) {
 				return $to;
 			}
 		}
 
-		$have = $this->read_pohrana_row( $name );
-
-		return null === $have ? 0 : $have;
+		return (int) $this->read_pohrana_row( $name );
 	}
 
 	private function read_pohrana_row( $name ) {
 		global $wpdb;
 
-		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+		$found = $wpdb->get_row( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
 
-		return null === $value ? null : (int) $value;
+		return is_object( $found ) ? (string) $found->option_value : null;
 	}
 
 	private function pohrana_row_name( $outlet_id ) {
@@ -459,50 +436,34 @@ class CX_Sidrena_Archive {
 	}
 
 	public function archive_public_xml() {
-		$meta = CX_Sidrena_Export::instance()->get_public_meta();
-		$name = isset( $meta['filename'] ) ? $this->sanitize_archive_name( $meta['filename'] ) : '';
-		$path = '' !== $name ? trailingslashit( $this->get_archive_dir() ) . $name : '';
+		$published = CX_Sidrena_Export::instance()->get_public_meta();
+		$name      = isset( $published['filename'] ) ? $this->sanitize_archive_name( $published['filename'] ) : '';
+		$path      = '' !== $name ? trailingslashit( $this->get_archive_dir() ) . $name : '';
 		if ( '' === $path || ! file_exists( $path ) ) {
-			return new WP_Error( 'sidrena_xml_archive_source', __( 'The public price list does not exist yet.', 'cx-sidrena' ) );
+			return new WP_Error( 'sidrena_xml_archive_source', __( 'There is no public price list yet.', 'cx-sidrena' ) );
 		}
 
 		return $path;
 	}
 
 	public function get_archive_files() {
-		$dir   = $this->get_archive_dir();
-		if ( '' === $dir || ! is_dir( $dir ) ) {
+		$folder = $this->get_archive_dir();
+		if ( '' === $folder || ! is_dir( $folder ) ) {
 			return array();
 		}
 
-		$found = glob(
-			trailingslashit( $dir ) . '*.{xml,csv}',
-			defined( 'GLOB_BRACE' ) ? GLOB_BRACE : 0
-		);
-		if ( ! is_array( $found ) || array() === $found ) {
-			$found = array_merge(
-				glob( trailingslashit( $dir ) . '*.xml' ) ?: array(),
-				glob( trailingslashit( $dir ) . '*.csv' ) ?: array()
-			);
-		}
-
 		$files = array();
-		foreach ( $found as $path ) {
-			$base = basename( $path );
-			$ext  = strtolower( (string) pathinfo( $base, PATHINFO_EXTENSION ) );
-			if ( ! in_array( $ext, array( 'xml', 'csv' ), true ) ) {
+		foreach ( cx_sidrena_dir_list( trailingslashit( $folder ), array( '*.xml', '*.csv' ) ) as $path ) {
+			$name = basename( $path );
+			$ext  = strtolower( (string) pathinfo( $name, PATHINFO_EXTENSION ) );
+			if ( 'xml' !== $ext && 'csv' !== $ext ) {
 				continue;
 			}
-
-			$files[] = array(
-				'date'  => $this->archive_file_date( $base ),
-				'ext'   => $ext,
-				'name'  => $base,
-				'path'  => $path,
-				'url'   => CX_Sidrena_Feed_Files::instance()->get_archive_file_url( $base, $ext ),
-				'bytes' => (int) filesize( $path ),
-				'stamp' => $this->archive_file_timestamp( $base, $path ),
-			);
+			$date   = $this->archive_file_date( $name );
+			$url    = CX_Sidrena_Feed_Files::instance()->get_archive_file_url( $name, $ext );
+			$bytes  = (int) filesize( $path );
+			$stamp  = $this->archive_file_timestamp( $name, $path );
+			$files[] = compact( 'date', 'ext', 'name', 'path', 'url', 'bytes', 'stamp' );
 		}
 
 		usort( $files, array( $this, 'compare_newest_first' ) );
@@ -511,16 +472,9 @@ class CX_Sidrena_Archive {
 	}
 
 	public function compare_newest_first( $a, $b ) {
-		$cmp = (int) $b['stamp'] <=> (int) $a['stamp'];
-		if ( 0 !== $cmp ) {
-			return $cmp;
-		}
-		$cmp = $this->archive_pohrana_from_name( $b['name'] ) <=> $this->archive_pohrana_from_name( $a['name'] );
-		if ( 0 !== $cmp ) {
-			return $cmp;
-		}
-
-		return strcmp( $b['name'], $a['name'] );
+		return ( (int) $b['stamp'] <=> (int) $a['stamp'] )
+			?: ( $this->archive_pohrana_from_name( $b['name'] ) <=> $this->archive_pohrana_from_name( $a['name'] ) )
+			?: strcmp( $b['name'], $a['name'] );
 	}
 
 	public function archive_group_key( $name, $ctx = null ) {
@@ -541,9 +495,9 @@ class CX_Sidrena_Archive {
 	}
 
 	public function owner_context() {
-		$settings = CX_Sidrena_Settings::instance();
-		$default  = $settings->sanitize_file_part( $settings->default_file_address(), 'webshop' );
-		$pairs    = static function ( $oblik, $adresa ) use ( $default ) {
+		$shop    = CX_Sidrena_Settings::instance();
+		$default = $shop->sanitize_file_part( $shop->default_file_address(), 'webshop' );
+		$pairs   = static function ( $oblik, $adresa ) use ( $default ) {
 			$out = array( $oblik . "\0" . $adresa => true );
 			foreach ( array( $oblik, 'webshop' ) as $o ) {
 				foreach ( array( $adresa, $default ) as $a ) {
@@ -558,15 +512,15 @@ class CX_Sidrena_Archive {
 		$places = array();
 		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $row ) {
 			$places[ (string) $row['oznaka'] ] = $pairs(
-				$settings->sanitize_file_part( isset( $row['oblik'] ) ? $row['oblik'] : '', '' ),
-				$settings->sanitize_file_part( isset( $row['adresa'] ) ? $row['adresa'] : '', '' )
+				$shop->sanitize_file_part( isset( $row['oblik'] ) ? $row['oblik'] : '', '' ),
+				$shop->sanitize_file_part( isset( $row['adresa'] ) ? $row['adresa'] : '', '' )
 			);
 		}
-		$adresa = $settings->sanitize_file_part( $settings->get( 'file_adresa', '' ), '' );
+		$adresa = $shop->sanitize_file_part( $shop->get( 'file_adresa', '' ), '' );
 
 		return array(
 			'web'       => $this->scope_oznaka( null ),
-			'web_pairs' => $pairs( $settings->sanitize_file_part( $settings->get( 'file_oblik', 'webshop' ), 'webshop' ), '' !== $adresa ? $adresa : $default ),
+			'web_pairs' => $pairs( $shop->sanitize_file_part( $shop->get( 'file_oblik', 'webshop' ), 'webshop' ), '' !== $adresa ? $adresa : $default ),
 			'places'    => $places,
 		);
 	}
@@ -606,93 +560,65 @@ class CX_Sidrena_Archive {
 	}
 
 	public function sanitize_archive_date( $date ) {
-		$date = is_string( $date ) ? $date : '';
-		if ( ! preg_match( '/^(\d{2})-(\d{2})-(\d{4})$/', $date, $match ) ) {
+		if ( ! is_string( $date ) || ! preg_match( '/^(\d{2})-(\d{2})-(\d{4})$/', $date, $part ) ) {
 			return '';
 		}
 
-		if ( ! checkdate( (int) $match[2], (int) $match[1], (int) $match[3] ) ) {
-			return '';
-		}
-
-		return $match[1] . '-' . $match[2] . '-' . $match[3];
+		return checkdate( (int) $part[2], (int) $part[1], (int) $part[3] ) ? $part[1] . '-' . $part[2] . '-' . $part[3] : '';
 	}
 
 	public function archive_name_allows_pretty_path( $name ) {
-		return (bool) preg_match( '/^[A-Za-z0-9._-]+\.(xml|csv)$/', $name );
+		return 1 === preg_match( '/^[A-Za-z0-9._-]+\.(xml|csv)$/', $name );
 	}
 
 	public function sanitize_archive_name( $name ) {
-		$name = is_string( $name ) ? $name : '';
-		$name = rawurldecode( $name );
-		$name = str_replace( '\\', '/', $name );
-		$name = basename( $name );
-
-		if ( '' === $name || false !== strpos( $name, '..' ) ) {
+		$base = basename( str_replace( '\\', '/', rawurldecode( is_string( $name ) ? $name : '' ) ) );
+		if ( '' === $base || false !== strpos( $base, '..' ) ) {
 			return '';
 		}
-
-		if ( $this->archive_name_allows_pretty_path( $name ) ) {
-			return $name;
+		if ( $this->archive_name_allows_pretty_path( $base ) ) {
+			return $base;
 		}
+		$ours = 1 === preg_match( '/^[\p{L}\p{N} .,\'_\-:]+\.(xml|csv)$/u', $base ) && strlen( $base ) <= 240;
 
-		if ( ! preg_match( '/^[\p{L}\p{N} .,\'_\-:]+\.(xml|csv)$/u', $name ) ) {
-			return '';
-		}
-
-		if ( strlen( $name ) > 240 ) {
-			return '';
-		}
-
-		return $name;
+		return $ours ? $base : '';
 	}
 
 	public function archive_file_date( $name ) {
-		if ( preg_match( '/_(\d{2})\.(\d{2})\.(\d{4})_\d{2}[:\-]\d{2}\.(xml|csv)$/', $name, $match ) ) {
-			return $match[1] . '-' . $match[2] . '-' . $match[3];
+		if ( preg_match( '/_(\d{2})\.(\d{2})\.(\d{4})_\d{2}[:\-]\d{2}\.(xml|csv)$/', $name, $m ) ) {
+			return implode( '-', array( $m[1], $m[2], $m[3] ) );
+		}
+		if ( preg_match( '/_(\d{8})_\d{4}\.(xml|csv)$/', $name, $m ) ) {
+			$day = DateTime::createFromFormat( '!Ymd', $m[1], self::legal_timezone() );
+
+			return false === $day ? $m[1] : $day->format( 'd-m-Y' );
 		}
 
-		if ( preg_match( '/_(\d{8})_\d{4}\.(xml|csv)$/', $name, $match ) ) {
-			$parsed = DateTime::createFromFormat( '!Ymd', $match[1], self::legal_timezone() );
-			return $parsed instanceof DateTime ? $parsed->format( 'd-m-Y' ) : $match[1];
-		}
-
-		if ( preg_match( '/_(\d{2}-\d{2}-\d{4})\.(xml|csv)$/', $name, $match ) ) {
-			return $match[1];
-		}
-
-		return '';
+		return preg_match( '/_(\d{2}-\d{2}-\d{4})\.(xml|csv)$/', $name, $m ) ? $m[1] : '';
 	}
 
 	public function archive_file_timestamp( $name, $path ) {
-		if ( preg_match( '/_(\d{2})\.(\d{2})\.(\d{4})_(\d{2})[:\-](\d{2})\.(xml|csv)$/', $name, $match ) ) {
-			$parsed = DateTime::createFromFormat( '!d.m.Y H:i', $match[1] . '.' . $match[2] . '.' . $match[3] . ' ' . $match[4] . ':' . $match[5], self::legal_timezone() );
-			if ( $parsed instanceof DateTime ) {
-				return $parsed->getTimestamp();
-			}
+		$minute = false;
+		if ( preg_match( '/_(\d{2})\.(\d{2})\.(\d{4})_(\d{2})[:\-](\d{2})\.(xml|csv)$/', $name, $m ) ) {
+			$minute = DateTime::createFromFormat( '!d.m.Y H:i', "{$m[1]}.{$m[2]}.{$m[3]} {$m[4]}:{$m[5]}", self::legal_timezone() );
+		}
+		if ( false === $minute && preg_match( '/_(\d{8})_(\d{4})\.(xml|csv)$/', $name, $m ) ) {
+			$minute = DateTime::createFromFormat( '!YmdHi', $m[1] . $m[2], self::legal_timezone() );
+		}
+		if ( false !== $minute ) {
+			return $minute->getTimestamp();
 		}
 
-		if ( preg_match( '/_(\d{8})_(\d{4})\.(xml|csv)$/', $name, $match ) ) {
-			$parsed = DateTime::createFromFormat( '!YmdHi', $match[1] . $match[2], self::legal_timezone() );
-			if ( $parsed instanceof DateTime ) {
-				return $parsed->getTimestamp();
-			}
-		}
+		$day   = $this->archive_file_date( $name );
+		$stamp = '' === $day ? 0 : $this->archive_date_timestamp( $day );
 
-		$legacy = $this->archive_file_date( $name );
-		if ( '' !== $legacy ) {
-			$stamp = $this->archive_date_timestamp( $legacy );
-			if ( $stamp ) {
-				return $stamp;
-			}
-		}
-
-		return file_exists( $path ) ? (int) filemtime( $path ) : 0;
+		return $stamp ? $stamp : ( file_exists( $path ) ? (int) filemtime( $path ) : 0 );
 	}
 
 	public function archive_date_timestamp( $date ) {
-		$parsed = DateTime::createFromFormat( '!d-m-Y', $date, self::legal_timezone() );
-		return $parsed instanceof DateTime ? $parsed->getTimestamp() : 0;
+		$day = DateTime::createFromFormat( '!d-m-Y', $date, self::legal_timezone() );
+
+		return false === $day ? 0 : $day->getTimestamp();
 	}
 
 	public function archive_pohrana_from_name( $name ) {
@@ -702,7 +628,9 @@ class CX_Sidrena_Archive {
 	}
 
 	public function archive_file_oznaka( $name ) {
-		return CX_Sidrena_Settings::instance()->normalize_oznaka( $this->archive_oznaka_from_name( $name ) );
+		$shop = CX_Sidrena_Settings::instance();
+
+		return $shop->normalize_oznaka( $this->archive_oznaka_from_name( $name ) );
 	}
 
 	public function public_files( $files = null, $now = null ) {
@@ -778,11 +706,11 @@ class CX_Sidrena_Archive {
 	public function mark_switch( $on ) {
 		$seen  = array();
 		$names = array();
-		foreach ( $this->get_archive_files() as $file ) {
-			$key = $this->name_key( $file['name'] );
+		foreach ( $this->get_archive_files() as $entry ) {
+			$key = $this->name_key( $entry['name'] );
 			if ( ! isset( $seen[ $key ] ) ) {
 				$seen[ $key ] = true;
-				$names[]      = $file['name'];
+				$names[]      = $entry['name'];
 			}
 		}
 		update_option( self::SWITCH_OPTION, array( 'at' => time(), 'on' => (bool) $on, 'names' => $names ), false );
@@ -823,12 +751,12 @@ class CX_Sidrena_Archive {
 			CX_Sidrena_Feed_Files::instance()->ensure_dir_index( $base );
 		}
 
-		$found = glob( trailingslashit( $base ) . self::KEPT_PREFIX . '*', defined( 'GLOB_ONLYDIR' ) ? GLOB_ONLYDIR : 0 );
+		$found = cx_sidrena_dir_list( trailingslashit( $base ), array( self::KEPT_PREFIX . '*' ), true );
 		if ( is_array( $found ) && array() !== $found ) {
 			sort( $found );
-			foreach ( $found as $dir ) {
-				if ( is_dir( $dir ) ) {
-					return $dir;
+			foreach ( $found as $kept ) {
+				if ( is_dir( $kept ) ) {
+					return $kept;
 				}
 			}
 		}
@@ -837,37 +765,42 @@ class CX_Sidrena_Archive {
 			return '';
 		}
 
-		$dir = trailingslashit( $base ) . self::KEPT_PREFIX . strtolower( wp_generate_password( 20, false ) );
-		if ( ! wp_mkdir_p( $dir ) ) {
+		$kept = trailingslashit( $base ) . self::KEPT_PREFIX . strtolower( wp_generate_password( 20, false ) );
+		if ( ! wp_mkdir_p( $kept ) ) {
 			return '';
 		}
-		file_put_contents( $dir . '/.htaccess', "Require all denied\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" );
-		file_put_contents( $dir . '/web.config', "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><authorization><deny users=\"*\" /></authorization></system.webServer></configuration>\n" );
-		file_put_contents( $dir . '/index.php', "<?php\n// Silence.\n" );
+		file_put_contents( $kept . '/.htaccess', "Require all denied\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" );
+		file_put_contents( $kept . '/web.config', "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><authorization><deny users=\"*\" /></authorization></system.webServer></configuration>\n" );
+		file_put_contents( $kept . '/index.php', "<?php\n// Silence.\n" );
 
-		return $dir;
+		return $kept;
 	}
 
 	public function move_old() {
-		$files  = $this->get_archive_files();
-		$public = array();
-		foreach ( $this->public_files( $files ) as $file ) {
-			$public[ $file['name'] ] = true;
+		$all  = $this->get_archive_files();
+		$live = array();
+		foreach ( $this->public_files( $all ) as $file ) {
+			$live[ $file['name'] ] = true;
+		}
+
+		$old = array();
+		foreach ( $all as $file ) {
+			if ( ! isset( $live[ $file['name'] ] ) ) {
+				$old[] = $file['path'];
+			}
+		}
+		if ( array() === $old ) {
+			return 0;
+		}
+
+		$kept = $this->kept_dir( true );
+		if ( '' === $kept ) {
+			return 0;
 		}
 
 		$moved = 0;
-		$dir   = '';
-		foreach ( $files as $file ) {
-			if ( isset( $public[ $file['name'] ] ) ) {
-				continue;
-			}
-			if ( '' === $dir ) {
-				$dir = $this->kept_dir( true );
-				if ( '' === $dir ) {
-					return $moved;
-				}
-			}
-			$moved += $this->keep_one( $file['path'], $dir ) ? 1 : 0;
+		foreach ( $old as $path ) {
+			$moved += $this->keep_one( $path, $kept ) ? 1 : 0;
 		}
 
 		return $moved;
@@ -922,25 +855,20 @@ class CX_Sidrena_Archive {
 	}
 
 	public function kept_files() {
-		$dir = $this->kept_dir();
-		if ( '' === $dir ) {
+		$kept = $this->kept_dir();
+		if ( '' === $kept ) {
 			return array();
 		}
 
-		$found = array_merge(
-			glob( trailingslashit( $dir ) . '*.xml' ) ?: array(),
-			glob( trailingslashit( $dir ) . '*.csv' ) ?: array(),
-			glob( trailingslashit( $dir ) . '*.xml.gz' ) ?: array(),
-			glob( trailingslashit( $dir ) . '*.csv.gz' ) ?: array()
-		);
+		$found = cx_sidrena_dir_list( trailingslashit( $kept ), array( '*.xml', '*.csv', '*.xml.gz', '*.csv.gz' ) );
 
-		$files = array();
-		foreach ( $found as $path ) {
-			$gz   = '.gz' === substr( $path, -3 );
-			$name = basename( $path, $gz ? '.gz' : '' );
-			$size = (int) filesize( $path );
+		$list = array();
+		foreach ( $found as $kept_path ) {
+			$gz   = '.gz' === substr( $kept_path, -3 );
+			$name = basename( $kept_path, $gz ? '.gz' : '' );
+			$size = (int) filesize( $kept_path );
 			if ( $gz && $size >= 18 ) {
-				$fh = fopen( $path, 'rb' );
+				$fh = fopen( $kept_path, 'rb' );
 				if ( $fh ) {
 					fseek( $fh, -4, SEEK_END );
 					$tail = unpack( 'V', (string) fread( $fh, 4 ) );
@@ -948,25 +876,24 @@ class CX_Sidrena_Archive {
 					$size = is_array( $tail ) ? (int) $tail[1] : $size;
 				}
 			}
-			$files[] = array(
+			$list[] = array(
 				'name'  => $name,
-				'path'  => $path,
+				'path'  => $kept_path,
 				'date'  => $this->archive_file_date( $name ),
-				'stamp' => $this->archive_file_timestamp( $name, $path ),
+				'stamp' => $this->archive_file_timestamp( $name, $kept_path ),
 				'bytes' => $size,
 				'ext'   => strtolower( (string) pathinfo( $name, PATHINFO_EXTENSION ) ),
 			);
 		}
 
 		usort(
-			$files,
+			$list,
 			function ( $a, $b ) {
-				$cmp = $b['stamp'] <=> $a['stamp'];
-				return 0 !== $cmp ? $cmp : $this->archive_pohrana_from_name( $b['name'] ) <=> $this->archive_pohrana_from_name( $a['name'] );
+				return ( $b['stamp'] <=> $a['stamp'] ) ?: ( $this->archive_pohrana_from_name( $b['name'] ) <=> $this->archive_pohrana_from_name( $a['name'] ) );
 			}
 		);
 
-		return $files;
+		return $list;
 	}
 
 	public function kept_months() {
@@ -991,7 +918,7 @@ class CX_Sidrena_Archive {
 			}
 		}
 
-		return new WP_Error( 'cx_sidrena_kept_missing', __( 'Archive price list not found.', 'cx-sidrena' ) );
+		return new WP_Error( 'cx_sidrena_kept_missing', __( 'The requested price list is not in the archive.', 'cx-sidrena' ) );
 	}
 
 	public static function keep_days() {
@@ -1052,57 +979,56 @@ class CX_Sidrena_Archive {
 	}
 
 	public function get_archive_embed_html( $oznaka = '' ) {
-		$files  = $this->public_files();
-		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
-		if ( '' !== $oznaka ) {
-			$ctx     = $this->owner_context();
-			$both    = $oznaka === $ctx['web'] && isset( $ctx['places'][ $oznaka ] );
-			$want    = $oznaka === $ctx['web'] ? 'webshop' : ( isset( $ctx['places'][ $oznaka ] ) ? 'place' : 'oznaka' );
-			$matched = array();
-			foreach ( $files as $file ) {
-				$o = $this->file_owner( isset( $file['name'] ) ? (string) $file['name'] : '', $ctx );
-				if ( 'legacy' === $o['owner'] ) {
-					continue;
-				}
-				if ( 'all' === $o['owner'] || ( $both ? $o['code'] === $oznaka : ( $o['owner'] === $want && ( 'webshop' === $want || $o['code'] === $oznaka ) ) ) ) {
-					$matched[] = $file;
-				}
-			}
-			$files = $matched;
+		$list = $this->public_files();
+		$code = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
+		if ( '' !== $code ) {
+			$ctx   = $this->owner_context();
+			$web   = $code === $ctx['web'];
+			$place = isset( $ctx['places'][ $code ] );
+			$list  = array_values(
+				array_filter(
+					$list,
+					function ( $entry ) use ( $code, $ctx, $web, $place ) {
+						$o = $this->file_owner( isset( $entry['name'] ) ? (string) $entry['name'] : '', $ctx );
+						if ( 'legacy' === $o['owner'] ) {
+							return false;
+						}
+						if ( 'all' === $o['owner'] ) {
+							return true;
+						}
+						if ( $web && $place ) {
+							return $o['code'] === $code;
+						}
+						if ( $web ) {
+							return 'webshop' === $o['owner'];
+						}
+						return ( $place ? 'place' : 'oznaka' ) === $o['owner'] && $o['code'] === $code;
+					}
+				)
+			);
 		}
 
-		if ( array() === $files ) {
-			return '<p class="sidrena-arhiva-empty">' . esc_html__( 'The archive is empty.', 'cx-sidrena' ) . '</p>';
+		if ( array() === $list ) {
+			return '<p class="sidrena-arhiva-empty">' . esc_html__( 'The archive has no price lists yet.', 'cx-sidrena' ) . '</p>';
 		}
 
-		$html = '<ol class="sidrena-arhiva">';
-		foreach ( $files as $file ) {
-			$stamp = isset( $file['stamp'] ) ? (int) $file['stamp'] : 0;
-			$label = $stamp ? self::legal_date( 'd.m.Y. H:i', $stamp ) : ( isset( $file['date'] ) ? (string) $file['date'] : '' );
-			$name  = isset( $file['name'] ) ? (string) $file['name'] : '';
-			$url   = isset( $file['url'] ) ? (string) $file['url'] : '';
-			$html .= '<li><a href="' . esc_url( $url ) . '">' . esc_html( $name ) . '</a>';
-			if ( '' !== $label ) {
-				$html .= '<span>' . esc_html( $label ) . '</span>';
-			}
-			$html .= '</li>';
+		$items = '';
+		foreach ( $list as $entry ) {
+			$when   = isset( $entry['stamp'] ) ? (int) $entry['stamp'] : 0;
+			$label  = $when ? self::legal_date( 'd.m.Y. H:i', $when ) : ( isset( $entry['date'] ) ? (string) $entry['date'] : '' );
+			$items .= '<li><a href="' . esc_url( isset( $entry['url'] ) ? (string) $entry['url'] : '' ) . '">'
+				. esc_html( isset( $entry['name'] ) ? (string) $entry['name'] : '' ) . '</a>'
+				. ( '' !== $label ? '<span>' . esc_html( $label ) . '</span>' : '' ) . '</li>';
 		}
-		$html .= '</ol>';
 
-		return $html;
+		return '<ol class="sidrena-arhiva">' . $items . '</ol>';
 	}
 
 	public function get_outlet_meta( $oznaka ) {
-		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
-		$stored = CX_Sidrena_Export::instance()->get_public_meta();
-		if ( '' === $oznaka || empty( $stored['outlets'] ) || ! is_array( $stored['outlets'] ) ) {
-			return array();
-		}
+		$code   = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
+		$places = CX_Sidrena_Export::instance()->get_public_meta()['outlets'] ?? null;
+		$row    = '' !== $code && is_array( $places ) ? ( $places[ $code ] ?? null ) : null;
 
-		if ( isset( $stored['outlets'][ $oznaka ] ) && is_array( $stored['outlets'][ $oznaka ] ) ) {
-			return $stored['outlets'][ $oznaka ];
-		}
-
-		return array();
+		return is_array( $row ) ? $row : array();
 	}
 }

@@ -1,3 +1,4 @@
+
 .sidrena-cjenik {
 	font-family: Georgia, "Times New Roman", serif;
 	color: #12202a;
@@ -19,6 +20,7 @@
 	border: 1px solid #d7e1e6;
 	border-radius: 10px;
 	font-size: 1rem;
+	font-size: max(1rem, 16px);
 	font-family: system-ui, sans-serif;
 	background: #fff;
 	color: #12202a;
@@ -46,6 +48,7 @@
 	color: #0c6e7a;
 	font-family: inherit;
 	font-size: 0.9rem;
+	font-size: max(0.9rem, 14.4px);
 	line-height: 1.2;
 	cursor: pointer;
 }
@@ -88,29 +91,39 @@
 	border-radius: 14px;
 }
 
-.sidrena-cjenik .cjenik-table {
+.sidrena-cjenik .cjenik-table,
+.sidrena-cjenik .cjenik-upit {
 	width: 100%;
+	margin: 0;
+	border: 0;
 	border-collapse: collapse;
 	font-family: system-ui, sans-serif;
 	font-size: 0.95rem;
+	font-size: max(0.95rem, 15.2px);
 }
 
 .sidrena-cjenik .cjenik-table th,
-.sidrena-cjenik .cjenik-table td {
+.sidrena-cjenik .cjenik-table td,
+.sidrena-cjenik .cjenik-upit th,
+.sidrena-cjenik .cjenik-upit td {
 	padding: 12px 14px;
 	text-align: left;
+	border: 0;
 	border-bottom: 1px solid #e6eef1;
 }
 
-.sidrena-cjenik .cjenik-table th {
+.sidrena-cjenik .cjenik-table th,
+.sidrena-cjenik .cjenik-upit th {
 	background: #eef6f7;
 	font-size: 0.8rem;
+	font-size: max(0.8rem, 12.8px);
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 	color: #40515c;
 }
 
-.sidrena-cjenik .cjenik-table tbody tr:last-child td {
+.sidrena-cjenik .cjenik-table tbody tr:last-child td,
+.sidrena-cjenik .cjenik-upit tbody tr:last-child td {
 	border-bottom: 0;
 }
 
@@ -125,6 +138,7 @@
 
 .sidrena-cjenik .cjenik-upit-note {
 	margin: 0 0 12px;
+	font-family: system-ui, sans-serif;
 }
 
 .sidrena-cjenik .cjenik-upit-title,
@@ -132,33 +146,13 @@
 	margin: 28px 0 12px;
 	font-family: system-ui, sans-serif;
 	font-size: 1.35rem;
-}
-
-.sidrena-cjenik .cjenik-upit {
-	width: 100%;
-	border-collapse: collapse;
-	font-family: system-ui, sans-serif;
-	font-size: 0.95rem;
+	font-size: max(1.35rem, 21.6px);
+	font-weight: 600;
 }
 
 .sidrena-cjenik .cjenik-upit th,
 .sidrena-cjenik .cjenik-upit td {
-	padding: 12px 14px;
-	text-align: left;
-	border-bottom: 1px solid #e6eef1;
 	white-space: normal;
-}
-
-.sidrena-cjenik .cjenik-upit th {
-	background: #eef6f7;
-	font-size: 0.8rem;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: #40515c;
-}
-
-.sidrena-cjenik .cjenik-upit tbody tr:last-child td {
-	border-bottom: 0;
 }
 
 .sidrena-cjenik .cjenik-upit td:last-child {
@@ -185,6 +179,7 @@
 	background: #fff;
 	border: 1px solid #d7e1e6;
 	border-radius: 12px;
+	font-family: system-ui, sans-serif;
 }
 
 .sidrena-cjenik .screen-reader-text {
@@ -212,7 +207,8 @@
 		width: 100%;
 	}
 
-	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) tr {
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) tr,
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) tr {
 		box-sizing: border-box;
 		padding: 12px 14px;
 		border-bottom: 1px solid #e6eef1;
@@ -225,10 +221,12 @@
 		overflow-wrap: anywhere;
 	}
 
-	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) td::before {
+	.sidrena-cjenik .cjenik-table:where(:not(.cjenik-fit)) td::before,
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) td::before {
 		content: attr(data-label);
 		display: block;
 		font-size: 0.72rem;
+		font-size: max(0.72rem, 11.52px);
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
 		color: #5b6b76;
@@ -247,27 +245,12 @@
 		width: 100%;
 	}
 
-	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) tr {
-		box-sizing: border-box;
-		padding: 12px 14px;
-		border-bottom: 1px solid #e6eef1;
-	}
-
-	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) td {
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) td,
+	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) td:last-child {
 		padding: 6px 0;
 		border: 0;
 		white-space: normal;
 		overflow-wrap: anywhere;
-	}
-
-	.sidrena-cjenik .cjenik-upit:where(:not(.cjenik-fit)) td::before {
-		content: attr(data-label);
-		display: block;
-		font-size: 0.72rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: #5b6b76;
-		margin-bottom: 2px;
 	}
 }
 
@@ -283,7 +266,8 @@
 	width: 100%;
 }
 
-.sidrena-cjenik .cjenik-table:where(.cjenik-cards) tr {
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards) tr,
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) tr {
 	box-sizing: border-box;
 	padding: 12px 14px;
 	border-bottom: 1px solid #e6eef1;
@@ -296,10 +280,12 @@
 	overflow-wrap: anywhere;
 }
 
-.sidrena-cjenik .cjenik-table:where(.cjenik-cards) td::before {
+.sidrena-cjenik .cjenik-table:where(.cjenik-cards) td::before,
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) td::before {
 	content: attr(data-label);
 	display: block;
 	font-size: 0.72rem;
+	font-size: max(0.72rem, 11.52px);
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 	color: #5b6b76;
@@ -318,25 +304,10 @@
 	width: 100%;
 }
 
-.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) tr {
-	box-sizing: border-box;
-	padding: 12px 14px;
-	border-bottom: 1px solid #e6eef1;
-}
-
-.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) td {
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) td,
+.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) td:last-child {
 	padding: 6px 0;
 	border: 0;
 	white-space: normal;
 	overflow-wrap: anywhere;
-}
-
-.sidrena-cjenik .cjenik-upit:where(.cjenik-cards) td::before {
-	content: attr(data-label);
-	display: block;
-	font-size: 0.72rem;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: #5b6b76;
-	margin-bottom: 2px;
 }

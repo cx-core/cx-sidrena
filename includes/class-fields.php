@@ -5,62 +5,60 @@ defined( 'ABSPATH' ) || exit;
 class CX_Sidrena_Fields {
 
 	public static function product_fields() {
-		return array(
-			array(
-				'post'   => 'sidrena_cijena',
-				'setter' => 'set_price',
-				'kind'   => 'price',
-			),
-			array(
-				'post'   => 'sidrena_cijena_datum',
-				'setter' => 'set_date',
-				'kind'   => 'text',
-			),
-			array(
-				'post'   => 'sidrena_naziv_posebnog_oblika',
-				'setter' => 'set_oblik',
-				'kind'   => 'text',
-			),
-			array(
-				'post'   => 'sidrena_jedinica_mjere',
-				'setter' => 'set_jedinica',
-				'kind'   => 'text',
-			),
-			array(
-				'post'   => 'sidrena_cijena_jedinice_mjere',
-				'setter' => 'set_jedinica_cijena',
-				'kind'   => 'price',
-			),
-			array(
-				'post'   => 'sidrena_cijena_cjm',
-				'setter' => 'set_cjm_enabled',
-				'kind'   => 'checkbox',
-			),
-			array(
-				'post'   => 'sidrena_cijena_cjm_suffix',
-				'setter' => 'set_cjm_suffix',
-				'kind'   => 'text',
-			),
-		);
+		$list = array();
+		foreach ( array(
+			'sidrena_cijena'                => array( 'set_price', 'price' ),
+			'sidrena_cijena_datum'          => array( 'set_date', 'text' ),
+			'sidrena_naziv_posebnog_oblika' => array( 'set_oblik', 'text' ),
+			'sidrena_jedinica_mjere'        => array( 'set_jedinica', 'text' ),
+			'sidrena_cijena_jedinice_mjere' => array( 'set_jedinica_cijena', 'price' ),
+			'sidrena_cijena_cjm'            => array( 'set_cjm_enabled', 'checkbox' ),
+			'sidrena_cijena_cjm_suffix'     => array( 'set_cjm_suffix', 'text' ),
+		) as $name => $how ) {
+			$list[] = array(
+				'post'   => $name,
+				'setter' => $how[0],
+				'kind'   => $how[1],
+			);
+		}
+
+		return $list;
 	}
 
 	public static function save_simple( $product ) {
-		if ( $product->is_type( 'variable' ) || $product->is_type( 'grouped' ) ) {
+		foreach ( array( 'variable', 'grouped' ) as $holder ) {
+			if ( $product->is_type( $holder ) ) {
+				return;
+			}
+		}
+
+		$id = $product->get_id();
+		self::save_change( $id, null );
+		self::save_free_fields( $id, null );
+		self::save_neto( $id, null );
+	}
+
+	public static function save_quick( $product ) {
+		if ( $product->is_type( CX_Sidrena_History::PARENT_TYPES ) ) {
 			return;
 		}
 
-		self::save_change( $product->get_id(), null );
-		self::save_posted( $product->get_id(), null );
-		self::save_neto( $product->get_id(), null );
+		$id = $product->get_id();
+		$posted = isset( $_POST['cx_bazna'] ) ? wp_unslash( $_POST['cx_bazna'] ) : null;
+		if ( is_array( $posted ) && isset( $posted['amount'] ) && is_scalar( $posted['amount'] ) && '' !== trim( (string) $posted['amount'] ) ) {
+			self::save_change( $id, null, false );
+		}
+		self::save_neto( $id, null, false );
 	}
 
 	public static function save_variation( $variation_id, $i ) {
-		self::save_change( $variation_id, (int) $i );
-		self::save_posted( $variation_id, $i );
-		self::save_neto( $variation_id, (int) $i );
+		$place = (int) $i;
+		self::save_change( $variation_id, $place );
+		self::save_free_fields( $variation_id, $i );
+		self::save_neto( $variation_id, $place );
 	}
 
-	private static function save_change( $product_id, $index ) {
+	private static function save_change( $product_id, $index, $report = true ) {
 		$posted = null === $index
 			? ( isset( $_POST['cx_bazna'] ) ? wp_unslash( $_POST['cx_bazna'] ) : null )
 			: ( isset( $_POST['cx_bazna_var'][ $index ] ) ? wp_unslash( $_POST['cx_bazna_var'][ $index ] ) : null );
@@ -76,14 +74,14 @@ class CX_Sidrena_Fields {
 		}
 		$result = CX_Sidrena_History::set_bazna( $product_id, $amount, $date, '' !== $reason ? array( 'reason' => $reason ) : array() );
 
-		if ( is_wp_error( $result ) && class_exists( 'WC_Admin_Meta_Boxes' ) ) {
+		if ( $report && is_wp_error( $result ) && class_exists( 'WC_Admin_Meta_Boxes' ) ) {
 			$product = wc_get_product( $product_id );
 			$what    = $product ? wp_strip_all_tags( $product->get_name() ) : '#' . $product_id;
 			WC_Admin_Meta_Boxes::add_error( sprintf( __( 'Bazna cijena of %1$s was not changed: %2$s', 'cx-sidrena' ), $what, $result->get_error_message() ) );
 		}
 	}
 
-	private static function save_neto( $product_id, $index ) {
+	private static function save_neto( $product_id, $index, $report = true ) {
 		$posted = null === $index
 			? ( isset( $_POST['cx_neto'] ) ? wp_unslash( $_POST['cx_neto'] ) : null )
 			: ( isset( $_POST['cx_neto_var'][ $index ] ) ? wp_unslash( $_POST['cx_neto_var'][ $index ] ) : null );
@@ -91,7 +89,7 @@ class CX_Sidrena_Fields {
 			return;
 		}
 
-		$meta     = CX_Sidrena_Product_Meta::instance();
+		$meta     = self::meta();
 		$quantity = is_scalar( $posted['q'] ) ? trim( str_replace( "\xc2\xa0", ' ', (string) $posted['q'] ) ) : '';
 		$unit     = ( isset( $posted['u'] ) && is_scalar( $posted['u'] ) ) ? (string) $posted['u'] : '';
 		if ( '' === $quantity ) {
@@ -109,68 +107,49 @@ class CX_Sidrena_Fields {
 			return;
 		}
 
-		if ( class_exists( 'WC_Admin_Meta_Boxes' ) ) {
+		if ( $report && class_exists( 'WC_Admin_Meta_Boxes' ) ) {
 			$product = wc_get_product( $product_id );
 			$what    = $product ? wp_strip_all_tags( $product->get_name() ) : '#' . $product_id;
 			WC_Admin_Meta_Boxes::add_error( sprintf( $error, $what ) );
 		}
 	}
 
-	private static function save_posted( $product_id, $index ) {
-		$meta   = CX_Sidrena_Product_Meta::instance();
-		$cjm_on = ( 'yes' === CX_Sidrena_Settings::instance()->get( 'enable_cjm' ) );
+	private static function save_free_fields( $product_id, $index ) {
+		$meta     = self::meta();
+		$unit_box = 'yes' === CX_Sidrena_Settings::instance()->get( 'enable_cjm' );
+		$change   = array( 'set_price', 'set_date' );
+		$unit     = array( 'set_cjm_enabled', 'set_cjm_suffix' );
 
-		foreach ( self::product_fields() as $field ) {
-			if ( in_array( $field['setter'], array( 'set_price', 'set_date' ), true ) ) {
+		foreach ( self::product_fields() as $entry ) {
+			$setter = $entry['setter'];
+			if ( in_array( $setter, $change, true ) || ( ! $unit_box && in_array( $setter, $unit, true ) ) ) {
 				continue;
 			}
 
-			$needs_cjm = in_array( $field['setter'], array( 'set_cjm_enabled', 'set_cjm_suffix' ), true );
-			if ( $needs_cjm && ! $cjm_on ) {
-				continue;
+			$box               = 'checkbox' === $entry['kind'];
+			list( $sent, $in ) = self::read( $entry['post'], $index, $box );
+			if ( $box ) {
+				$meta->$setter( $product_id, $sent );
+			} elseif ( $sent ) {
+				$meta->$setter( $product_id, 'text' === $entry['kind'] ? sanitize_text_field( $in ) : $in );
 			}
-
-			if ( 'checkbox' === $field['kind'] ) {
-				$meta->{$field['setter']}( $product_id, self::posted_checkbox( $field['post'], $index ) );
-				continue;
-			}
-
-			$raw = self::posted_value( $field['post'], $index );
-
-			if ( false === $raw ) {
-				continue;
-			}
-
-			if ( 'text' === $field['kind'] ) {
-				$meta->{$field['setter']}( $product_id, sanitize_text_field( $raw ) );
-				continue;
-			}
-
-			$meta->{$field['setter']}( $product_id, $raw );
 		}
 	}
 
-	private static function posted_value( $key, $index ) {
+	private static function read( $name, $index, $box ) {
+		$all = isset( $_POST[ $name ] ) ? $_POST[ $name ] : null;
 		if ( null === $index ) {
-			if ( ! isset( $_POST[ $key ] ) ) {
-				return false;
-			}
-
-			return wp_unslash( $_POST[ $key ] );
+			return array( null !== $all, null === $all ? null : wp_unslash( $all ) );
+		}
+		if ( ! is_array( $all ) ) {
+			return array( false, null );
 		}
 
-		if ( ! isset( $_POST[ $key ] ) || ! is_array( $_POST[ $key ] ) || ! array_key_exists( $index, $_POST[ $key ] ) ) {
-			return false;
-		}
-
-		return wp_unslash( $_POST[ $key ][ $index ] );
+		$there = $box ? isset( $all[ $index ] ) : array_key_exists( $index, $all );
+		return array( $there, $there ? wp_unslash( $all[ $index ] ) : null );
 	}
 
-	private static function posted_checkbox( $key, $index ) {
-		if ( null === $index ) {
-			return isset( $_POST[ $key ] );
-		}
-
-		return isset( $_POST[ $key ] ) && is_array( $_POST[ $key ] ) && isset( $_POST[ $key ][ $index ] );
+	private static function meta() {
+		return CX_Sidrena_Product_Meta::instance();
 	}
 }

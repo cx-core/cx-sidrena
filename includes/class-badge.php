@@ -45,7 +45,8 @@ class CX_Sidrena_Badge {
 	}
 
 	public function remember_theme_mode() {
-		if ( is_admin() || wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+		$not_a_page = is_admin() || wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+		if ( $not_a_page ) {
 			return;
 		}
 
@@ -82,9 +83,7 @@ class CX_Sidrena_Badge {
 			$mode   = ( false === $loop && false === $single ) ? 'own' : 'woo';
 		}
 
-		if ( did_action( 'wp' ) ) {
-			$known = $mode;
-		}
+		$known = did_action( 'wp' ) ? $mode : null;
 
 		return $mode;
 	}
@@ -159,7 +158,8 @@ class CX_Sidrena_Badge {
 		if ( ! $product instanceof WC_Product ) {
 			$product = isset( $GLOBALS['product'] ) ? $GLOBALS['product'] : null;
 		}
-		if ( ! $product instanceof WC_Product || ! $product->is_on_sale() ) {
+		$on_sale = $product instanceof WC_Product && $product->is_on_sale();
+		if ( ! $on_sale ) {
 			return $html;
 		}
 

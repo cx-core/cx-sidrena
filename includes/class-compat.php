@@ -19,77 +19,55 @@ class CX_Sidrena_Compat {
 			return;
 		}
 
-		add_filter( 'et_module_shortcode_output', array( $this, 'filter_divi_module' ), 20, 2 );
-		add_filter( 'et_pb_wc_price_shortcode_output', array( $this, 'append_html' ), 20 );
-		add_filter( 'render_block', array( $this, 'filter_price_block' ), 20, 3 );
-		add_filter( 'do_shortcode_tag', array( $this, 'filter_price_shortcode' ), 20, 3 );
-		add_filter( 'bricks/element/render', array( $this, 'filter_bricks_element' ), 20, 2 );
-		add_filter( 'fl_builder_render_module_content', array( $this, 'filter_beaver_module' ), 20, 2 );
-		add_filter( 'fusion_element_woo_price_content', array( $this, 'append_html' ), 20 );
-		add_filter( 'elementor/widget/render_content', array( $this, 'filter_elementor_family' ), 25, 2 );
+		$builders = array(
+			'et_module_shortcode_output'       => array( 'filter_divi_module', 20, 2 ),
+			'et_pb_wc_price_shortcode_output'  => array( 'append_html', 20, 1 ),
+			'render_block'                     => array( 'filter_price_block', 20, 3 ),
+			'do_shortcode_tag'                 => array( 'filter_price_shortcode', 20, 3 ),
+			'bricks/element/render'            => array( 'filter_bricks_element', 20, 2 ),
+			'fl_builder_render_module_content' => array( 'filter_beaver_module', 20, 2 ),
+			'fusion_element_woo_price_content' => array( 'append_html', 20, 1 ),
+			'elementor/widget/render_content'  => array( 'filter_elementor_family', 25, 2 ),
+		);
+		foreach ( $builders as $filter => $how ) {
+			list( $method, $priority, $takes ) = $how;
+			add_filter( $filter, array( $this, $method ), $priority, $takes );
+		}
 	}
 
 	public static function lowest_price_plugin_active() {
-		if ( defined( 'WPLP_VERSION' ) || defined( 'WPLP_FILE' ) ) {
-			return true;
-		}
-
-		if ( class_exists( 'Lowest_Price', false ) || class_exists( '\Lowest_Price\Frontend\WPLP_Frontend', false ) ) {
-			return true;
-		}
-
-		if ( function_exists( 'lowest_price' ) ) {
-			return true;
-		}
-
-		return false;
+		return defined( 'WPLP_VERSION' )
+			|| defined( 'WPLP_FILE' )
+			|| class_exists( 'Lowest_Price', false )
+			|| class_exists( '\Lowest_Price\Frontend\WPLP_Frontend', false )
+			|| function_exists( 'lowest_price' );
 	}
 
 	public static function lowest_price_plugin_label() {
 		if ( defined( 'WPLP_VERSION' ) ) {
-			return sprintf(
-				__( 'WooCommerce Lowest Price (Media X %s)', 'cx-sidrena' ),
-				WPLP_VERSION
-			);
+			return sprintf( 'WooCommerce Lowest Price (Media X %s)', WPLP_VERSION );
 		}
 
 		if ( class_exists( 'Lowest_Price', false ) || function_exists( 'lowest_price' ) ) {
-			return __( 'WooCommerce Lowest Price (Igor Kovačić)', 'cx-sidrena' );
+			return 'WooCommerce Lowest Price (Igor Kovačić)';
 		}
 
-		return __( 'WooCommerce Lowest Price', 'cx-sidrena' );
+		return 'WooCommerce Lowest Price';
 	}
 
 	public static function merge_price_html( $content, $sidrena_html, $into_price = true ) {
-		if ( ! is_string( $content ) || '' === $content ) {
+		$both = is_string( $content ) && '' !== $content && is_string( $sidrena_html ) && '' !== $sidrena_html;
+		if ( ! $both || false !== strpos( $content, 'sidrena-cijena' ) ) {
 			return $content;
 		}
 
-		if ( ! is_string( $sidrena_html ) || '' === $sidrena_html ) {
-			return $content;
+		$their_price = '/<(?:span|div|p)[^>]*\bactual_price\b/i';
+		$joined      = self::insert_before_lowest_price_line( $content, $sidrena_html );
+		if ( null === $joined && ! preg_match( $their_price, $content ) && $into_price ) {
+			$joined = self::insert_at_end_of_price_element( $content, $sidrena_html );
 		}
 
-		if ( false !== strpos( $content, 'sidrena-cijena' ) ) {
-			return $content;
-		}
-
-		$before_lowest = self::insert_before_lowest_price_line( $content, $sidrena_html );
-		if ( null !== $before_lowest ) {
-			return $before_lowest;
-		}
-
-		if ( preg_match( '/<(?:span|div|p)[^>]*\bactual_price\b/i', $content ) ) {
-			return $content . $sidrena_html;
-		}
-
-		if ( $into_price ) {
-			$inside = self::insert_at_end_of_price_element( $content, $sidrena_html );
-			if ( null !== $inside ) {
-				return $inside;
-			}
-		}
-
-		return $content . $sidrena_html;
+		return null === $joined ? $content . $sidrena_html : $joined;
 	}
 
 	const PRICE_ELEMENT = '/<(p|div|span)\b[^>]*\bclass=(["\'])[^"\']*(?<=["\'\s])price(?=["\'\s])[^"\']*\2[^>]*>/';
@@ -153,36 +131,29 @@ class CX_Sidrena_Compat {
 		return is_string( $out ) ? $out : (string) $html;
 	}
 
-	private static function insert_before_lowest_price_line( $content, $sidrena_html ) {
-		if ( ! preg_match( '/<(?:span|div|p)[^>]*\blowest_price\b/i', $content, $match, PREG_OFFSET_CAPTURE ) ) {
+	private static function insert_before_lowest_price_line( $price_html, $ours ) {
+		$their_line = '/<(?:span|div|p)[^>]*\blowest_price\b/i';
+		$at         = preg_match( $their_line, $price_html, $found, PREG_OFFSET_CAPTURE ) && isset( $found[0][1] ) ? (int) $found[0][1] : 0;
+		if ( $at < 1 ) {
 			return null;
 		}
 
-		$lowest_pos = isset( $match[0][1] ) ? (int) $match[0][1] : -1;
-		if ( $lowest_pos < 1 ) {
+		$head  = substr( $price_html, 0, $at );
+		$shown = false;
+		foreach ( array( 'woocommerce-Price-amount', '<ins', '<del', 'actual_price' ) as $mark ) {
+			if ( false !== stripos( $head, $mark ) ) {
+				$shown = true;
+				break;
+			}
+		}
+		if ( ! $shown ) {
 			return null;
 		}
 
-		$before = substr( $content, 0, $lowest_pos );
-		$has_current_price = (
-			false !== stripos( $before, 'woocommerce-Price-amount' )
-			|| false !== stripos( $before, '<ins' )
-			|| false !== stripos( $before, '<del' )
-			|| false !== stripos( $before, 'actual_price' )
-		);
+		$with_br = '/(?:<br\s*\/?>\s*)?(<(?:span|div|p)[^>]*\blowest_price\b[^>]*>)/i';
+		$out     = preg_replace( $with_br, $ours . '$1', $price_html, 1 );
 
-		if ( ! $has_current_price ) {
-			return null;
-		}
-
-		$replaced = preg_replace(
-			'/(?:<br\s*\/?>\s*)?(<(?:span|div|p)[^>]*\blowest_price\b[^>]*>)/i',
-			$sidrena_html . '$1',
-			$content,
-			1
-		);
-
-		return ( is_string( $replaced ) && $replaced !== $content ) ? $replaced : null;
+		return is_string( $out ) && $out !== $price_html ? $out : null;
 	}
 
 	public static function price_selectors() {
@@ -242,36 +213,29 @@ class CX_Sidrena_Compat {
 	}
 
 	public function filter_divi_module( $output, $render_slug ) {
-		if ( 'et_pb_wc_price' !== $render_slug ) {
-			return $output;
-		}
-
-		return $this->insert_into_price_markup( $output );
+		return 'et_pb_wc_price' === $render_slug ? $this->insert_into_price_markup( $output ) : $output;
 	}
 
 	public function filter_price_block( $content, $block, $instance = null ) {
-		$name = isset( $block['blockName'] ) ? (string) $block['blockName'] : '';
-		if ( '' === $name ) {
+		$block_name = (string) ( $block['blockName'] ?? '' );
+		if ( '' === $block_name ) {
 			return $content;
 		}
 
-		$known = array(
+		$price_blocks = array(
 			'woocommerce/product-price',
 			'divi/wc-product-price',
 		);
-
-		if ( ! in_array( $name, $known, true ) && false === strpos( $name, 'product-price' ) ) {
+		if ( ! in_array( $block_name, $price_blocks, true ) && false === strpos( $block_name, 'product-price' ) ) {
 			return $content;
 		}
 
+		$product = null;
 		if ( $instance instanceof WP_Block && CX_Sidrena_Plugin::woocommerce_active() ) {
-			$product = CX_Sidrena_Frontend::instance()->product_from_block( $block, $instance );
-			if ( $product ) {
-				return $this->insert_into_price_markup( $content, $product );
-			}
+			$product = CX_Sidrena_Frontend::instance()->product_from_block( $block, $instance ) ?: null;
 		}
 
-		return $this->insert_into_price_markup( $content );
+		return $this->insert_into_price_markup( $content, $product );
 	}
 
 	public function filter_price_shortcode( $output, $tag, $attr ) {
@@ -281,46 +245,31 @@ class CX_Sidrena_Compat {
 			'woodmart_product_price',
 		);
 
-		if ( ! in_array( $tag, $tags, true ) ) {
-			return $output;
-		}
-
-		return $this->insert_into_price_markup( $output );
+		return in_array( $tag, $tags, true ) ? $this->insert_into_price_markup( $output ) : $output;
 	}
 
 	public function filter_bricks_element( $html, $element ) {
-		$name = '';
-		if ( is_object( $element ) && isset( $element->name ) ) {
-			$name = (string) $element->name;
-		}
+		$element_name = is_object( $element ) && isset( $element->name ) ? (string) $element->name : '';
+		$is_price     = in_array( $element_name, array( 'product-price', 'woocommerce-product-price' ), true );
 
-		if ( 'product-price' !== $name && 'woocommerce-product-price' !== $name ) {
-			return $html;
-		}
-
-		return $this->insert_into_price_markup( $html );
+		return $is_price ? $this->insert_into_price_markup( $html ) : $html;
 	}
 
 	public function filter_beaver_module( $out, $module ) {
-		$slug = '';
-		if ( is_object( $module ) && isset( $module->slug ) ) {
-			$slug = (string) $module->slug;
-		}
+		$module_slug = is_object( $module ) && isset( $module->slug ) ? (string) $module->slug : '';
+		$woo_price   = false !== strpos( $module_slug, 'price' ) && false !== strpos( $module_slug, 'woo' );
 
-		if ( false === strpos( $slug, 'price' ) || false === strpos( $slug, 'woo' ) ) {
-			return $out;
-		}
-
-		return $this->insert_into_price_markup( $out );
+		return $woo_price ? $this->insert_into_price_markup( $out ) : $out;
 	}
 
 	public function filter_elementor_family( $content, $widget ) {
-		if ( ! is_object( $widget ) || ! method_exists( $widget, 'get_name' ) ) {
+		$named = is_object( $widget ) && method_exists( $widget, 'get_name' );
+		if ( ! $named ) {
 			return $content;
 		}
 
-		$name  = $widget->get_name();
-		$match = array(
+		$widget_name   = $widget->get_name();
+		$price_widgets = array(
 			'jet-single-price',
 			'jet-woo-builder-archive-product-price',
 			'shopengine-product-price',
@@ -328,15 +277,15 @@ class CX_Sidrena_Compat {
 			'woocommerce-product-price',
 		);
 
-		if ( ! in_array( $name, $match, true ) && false === strpos( $name, 'product-price' ) && false === strpos( $name, 'single-price' ) ) {
-			return $content;
-		}
+		$is_price = in_array( $widget_name, $price_widgets, true )
+			|| false !== strpos( $widget_name, 'product-price' )
+			|| false !== strpos( $widget_name, 'single-price' );
 
-		return $this->insert_into_price_markup( $content );
+		return $is_price ? $this->insert_into_price_markup( $content ) : $content;
 	}
 
 	public function append_html( $html ) {
-		return $this->insert_into_price_markup( $html );
+		return $this->insert_into_price_markup( $html, null );
 	}
 
 	private function insert_into_price_markup( $content, $product = null ) {
@@ -344,19 +293,13 @@ class CX_Sidrena_Compat {
 			return $content;
 		}
 
-		if ( ! is_string( $content ) || '' === $content ) {
+		$empty = ! is_string( $content ) || '' === $content;
+		if ( $empty || false !== strpos( $content, 'sidrena-cijena' ) ) {
 			return $content;
 		}
 
-		if ( false !== strpos( $content, 'sidrena-cijena' ) ) {
-			return $content;
-		}
+		$ours = CX_Sidrena_Frontend::instance()->get_html_for_context( $product );
 
-		$html = CX_Sidrena_Frontend::instance()->get_html_for_context( $product );
-		if ( '' === $html ) {
-			return $content;
-		}
-
-		return self::merge_price_html( $content, $html );
+		return '' === $ours ? $content : self::merge_price_html( $content, $ours );
 	}
 }

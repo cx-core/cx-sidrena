@@ -5,31 +5,38 @@ defined( 'ABSPATH' ) || exit;
 $dates_saved  = class_exists( 'CX_Sidrena_Dates' ) && CX_Sidrena_Dates::dates_saved();
 $settings_url = add_query_arg( array( 'page' => 'sidrena-cijena', 'tab' => 'settings' ), admin_url( 'admin.php' ) );
 $template_url = wp_nonce_url( admin_url( 'admin-post.php?action=cx_sidrena_import_template' ), 'cx_sidrena_import_template' );
-$uvoz_choice = isset( $_GET['uvoz'] ) && 'cjenik' === sanitize_key( wp_unslash( $_GET['uvoz'] ) ) ? 'cjenik' : 'bazne';
+$uvoz_mode   = isset( $_GET['mode'] ) ? sanitize_key( wp_unslash( $_GET['mode'] ) ) : '';
+$uvoz_choice = 'cjenik' === $uvoz_mode || ( isset( $_GET['uvoz'] ) && 'cjenik' === sanitize_key( wp_unslash( $_GET['uvoz'] ) ) ) ? 'cjenik' : 'bazne';
+$uvoz_who = CX_Sidrena_Fill::clicked_by();
+$uvoz_day = CX_Sidrena_Archive::legal_date( 'j.n.Y.' );
 ?>
-<div class="cx-import cx-ui" id="cx-import" data-choice="<?php echo esc_attr( $uvoz_choice ); ?>">
+<div class="cx-import cx-ui" id="cx-import" data-choice="<?php echo esc_attr( $uvoz_choice ); ?>" data-who="<?php echo esc_attr( $uvoz_who ); ?>" data-day="<?php echo esc_attr( CX_Sidrena_Archive::legal_date( 'Y-m-d' ) ); ?>">
+
+	<?php ?>
+	<p class="cx-import__crumb"><a href="<?php echo esc_url( 'cjenik' === $uvoz_choice ? CX_Sidrena_Admin::url( 'pricelist' ) : CX_Sidrena_Admin_Status::url() ); ?>">‹ <?php echo esc_html( 'cjenik' === $uvoz_choice ? __( 'Price list', 'cx-sidrena' ) : __( 'Status', 'cx-sidrena' ) ); ?></a></p>
 
 	<section class="cx-ui__card cx-ui__intro">
 		<h2><?php echo esc_html__( 'Import from a file', 'cx-sidrena' ); ?></h2>
-		<p class="cx-ui__lead"><?php echo esc_html__( 'You see every change first, and nothing is written until someone confirms it by name. WooCommerce products\' prices and stock never change here.', 'cx-sidrena' ); ?></p>
+		<?php ?>
+		<p class="cx-ui__lead"><?php echo esc_html__( 'Choose a file, look at the changes and confirm. Only then are they written. Prices and stock in WooCommerce stay as they are.', 'cx-sidrena' ); ?></p>
 		<div class="cx-ui__seg" role="radiogroup" aria-label="<?php echo esc_attr__( 'What the file holds', 'cx-sidrena' ); ?>">
 			<label><input type="radio" name="cx-uvoz-choice" value="bazne" <?php checked( 'bazne', $uvoz_choice ); ?> /><span><?php echo esc_html__( 'Bazna cijene of products', 'cx-sidrena' ); ?></span></label>
 			<label><input type="radio" name="cx-uvoz-choice" value="cjenik" <?php checked( 'cjenik', $uvoz_choice ); ?> /><span><?php echo esc_html__( 'Price list from a file', 'cx-sidrena' ); ?></span></label>
 		</div>
-		<p class="cx-ui__hint" data-hint="bazne"<?php echo 'bazne' === $uvoz_choice ? '' : ' hidden'; ?>><?php echo esc_html__( 'The bazna cijena and its date for products in WooCommerce, matched by SKU.', 'cx-sidrena' ); ?></p>
+		<p class="cx-ui__hint" data-hint="bazne"<?php echo 'bazne' === $uvoz_choice ? '' : ' hidden'; ?>><?php echo esc_html__( 'For products whose prices have changed since the day of the bazna cijena.', 'cx-sidrena' ); ?></p>
 		<p class="cx-ui__hint" data-hint="cjenik"<?php echo 'cjenik' === $uvoz_choice ? '' : ' hidden'; ?>><?php echo esc_html__( 'The price list of a shop or other place of sale from your till, or the webshop\'s price list of services: goods and services, with their prices.', 'cx-sidrena' ); ?></p>
 	</section>
 
 	<div class="cx-ui__panel" data-panel="bazne"<?php echo 'bazne' === $uvoz_choice ? '' : ' hidden'; ?>>
 
 	<ol class="cx-ui__steps" data-steps="bazne" aria-hidden="true">
-		<li class="is-on" data-step-of="upload"><span class="n">1</span><?php echo esc_html__( 'File', 'cx-sidrena' ); ?></li>
-		<li data-step-of="preview"><span class="n">2</span><?php echo esc_html__( 'Preview', 'cx-sidrena' ); ?></li>
-		<li data-step-of="confirm"><span class="n">3</span><?php echo esc_html__( 'Confirm', 'cx-sidrena' ); ?></li>
+		<li class="is-on" data-step-of="upload"><span class="n">1</span><span class="cx-ui__steplab"><?php echo esc_html__( 'File', 'cx-sidrena' ); ?></span></li>
+		<li data-step-of="preview"><span class="n">2</span><span class="cx-ui__steplab"><?php echo esc_html__( 'Preview', 'cx-sidrena' ); ?></span></li>
+		<li data-step-of="confirm"><span class="n">3</span><span class="cx-ui__steplab"><?php echo esc_html__( 'Confirm', 'cx-sidrena' ); ?></span></li>
 	</ol>
 
 	<section class="sidrena-cijena-card cx-import__step" data-step="upload">
-		<div class="sidrena-cijena-card__head">
+		<div class="cx-import__head">
 			<h2><?php echo esc_html__( 'Import bazna cijene', 'cx-sidrena' ); ?></h2>
 			<p><?php echo esc_html__( 'For when the bazna cijene are not today\'s regular prices, or when you set them for a client. Nothing changes until you confirm. Prices and stock are never changed.', 'cx-sidrena' ); ?></p>
 		</div>
@@ -70,7 +77,7 @@ $uvoz_choice = isset( $_GET['uvoz'] ) && 'cjenik' === sanitize_key( wp_unslash( 
 	</section>
 
 	<section class="sidrena-cijena-card cx-import__step" data-step="preview" hidden>
-		<div class="sidrena-cijena-card__head">
+		<div class="cx-import__head">
 			<h2 class="cx-import__preview-head" tabindex="-1"><?php echo esc_html__( 'Preview', 'cx-sidrena' ); ?></h2>
 			<p class="cx-import__file"></p>
 		</div>
@@ -93,24 +100,19 @@ $uvoz_choice = isset( $_GET['uvoz'] ) && 'cjenik' === sanitize_key( wp_unslash( 
 			<?php endforeach; ?>
 		</div>
 		<p class="cx-status__line cx-import__nodate" hidden></p>
-		<table class="widefat striped cx-import__table"><thead></thead><tbody></tbody></table>
+		<div class="cx-import__scroll"><table class="widefat striped cx-import__table"><thead></thead><tbody></tbody></table></div>
 		<p class="cx-import__pages"></p>
 	</section>
 
 	<section class="sidrena-cijena-card cx-import__step" data-step="confirm" hidden>
-		<div class="sidrena-cijena-card__head">
-			<h2><?php echo esc_html__( 'Confirm', 'cx-sidrena' ); ?></h2>
-			<p><?php echo esc_html__( 'Who confirmed this file for the shop. Kept with the import as proof.', 'cx-sidrena' ); ?></p>
-		</div>
-		<p>
-			<label for="cx-import-by"><?php echo esc_html__( 'Confirmed by', 'cx-sidrena' ); ?></label><br />
-			<input type="text" class="regular-text" id="cx-import-by" maxlength="100" required />
+		<?php ?>
+		<p class="cx-import__consent"><span id="cx-import-consent-text"><?php echo esc_html( CX_Sidrena_Import::consent_text() ); ?></span>
+			<?php
+			echo esc_html( preg_replace( '/\.\.$/', '.', sprintf( __( 'Saved with the import: %1$s, %2$s.', 'cx-sidrena' ), $uvoz_who, $uvoz_day ) ) );
+			?>
 		</p>
-		<p>
-			<label for="cx-import-on"><?php echo esc_html__( 'Date', 'cx-sidrena' ); ?></label><br />
-			<input type="date" id="cx-import-on" required value="<?php echo esc_attr( wp_date( 'Y-m-d' ) ); ?>" max="<?php echo esc_attr( wp_date( 'Y-m-d' ) ); ?>" />
-		</p>
-		<p><label class="cx-dialog__consent"><input type="checkbox" id="cx-import-consent" required /> <span id="cx-import-consent-text"><?php echo esc_html( CX_Sidrena_Import::consent_text() ); ?></span></label></p>
+		<?php ?>
+		<p class="cx-import__same cx-ui__muted" hidden></p>
 		<p class="cx-import__error notice notice-error inline" role="alert" hidden></p>
 		<p class="cx-import__info notice notice-info inline" role="status" hidden></p>
 		<p>
@@ -121,7 +123,7 @@ $uvoz_choice = isset( $_GET['uvoz'] ) && 'cjenik' === sanitize_key( wp_unslash( 
 
 	<?php ?>
 	<section class="sidrena-cijena-card cx-import__step" data-step="running" hidden>
-		<div class="sidrena-cijena-card__head">
+		<div class="cx-import__head">
 			<h2 class="cx-import__running-head" tabindex="-1"><?php echo esc_html__( 'Import in progress…', 'cx-sidrena' ); ?></h2>
 			<p class="cx-import__running-who"></p>
 		</div>
@@ -165,22 +167,21 @@ $uvoz_choice = isset( $_GET['uvoz'] ) && 'cjenik' === sanitize_key( wp_unslash( 
 
 	<?php ?>
 	<section class="sidrena-cijena-card cx-import__history" id="cx-import-history">
-		<div class="sidrena-cijena-card__head">
+		<div class="cx-import__head">
 			<h2><?php echo esc_html__( 'History', 'cx-sidrena' ); ?></h2>
 			<p><?php echo esc_html__( 'Every confirmed import is kept here: proof for an inspection.', 'cx-sidrena' ); ?></p>
 		</div>
-		<table class="widefat striped cx-import__history-table">
+		<div class="cx-import__scroll"><table class="widefat striped cx-import__history-table">
 			<thead><tr>
 				<th scope="col"><?php echo esc_html__( 'Date', 'cx-sidrena' ); ?></th>
 				<th scope="col"><?php echo esc_html__( 'What', 'cx-sidrena' ); ?></th>
 				<th scope="col"><?php echo esc_html__( 'Imported by', 'cx-sidrena' ); ?></th>
-				<th scope="col"><?php echo esc_html__( 'Confirmed by', 'cx-sidrena' ); ?></th>
 				<th scope="col"><?php echo esc_html__( 'Imported', 'cx-sidrena' ); ?></th>
 				<th scope="col"><?php echo esc_html__( 'File', 'cx-sidrena' ); ?></th>
 				<th scope="col"><?php echo esc_html__( 'File fingerprint', 'cx-sidrena' ); ?></th>
 			</tr></thead>
-			<tbody></tbody>
-		</table>
+			<tbody class="cx-import__history-rows"></tbody>
+		</table></div>
 		<p class="cx-import__pages cx-import__history-pages"></p>
 	</section>
 </div>

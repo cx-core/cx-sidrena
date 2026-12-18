@@ -1,0 +1,19 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 2,
+	"name": "cx-sidrena/cjenik",
+	"title": "Price list",
+	"category": "widgets",
+	"icon": "media-spreadsheet",
+	"attributes": {
+		"oznaka": {
+			"type": "string",
+			"default": ""
+		}
+	},
+	"supports": {
+		"html": false
+	},
+	"editorScript": "cx-sidrena-blok",
+	"editorStyle": [ "sidrena-cijena-cjenik-embed", "dashicons" ]
+}

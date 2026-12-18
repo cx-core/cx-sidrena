@@ -125,13 +125,13 @@
 
 	function initStatus() {
 		var box = $('#cx-status');
-		var dialog = $('#cx-fill-dialog');
-		if (!box || !dialog) {
+		var F = T && C.fix;
+		if (!box || !F) {
 			return;
 		}
 		var notice = $('#cx-fill-notice');
-		var err = $('.cx-dialog__error', dialog);
-		var pending = null;
+		var sheet = null;
+		var opener = null;
 
 		var say = function (text, kind) {
 			notice.className = 'notice inline cx-fill-notice notice-' + (kind || 'success');
@@ -144,25 +144,100 @@
 				notice.focus();
 			}
 		};
+		var toast = function (text) {
+			if (text && window.cxUi && window.cxUi.toast) {
+				window.cxUi.toast(text);
+			}
+		};
+		var mountPreview = function () {
+			var el = $('#cx-preview-one');
+			if (el && window.CxSidrenaPreview && !el.dataset.mounted) {
+				el.dataset.mounted = '1';
+				window.CxSidrenaPreview.mount(el, {});
+			}
+		};
+		mountPreview();
 		var refresh = async function () {
 			var r = await fetch(window.location.href.split('#')[0], { credentials: 'same-origin' });
 			var doc = new DOMParser().parseFromString(await r.text(), 'text/html');
 			var fresh = doc.getElementById('cx-status');
 			if (fresh) {
 				box.innerHTML = fresh.innerHTML;
+				mountPreview();
+				if (nestOpen) {
+					setNest(true);
+				}
+			}
+			var pill = document.querySelector('.cx-head__pill');
+			var newPill = doc.querySelector('.cx-head__pill');
+			if (pill && newPill) {
+				pill.replaceWith(newPill);
+			} else if (pill) {
+				pill.remove();
 			}
 			box.dataset.refreshed = String(parseInt(box.dataset.refreshed || '0', 10) + 1);
 		};
-		var showErr = function (text) {
-			err.textContent = text;
-			err.hidden = !text;
+		var allRows = function () {
+			var node = $('#cx-fix-data');
+			try {
+				return node ? JSON.parse(node.textContent) : null;
+			} catch (x) {
+				return null;
+			}
 		};
 
-		var poll = async function (job) {
+		var closeSheet = function () {
+			if (!sheet) {
+				return;
+			}
+			sheet.parentNode.removeChild(sheet);
+			sheet = null;
+			if (opener && opener.isConnected && opener.focus) {
+				opener.focus();
+			}
+		};
+		var finish = async function (message) {
+			closeSheet();
+			await refresh();
+			say(message || '');
+			toast(message || '');
+			focusNotice();
+		};
+		var current = null;
+		var host = function () {
+			return current && current.isConnected ? current : sheet;
+		};
+		var sheetError = function (text) {
+			var h = host();
+			if (!h) {
+				say(text, 'error');
+				return;
+			}
+			var e = $('.cx-fix__error', h);
+			e.textContent = text;
+			e.hidden = !text;
+		};
+		var showProgress = function (d) {
+			var h = host();
+			if (!h) {
+				return;
+			}
+			var p = $('.cx-fix__progress', h);
+			p.hidden = false;
+			$('progress', p).max = Math.max(1, d.total);
+			$('progress', p).value = d.processed;
+			$('.cx-fix__count', p).textContent = d.processed + ' / ' + d.total;
+		};
+
+		var poll = async function (job, shown) {
 			var bar = $('#cx-fill-progress');
 			bar.hidden = false;
 			bar.dataset.job = job;
-			$$('.cx-fix-one, .cx-fix-all').forEach(function (b) {
+			var words = $('.cx-fill-progress__text', bar);
+			if (words && shown) {
+				words.textContent = shown === 'regular' ? F.barRegular : shown === 'lowest' ? F.barLowest : F.barMixed;
+			}
+			$$('.cx-fix-all, .cx-fix__use').forEach(function (b) {
 				b.disabled = true;
 			});
 			for (;;) {
@@ -172,44 +247,209 @@
 						say(T.retry, 'warning');
 					});
 				} catch (e) {
-					say(T.error, 'error');
+					sheetError(T.error);
 					return;
 				}
 				if (!res.ok) {
-					say(res.data.message || T.error, 'error');
+					sheetError(res.data.message || T.error);
 					return;
 				}
 				var d = res.data;
+				bar = $('#cx-fill-progress') || bar;
 				$('progress', bar).max = Math.max(1, d.total);
 				$('progress', bar).value = d.processed;
 				$('.cx-fill-progress__count', bar).textContent = d.processed + ' / ' + d.total;
+				showProgress(d);
 				if (d.finished) {
-					await refresh();
-					say(d.message || '');
-					focusNotice();
+					await finish(d.message);
 					return;
 				}
 				await sleep(1500);
 			}
 		};
 
-		var open = function (btn, ids, all) {
-			pending = { ids: ids, all: all, row: btn.closest('tr') };
-			$('.cx-dialog__count', dialog).textContent = btn.dataset.label || sprintf(T.count, parseInt(btn.dataset.count || '1', 10));
-			$('#cx-fill-consent', dialog).checked = false;
-			showErr('');
-			dialog.showModal();
-			$('#cx-fill-by', dialog).focus();
+		var write = async function (btn, ids, all, shown, label) {
+			current = btn.closest('.cx-fix');
+			btn.disabled = true;
+			btn.textContent = F.working;
+			sheetError('');
+			var res;
+			try {
+				res = await post('cx_sidrena_status_fill', { ids: ids.join(','), all: all ? '1' : '0', shown: shown }, C.statusNonce);
+			} catch (x) {
+				res = { ok: false, data: { message: T.error } };
+			}
+			if (!res.ok) {
+				btn.disabled = false;
+				btn.textContent = label;
+				sheetError(res.data.message || T.error);
+				return;
+			}
+			if (res.data.finished) {
+				await finish(res.data.message);
+			} else {
+				showProgress(res.data);
+				poll(res.data.job, shown);
+			}
 		};
 
+		var fixBody = function (data, ids, all, inRow) {
+			var body = el('div', { class: 'cx-fix__body' });
+			if (!inRow) {
+				body.appendChild(el('p', { class: 'cx-fix__why' }, [F.why]));
+			}
+			var tableOf = function (rows, scrollClass) {
+				var table = el('table', { class: 'cx-fix__table' });
+				var hr = el('tr', {}, [el('th', {}, [F.product]), el('th', {}, [F.regular]), el('th', {}, [F.becomes]), el('th', {}, [''])]);
+				table.appendChild(el('thead', {}, [hr]));
+				var tb = el('tbody', {});
+				rows.forEach(function (r) {
+					var open = el('a', { href: r.edit, class: 'cx-fix__open' }, [F.open]);
+					var becomes = [r.becomes];
+					if (r.kind === 'lowest') {
+						var at = r.becomes.indexOf(r.amount);
+						becomes = at < 0 ? [el('strong', {}, [r.becomes])] : [r.becomes.slice(0, at), el('strong', {}, [r.amount]), r.becomes.slice(at + r.amount.length)];
+						becomes.push(el('span', { class: 'cx-fix__note' }, [F.lowNote]));
+					} else if (r.kind === 'by_hand') {
+						becomes = [el('span', { class: 'cx-fix__hand' }, [r.becomes])];
+					}
+					var attrs = { 'data-id': String(r.id) };
+					if (r.kind === 'lowest' || r.kind === 'by_hand') {
+						attrs['data-kind'] = r.kind;
+					}
+					tb.appendChild(el('tr', attrs, [el('td', {}, [r.name]), el('td', {}, [r.regular]), el('td', {}, becomes), el('td', {}, [open])]));
+				});
+				table.appendChild(tb);
+				return el('div', { class: scrollClass }, [table]);
+			};
+			var moreLine = function (text) {
+				var seeAll = el('a', { href: F.seeAllUrl, class: 'cx-fix__all' }, [F.seeAll]);
+				return el('p', { class: 'cx-fix__more' }, [text, ' · ', seeAll]);
+			};
+			var hand = data.hand || [];
+			if (hand.length && !inRow) {
+				body.classList.add(data.rows.length ? 'cx-fix__body--groups' : 'cx-fix__body--hand');
+			}
+			if (hand.length) {
+				body.appendChild(el('h3', { class: 'cx-fix__group' }, [data.handTitle]));
+				body.appendChild(el('p', { class: 'cx-fix__why cx-fix__why--hand' }, [F.handWhy]));
+				body.appendChild(tableOf(hand, 'cx-fix__scroll cx-fix__scroll--hand'));
+				if (data.handMore > 0) {
+					body.appendChild(moreLine(data.handMoreText));
+				}
+				body.appendChild(el('p', { class: 'cx-fix__implink' }, [el('a', { href: F.importUrl }, [F.importLnk])]));
+				if (data.rows.length) {
+					body.appendChild(el('h3', { class: 'cx-fix__group' }, [data.clickTitle]));
+				}
+			}
+			if (data.rows.length) {
+				body.appendChild(tableOf(data.rows, 'cx-fix__scroll'));
+				if (data.more > 0) {
+					body.appendChild(moreLine(data.moreText));
+				}
+			}
+			var err = el('p', { class: 'cx-fix__error', role: 'alert' });
+			err.hidden = true;
+			body.appendChild(err);
+			if (data.rows.length) {
+				var shown = data.label === 'mixed' || data.label === 'lowest' ? data.label : 'regular';
+				var label = shown === 'mixed' ? F.useMixed : shown === 'lowest' ? F.useLowest : F.use;
+				var use = el('button', { type: 'button', class: 'button button-primary cx-fix__use' }, [label]);
+				use.addEventListener('click', function () {
+					write(use, ids, all, shown, label);
+				});
+				var imp = inRow
+					? el('a', { href: F.importUrl, class: 'cx-fix__import cx-fix__import--link' }, [shown === 'lowest' ? F.importLnk : F.changed])
+					: el('a', { href: F.importUrl, class: 'button cx-fix__import' }, [shown === 'lowest' ? F.importBtn : F.import]);
+				body.appendChild(el('div', { class: 'cx-fix__buttons' }, [use, imp]));
+				body.appendChild(el('p', { class: 'cx-fix__consent' }, [el('span', {}, [F.consent]), ' ', el('span', { class: 'cx-fix__by' }, [F.savedWith])]));
+			}
+			var prog = el('div', { class: 'cx-fix__progress' }, [el('progress', { max: '1', value: '0' }), el('span', { class: 'cx-fix__count' }), el('p', {}, [F.bigNote])]);
+			prog.hidden = true;
+			body.appendChild(prog);
+			return body;
+		};
+
+		var openSheet = function (from, data, ids, all) {
+			if (!data || !data.n) {
+				return;
+			}
+			closeSheet();
+			opener = from;
+			sheet = el('div', { class: 'cx-sheet cx-fix', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'cx-fix-title' });
+			var boxEl = el('div', { class: 'cx-sheet__box' });
+			var head = el('div', { class: 'cx-fix__head' });
+			var title = el('h2', { class: 'cx-fix__title', id: 'cx-fix-title', tabindex: '-1' }, [data.title || F.title1]);
+			var shut = el('button', { type: 'button', class: 'button cx-fix__close' }, [F.close]);
+			shut.addEventListener('click', closeSheet);
+			head.appendChild(title);
+			head.appendChild(shut);
+			boxEl.appendChild(head);
+			var body = fixBody(data, ids, all, false);
+			sheet.classList.toggle('cx-fix--groups', body.classList.contains('cx-fix__body--groups'));
+			boxEl.appendChild(body);
+			sheet.appendChild(boxEl);
+			sheet.addEventListener('click', function (e) {
+				if (e.target === sheet) {
+					closeSheet();
+				}
+			});
+			(document.querySelector('.cx-ui') || document.body).appendChild(sheet);
+			if (body.classList.contains('cx-fix__body--groups')) {
+				var rowsHeight = function (box, n) {
+					var h = box.querySelector('thead') ? box.querySelector('thead').getBoundingClientRect().height : 0;
+					var rows = box.querySelectorAll('tbody tr');
+					for (var i = 0; i < Math.min(n, rows.length); i++) {
+						h += rows[i].getBoundingClientRect().height;
+					}
+					return Math.ceil(h) + 1;
+				};
+				var handBox = $('.cx-fix__scroll--hand', body);
+				var clickBox = $('.cx-fix__scroll:not(.cx-fix__scroll--hand)', body);
+				if (handBox) {
+					body.style.setProperty('--cx-hand-max', rowsHeight(handBox, 3) + 'px');
+				}
+				if (clickBox) {
+					body.style.setProperty('--cx-click-min', rowsHeight(clickBox, 2) + 'px');
+				}
+			}
+			title.focus();
+		};
+
+		var nestOpen = false;
+		var setNest = function (on) {
+			var t = $('#cx-row-bazna .cx-row__toggle');
+			var n = $('#cx-attention');
+			if (!t || !n) {
+				nestOpen = false;
+				return;
+			}
+			nestOpen = on;
+			t.setAttribute('aria-expanded', on ? 'true' : 'false');
+			n.hidden = !on;
+			var holder = $('#cx-fix-nest');
+			if (on && holder && !holder.firstChild) {
+				var data = allRows();
+				if (data && data.n) {
+					holder.appendChild(fixBody(data, [], true, true));
+				}
+			}
+		};
+
+		document.addEventListener('keydown', function (e) {
+			if (sheet && (e.key === 'Escape' || e.key === 'Esc')) {
+				closeSheet();
+			}
+		});
+
 		box.addEventListener('click', async function (e) {
-			var one = e.target.closest('.cx-fix-one');
+			var tog = e.target.closest('.cx-row__toggle');
 			var all = e.target.closest('.cx-fix-all');
 			var keep = e.target.closest('.cx-keep-earlier');
-			if (one && !one.disabled) {
-				open(one, [one.dataset.id], false);
+			if (tog) {
+				setNest(tog.getAttribute('aria-expanded') !== 'true');
 			} else if (all && !all.disabled) {
-				open(all, [], true);
+				openSheet(all, allRows(), [], true);
 			} else if (keep && !keep.disabled) {
 				keep.disabled = true;
 				var res = await post('cx_sidrena_two_cat_ok', { id: keep.dataset.id }, C.statusNonce).catch(function () {
@@ -231,63 +471,92 @@
 			}
 		});
 
-		$('.cx-dialog__cancel', dialog).addEventListener('click', function () {
-			dialog.close();
+		box.addEventListener('submit', function (e) {
+			var form = e.target.closest('.cx-update-form');
+			if (!form) {
+				return;
+			}
+			if (form.dataset.busy === '1') {
+				e.preventDefault();
+				return;
+			}
+			form.dataset.busy = '1';
+			box.querySelectorAll('.cx-update-now').forEach(function (b) {
+				b.textContent = b.dataset.busy || b.textContent;
+				b.setAttribute('aria-busy', 'true');
+				b.disabled = true;
+			});
 		});
 
-		$('form', dialog).addEventListener('submit', async function (e) {
-			e.preventDefault();
-			var name = $('#cx-fill-by', dialog).value.trim();
-			if (!name) {
-				showErr(T.noName);
-				$('#cx-fill-by', dialog).focus();
+		var O = C.outside || {};
+		var checking = false;
+		box.addEventListener('click', async function (e) {
+			var btn = e.target.closest('.cx-outside-check');
+			if (!btn || checking) {
 				return;
 			}
-			if (!$('#cx-fill-consent', dialog).checked) {
-				showErr(T.noConsent);
-				return;
+			checking = true;
+			var row = $('#cx-row-outside');
+			var line = row ? $('.cx-row__desc', row) : null;
+			var icon = row ? $('.cx-row__ic', row) : null;
+			var was = line ? line.textContent : '';
+			var wasIcon = icon ? icon.textContent : '';
+			var fromCard = !!btn.closest('#cx-card');
+			box.querySelectorAll('.cx-outside-check').forEach(function (b) {
+				b.disabled = true;
+			});
+			if (line) {
+				line.textContent = O.checking || '';
 			}
-			var ok = $('.cx-dialog__ok', dialog);
-			ok.disabled = true;
-			showErr('');
-			var res;
-			try {
-				res = await post('cx_sidrena_status_fill', {
-					ids: pending.ids.join(','),
-					all: pending.all ? '1' : '0',
-					confirmed_by: name,
-					consent: '1'
-				}, C.statusNonce);
-			} catch (x) {
-				res = { ok: false, data: { message: T.error } };
+			if (icon) {
+				icon.textContent = '…';
 			}
-			ok.disabled = false;
-			if (!res.ok) {
-				showErr(res.data.message || T.error);
-				return;
-			}
-			dialog.close();
-			if (res.data.finished) {
-				if (pending.row) {
-					pending.row.remove();
+			var res = await post('cx_sidrena_status_outside', {}, C.statusNonce).catch(function () {
+				return { ok: false, data: { code: 'network', message: T.error } };
+			});
+			var said = function (text) {
+				var r = $('#cx-row-outside');
+				var p = r ? $('.cx-row__said', r) : null;
+				if (p) {
+					p.textContent = text || '';
+					p.hidden = !text;
 				}
-				await refresh();
-				say(res.data.message || '');
-				focusNotice();
-			} else {
-				poll(res.data.job);
+			};
+			if (!res.ok) {
+				if (line) {
+					line.textContent = was;
+				}
+				if (icon) {
+					icon.textContent = wasIcon;
+				}
+				box.querySelectorAll('.cx-outside-check').forEach(function (b) {
+					b.disabled = false;
+				});
+				said(res.data.message || T.error);
+				checking = false;
+				btn.focus();
+				return;
 			}
+			await refresh().catch(function () {});
+			said(res.data.message || '');
+			toast(res.data.message || '');
+			var again = fromCard ? $('#cx-card .cx-outside-check') : $('#cx-row-outside .cx-outside-check');
+			(again || $('#cx-row-outside .cx-outside-check') || box).focus();
+			checking = false;
 		});
 
 		var running = $('#cx-fill-progress');
 		if (running && running.dataset.job) {
 			poll(running.dataset.job);
 		}
+		if (window.location.hash === '#cx-attention') {
+			setNest(true);
+		}
 	}
 
 	function initImport() {
 		var root = $('#cx-import');
-		if (!root) {
+		if (null === root) {
 			return;
 		}
 		var S = {};
@@ -357,7 +626,7 @@
 		};
 		var pager = function (holder, page, pages, go) {
 			holder.textContent = '';
-			if (pages <= 1) {
+			if (pages < 2) {
 				return;
 			}
 			var prev = el('button', { type: 'button', class: 'button', text: T.prev });
@@ -482,7 +751,6 @@
 			S = {};
 			clearPreview();
 			$('#cx-import-file').value = '';
-			$('#cx-import-consent').checked = false;
 			showError(step('upload'), '');
 			showError(step('confirm'), '');
 			showInfo('');
@@ -504,7 +772,7 @@
 			}
 			var own = mode === 'own' && S.file;
 			$('.cx-import__result p', root).textContent = [sprintf(T.imported, r.updated)].concat(own ? [
-				sprintf(T.confirmedBy, S.by, fmtYmd(S.on)),
+				sprintf(T.confirmedBy, root.dataset.who || '', fmtYmd(root.dataset.day || '')),
 				sprintf(T.fingerprint, S.file.short)
 			] : []).join(' ');
 			var stopped = $('.cx-import__stopped', root);
@@ -693,8 +961,12 @@
 			S.importable = Math.max(0, (d.counts.update || 0) - noDate);
 			S.noDate = noDate;
 			var go = $('.cx-import__go', root);
-			go.textContent = sprintf(T.importN, S.importable);
+			go.textContent = d.button || sprintf(T.importN, S.importable);
 			go.disabled = S.importable < 1;
+			go.hidden = !!d.same_text;
+			var same = $('.cx-import__same', root);
+			same.textContent = d.same_text || '';
+			same.hidden = !d.same_text;
 			showInfo('');
 			show(['preview', 'confirm']);
 			$('.cx-import__preview-head', root).focus();
@@ -715,30 +987,13 @@
 
 		$('.cx-import__go', root).addEventListener('click', async function () {
 			var conf = step('confirm');
-			var by = $('#cx-import-by').value.trim();
-			var on = $('#cx-import-on').value;
-			if (!by) {
-				showError(conf, T.noName);
-				$('#cx-import-by').focus();
-				return;
-			}
-			if (!on) {
-				showError(conf, T.noDate);
-				return;
-			}
-			if (!$('#cx-import-consent').checked) {
-				showError(conf, T.noConsent);
-				return;
-			}
 			var go = this;
 			go.disabled = true;
 			showError(conf, '');
 			showInfo('');
 			var res = await post('cx_sidrena_import_confirm', {
 				job: S.job,
-				confirmed_by: by,
-				confirmed_on: on,
-				consent: '1',
+				clicked: '1',
 				sha256: S.file.sha256
 			}, C.importNonce).catch(function () {
 				return { ok: false, data: { message: T.error } };
@@ -756,8 +1011,6 @@
 				showError(conf, res.data.message || T.error, other && other.kind === 'fill' ? { href: C.statusUrl, text: T.openStatus } : null);
 				return;
 			}
-			S.by = by;
-			S.on = on;
 			$$('button', conf).forEach(function (b) {
 				b.disabled = true;
 			});

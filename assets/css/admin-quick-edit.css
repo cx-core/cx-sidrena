@@ -1,0 +1,82 @@
+.cx-qe[hidden],
+.cx-qe [hidden] {
+	display: none !important;
+}
+
+.cx-qe,
+.cx-be {
+	clear: both;
+	padding-top: 8px;
+}
+
+.cx-qe h4,
+.cx-be h4 {
+	margin: 0.6em 0 0.4em;
+}
+
+.cx-qe__new {
+	display: inline-block;
+	margin-left: 4px;
+	padding: 0 6px;
+	border-radius: 9px;
+	background: #e7f0f8;
+	color: #135e96;
+	font-size: 11px;
+	font-weight: 400;
+	line-height: 18px;
+}
+
+.cx-qe .cx-qe__field,
+.cx-qe .cx-qe__boxrow,
+.cx-qe .cx-qe__rule,
+.cx-be label,
+.cx-be .cx-be__note {
+	display: block;
+	clear: both;
+}
+
+.inline-edit-row fieldset .cx-qe__field--wide span.title {
+	float: none;
+	width: auto;
+	line-height: 1.5;
+	margin-top: 6px;
+}
+
+.inline-edit-row fieldset .cx-qe__field--wide span.input-text-wrap {
+	margin-left: 0;
+}
+
+.inline-edit-row fieldset .cx-qe .cx-qe__rule {
+	margin-left: 6em;
+}
+
+.cx-qe .cx-qe__rule,
+.cx-be .cx-be__note {
+	margin: 2px 0 6px;
+}
+
+.cx-qe__boxrow {
+	display: block;
+	margin-top: 6px;
+}
+
+.cx-qe .cx-qe__bad {
+	border-color: #d63638;
+	box-shadow: 0 0 0 1px #d63638;
+}
+
+.cx-qe__error {
+	margin: 2px 0 6px;
+	color: #d63638;
+}
+
+.cx-qe .cx-qe__error {
+	color: #d63638;
+	overflow-wrap: anywhere;
+}
+
+@media screen and (max-width: 782px) {
+	.inline-edit-row fieldset .cx-qe .cx-qe__rule {
+		margin-left: 0;
+	}
+}

@@ -2,15 +2,15 @@
 	'use strict';
 
 	var C = window.cxDisplayCheck;
-	var box = document.getElementById('cx-display');
-	if (!C || !box) {
+	var screen = document.getElementById('cx-status');
+	if (!C || !screen) {
 		return;
 	}
 	var LOAD_TIMEOUT = 25000;
 	var SETTLE = 1500;
 	var REVEAL = 1000;
 	var TOP = 80;
-	var running = false;
+	var measuring = false;
 
 	var byId = function (id) {
 		return document.getElementById(id);
@@ -19,6 +19,14 @@
 		if (el) {
 			el.hidden = !on;
 		}
+	};
+	var node = function (tag, cls, text) {
+		var n = document.createElement(tag);
+		n.className = cls;
+		if (text !== undefined) {
+			n.textContent = text;
+		}
+		return n;
 	};
 
 	var inSight = function (el) {
@@ -113,12 +121,12 @@
 			frame.setAttribute('tabindex', '-1');
 			frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
 			frame.style.width = width + 'px';
-			var done = false;
+			var ended = false;
 			var finish = function (out) {
-				if (done) {
+				if (ended) {
 					return;
 				}
-				done = true;
+				ended = true;
 				clearTimeout(timer);
 				frame.remove();
 				resolve(out);
@@ -172,31 +180,69 @@
 	};
 
 	var render = function (res) {
-		var missed = res.missed || [];
-		show(byId('cx-display-bad'), missed.length > 0);
-		show(byId('cx-display-unchecked'), res.state === 'unchecked');
-		show(byId('cx-display-ok'), !!res.seen);
-		show(byId('cx-status-all-set'), missed.length === 0);
-		var where = box.querySelector('.cx-display__where');
-		if (where) {
-			where.textContent = res.where || '';
+		var row = byId('cx-row-display');
+		if (row) {
+			var t = document.createElement('template');
+			t.innerHTML = res.row || '<div id="cx-row-display" hidden></div>';
+			row.replaceWith(t.content.firstElementChild || node('div', ''));
 		}
-		var link = box.querySelector('.cx-display__product');
-		if (link && res.url) {
-			link.href = res.url;
+		var card = byId('cx-card');
+		if (card && res.card) {
+			var c = document.createElement('template');
+			c.innerHTML = res.card;
+			if (c.content.firstElementChild) {
+				card.replaceWith(c.content.firstElementChild);
+			}
 		}
-		box.setAttribute('data-state', res.state);
+	};
+
+	var busyRow = function () {
+		var row = byId('cx-row-display');
+		if (!row) {
+			return null;
+		}
+		var before = row.cloneNode(true);
+		var lab = node('div', 'cx-row__lab');
+		lab.appendChild(node('span', 'cx-row__title', C.t.title));
+		lab.appendChild(node('span', 'cx-row__desc', C.t.checking));
+		row.textContent = '';
+		row.hidden = false;
+		row.className = 'cx-row cx-row--busy';
+		row.setAttribute('data-level', 'busy');
+		row.setAttribute('aria-busy', 'true');
+		var ic = node('span', 'cx-row__ic', '…');
+		ic.setAttribute('aria-hidden', 'true');
+		row.appendChild(ic);
+		row.appendChild(lab);
+		row.appendChild(node('div', 'cx-row__ctl'));
+		return before;
+	};
+
+	var busyCard = function (on) {
+		var card = byId('cx-card');
+		var btns = card ? card.querySelectorAll('.cx-display__again') : [];
+		Array.prototype.forEach.call(btns, function (b) {
+			if (on && !b.hasAttribute('data-cx-label')) {
+				b.setAttribute('data-cx-label', b.textContent);
+				b.textContent = C.t.checking;
+				b.disabled = true;
+				b.setAttribute('aria-busy', 'true');
+			} else if (!on && b.hasAttribute('data-cx-label')) {
+				b.textContent = b.getAttribute('data-cx-label');
+				b.removeAttribute('data-cx-label');
+				b.disabled = false;
+				b.removeAttribute('aria-busy');
+			}
+		});
 	};
 
 	var run = function () {
-		if (running) {
+		if (measuring) {
 			return;
 		}
-		running = true;
-		show(byId('cx-display-checking'), true);
-		show(byId('cx-display-unchecked'), false);
-		show(byId('cx-display-ok'), false);
-		box.setAttribute('data-state', 'checking');
+		measuring = true;
+		var before = busyRow();
+		busyCard(true);
 		var same = false;
 		try {
 			same = new URL(C.url, window.location.href).origin === window.location.origin;
@@ -229,23 +275,27 @@
 				return store(reason ? 'unchecked' : 'checked', reason ? {} : widths, reason);
 			})
 			.then(function (r) {
-				if (r && r.success) {
-					render(r.data);
+				if (!r || !r.success) {
+					throw new Error('not stored');
 				}
+				render(r.data);
 			})
 			.catch(function () {
+				var row = byId('cx-row-display');
+				if (row && before) {
+					row.replaceWith(before);
+				}
 			})
 			.then(function () {
-				running = false;
-				show(byId('cx-display-checking'), false);
-				if (box.getAttribute('data-state') === 'checking') {
-					box.setAttribute('data-state', 'none');
-				}
+				busyCard(false);
+				measuring = false;
 			});
 	};
 
-	Array.prototype.slice.call(box.querySelectorAll('.cx-display__again')).forEach(function (b) {
-		b.addEventListener('click', run);
+	screen.addEventListener('click', function (e) {
+		if (e.target.closest('.cx-display__again')) {
+			run();
+		}
 	});
 	if (C.due) {
 		run();

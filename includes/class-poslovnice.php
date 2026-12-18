@@ -8,7 +8,7 @@ class CX_Sidrena_Poslovnice {
 
 	private static $instance = null;
 
-	private $cached_all = null;
+	private $cached_all;
 
 	private $published = null;
 
@@ -23,40 +23,31 @@ class CX_Sidrena_Poslovnice {
 	}
 
 	public function all() {
-		if ( null !== $this->cached_all ) {
-			return $this->cached_all;
+		$known = $this->cached_all;
+		if ( is_array( $known ) ) {
+			return $known;
 		}
-
-		$stored = get_option( self::OPTION_KEY, array() );
-		if ( ! is_array( $stored ) ) {
-			$this->cached_all = array();
-			return $this->cached_all;
-		}
-
-		$out = array();
-		foreach ( $stored as $row ) {
-			if ( ! is_array( $row ) ) {
-				continue;
-			}
-			$clean = $this->sanitize_row( $row );
-			if ( null !== $clean ) {
-				$out[] = self::as_typed( $clean, $row );
+		$option = get_option( self::OPTION_KEY, array() );
+		$places = array();
+		foreach ( is_array( $option ) ? $option : array() as $kept ) {
+			$place = is_array( $kept ) ? $this->sanitize_row( $kept ) : null;
+			if ( is_array( $place ) ) {
+				$places[] = self::as_typed( $place, $kept );
 			}
 		}
+		$known            = $this->unique_oznake( $places );
+		$this->cached_all = $known;
 
-		$this->cached_all = $this->unique_oznake( $out );
-		return $this->cached_all;
+		return $known;
 	}
 
 	public function get_by_oznaka( $oznaka ) {
-		$oznaka = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
-		if ( '' === $oznaka ) {
-			return null;
-		}
-
-		foreach ( $this->all() as $row ) {
-			if ( $row['oznaka'] === $oznaka ) {
-				return $row;
+		$code = CX_Sidrena_Settings::instance()->normalize_oznaka( $oznaka );
+		if ( '' !== $code ) {
+			foreach ( $this->all() as $place ) {
+				if ( $code === $place['oznaka'] ) {
+					return $place;
+				}
 			}
 		}
 
@@ -64,14 +55,7 @@ class CX_Sidrena_Poslovnice {
 	}
 
 	public function with_products() {
-		$out = array();
-		foreach ( $this->all() as $row ) {
-			if ( $this->has_rows( $row ) ) {
-				$out[] = $row;
-			}
-		}
-
-		return $out;
+		return array_values( array_filter( $this->all(), array( $this, 'has_rows' ) ) );
 	}
 
 	public function has_rows( $row ) {
@@ -87,14 +71,7 @@ class CX_Sidrena_Poslovnice {
 	}
 
 	public function with_pages() {
-		$out = array();
-		foreach ( $this->all() as $row ) {
-			if ( $this->has_offer( $row ) ) {
-				$out[] = $row;
-			}
-		}
-
-		return $out;
+		return array_values( array_filter( $this->all(), array( $this, 'has_offer' ) ) );
 	}
 
 	public function dodjela( $row ) {
@@ -116,7 +93,7 @@ class CX_Sidrena_Poslovnice {
 			if ( '' === (string) $dir || ! is_dir( $dir ) ) {
 				continue;
 			}
-			foreach ( glob( trailingslashit( $dir ) . '*' ) ?: array() as $path ) {
+			foreach ( cx_sidrena_dir_list( trailingslashit( $dir ), array( '*' ) ) as $path ) {
 				$name = basename( $path );
 				if ( '.gz' === substr( $name, -3 ) ) {
 					$name = substr( $name, 0, -3 );
@@ -149,22 +126,22 @@ class CX_Sidrena_Poslovnice {
 			return false;
 		}
 
-		$settings = CX_Sidrena_Settings::instance();
-		$webshop  = $settings->normalize_oznaka( (string) $settings->get( 'file_oznaka', '001' ) ) ?: '001';
+		$opts    = CX_Sidrena_Settings::instance();
+		$webshop = $opts->normalize_oznaka( (string) $opts->get( 'file_oznaka', '001' ) ) ?: '001';
 		if ( $code !== $webshop ) {
 			return true;
 		}
 
-		$oblik  = $settings->sanitize_file_part( isset( $row['oblik'] ) ? $row['oblik'] : '', '' );
-		$adresa = $settings->sanitize_file_part( isset( $row['adresa'] ) ? $row['adresa'] : '', '' );
+		$oblik  = $opts->sanitize_file_part( isset( $row['oblik'] ) ? $row['oblik'] : '', '' );
+		$adresa = $opts->sanitize_file_part( isset( $row['adresa'] ) ? $row['adresa'] : '', '' );
 		if ( '' === $oblik || '' === $adresa ) {
 			return true;
 		}
-		$web_adresa = $settings->sanitize_file_part( $settings->get( 'file_adresa', '' ), '' );
+		$web_adresa = $opts->sanitize_file_part( $opts->get( 'file_adresa', '' ), '' );
 		if ( '' === $web_adresa ) {
-			$web_adresa = $settings->sanitize_file_part( $settings->default_file_address(), 'webshop' );
+			$web_adresa = $opts->sanitize_file_part( $opts->default_file_address(), 'webshop' );
 		}
-		$web_pair = $settings->sanitize_file_part( $settings->get( 'file_oblik', 'webshop' ), 'webshop' ) . "\0" . $web_adresa;
+		$web_pair = $opts->sanitize_file_part( $opts->get( 'file_oblik', 'webshop' ), 'webshop' ) . "\0" . $web_adresa;
 		foreach ( array_keys( $this->published_parts[ $code ] ) as $pair ) {
 			if ( $pair !== $web_pair || $pair === $oblik . "\0" . $adresa ) {
 				return true;
@@ -175,44 +152,44 @@ class CX_Sidrena_Poslovnice {
 	}
 
 	public function form_rows() {
-		$out = array();
-		foreach ( $this->all() as $row ) {
-			$row['dodjela']    = $this->dodjela( $row );
-			$row['objavljeno'] = $this->is_row_published( $row );
-			unset( $row['stock'] );
-			$out[] = $row;
+		$rows = array();
+		foreach ( $this->all() as $place ) {
+			$place['dodjela']    = $this->dodjela( $place );
+			$place['objavljeno'] = $this->is_row_published( $place );
+			unset( $place['stock'] );
+			$rows[] = $place;
 		}
 
-		return $out;
+		return $rows;
 	}
 
 	public function problems() {
-		$settings = CX_Sidrena_Settings::instance();
-		$webshop  = self::code_key( $settings->normalize_oznaka( (string) $settings->get( 'file_oznaka', '001' ) ) ?: '001' );
-		$rows     = $this->all();
-		$name     = static function ( $row ) {
+		$opts    = CX_Sidrena_Settings::instance();
+		$webshop = self::code_key( $opts->normalize_oznaka( (string) $opts->get( 'file_oznaka', '001' ) ) ?: '001' );
+		$places  = $this->all();
+		$name    = static function ( $row ) {
 			return '' !== $row['naziv'] ? $row['naziv'] : $row['oznaka'];
 		};
 
-		$out = array();
-		foreach ( $rows as $i => $row ) {
+		$found = array();
+		foreach ( $places as $i => $row ) {
 			$one     = array( 'naziv' => $name( $row ), 'oznaka' => $row['oznaka'] );
 			$address = '' !== trim( (string) $row['adresa'] );
 			$kind    = '' !== trim( (string) $row['oblik'] );
 			if ( ! $address || ! $kind ) {
-				$out[] = array( 'type' => $address ? 'no_kind' : ( $kind ? 'no_address' : 'no_both' ) ) + $one;
+				$found[] = array( 'type' => $address ? 'no_kind' : ( $kind ? 'no_address' : 'no_both' ) ) + $one;
 			}
 			if ( self::code_key( $row['oznaka'] ) === $webshop ) {
-				$out[] = array( 'type' => 'same_code_webshop', 'locked' => $this->is_row_published( $row ) ) + $one;
+				$found[] = array( 'type' => 'same_code_webshop', 'locked' => $this->is_row_published( $row ) ) + $one;
 			}
-			foreach ( $rows as $j => $other ) {
+			foreach ( $places as $j => $other ) {
 				if ( $j <= $i || self::code_key( $other['oznaka'] ) !== self::code_key( $row['oznaka'] ) ) {
 					continue;
 				}
 				$a = $this->is_row_published( $row );
 				$b = $this->is_row_published( $other );
 				list( $first, $second ) = ( $a || ! $b ) ? array( $row, $other ) : array( $other, $row );
-				$out[] = array(
+				$found[] = array(
 					'type'    => 'same_code_pair',
 					'naziv'   => $name( $first ),
 					'oznaka'  => $first['oznaka'],
@@ -222,81 +199,64 @@ class CX_Sidrena_Poslovnice {
 				);
 			}
 			if ( ! $this->has_offer( $row ) ) {
-				$out[] = array( 'type' => 'nothing' ) + $one;
+				$found[] = array( 'type' => 'nothing' ) + $one;
 			}
 		}
 
-		return $out;
+		return $found;
 	}
 
 	public function assigned_ids_lookup() {
-		$ids = array();
-		foreach ( $this->all() as $row ) {
-			if ( 'svi' === $this->dodjela( $row ) ) {
-				continue;
-			}
-			foreach ( $row['products'] as $product_id ) {
-				$ids[ (string) $product_id ] = true;
+		$picked = array();
+		foreach ( $this->all() as $place ) {
+			if ( 'svi' !== $this->dodjela( $place ) ) {
+				$picked += array_fill_keys( array_map( 'strval', $place['products'] ), true );
 			}
 		}
 
-		return $ids;
+		return $picked;
 	}
 
 	public function save( $rows ) {
-		$clean = $this->clean_rows( $rows );
+		$written = $this->clean_rows( $rows );
+		update_option( self::OPTION_KEY, $written, false );
+		$this->cached_all = $written;
 
-		update_option( self::OPTION_KEY, $clean, false );
-		$this->cached_all = $clean;
-
-		return $clean;
+		return $written;
 	}
 
 	private function clean_rows( $rows ) {
-		$clean    = array();
-		$used_ids = array();
-
-		if ( is_array( $rows ) ) {
-			foreach ( $rows as $row ) {
-				if ( ! is_array( $row ) ) {
-					continue;
+		$places = array();
+		$ids    = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $given ) {
+			$place = is_array( $given ) ? $this->sanitize_row( $given ) : null;
+			if ( null === $place ) {
+				continue;
+			}
+			if ( '' !== $place['id'] ) {
+				if ( isset( $ids[ $place['id'] ] ) ) {
+					$place['id'] = '';
+				} else {
+					$ids[ $place['id'] ] = true;
 				}
-
-				$item = $this->sanitize_row( $row );
-				if ( null === $item ) {
-					continue;
-				}
-
-				if ( '' !== $item['id'] && isset( $used_ids[ $item['id'] ] ) ) {
-					$item['id'] = '';
-				}
-
-				$clean[] = $item;
-				if ( '' !== $item['id'] ) {
-					$used_ids[ $item['id'] ] = true;
-				}
+			}
+			$places[] = $place;
+		}
+		$places = $this->unique_oznake( $places );
+		$number = $this->next_id( $places );
+		foreach ( array_keys( $places ) as $at ) {
+			if ( '' === $places[ $at ]['id'] ) {
+				$places[ $at ]['id'] = 'p' . $number++;
 			}
 		}
 
-		$clean = $this->unique_oznake( $clean );
-		$next  = $this->next_id( $clean );
-		foreach ( $clean as $index => $item ) {
-			if ( '' === $item['id'] ) {
-				$clean[ $index ]['id'] = 'p' . $next;
-				++$next;
-			}
-		}
-
-		return $clean;
+		return $places;
 	}
 
 	public function save_from_json( $json ) {
-		$decoded = json_decode( (string) $json, true );
-		if ( ! is_array( $decoded ) ) {
-			$decoded = array();
-		}
+		$list = json_decode( (string) $json, true );
 
-		return $this->save( $decoded );
+		return $this->save( is_array( $list ) ? $list : array() );
 	}
 
 	public function save_from_form( $posted, $loaded, $webshop ) {
@@ -307,11 +267,11 @@ class CX_Sidrena_Poslovnice {
 			if ( is_wp_error( $plan ) ) {
 				return $plan;
 			}
-			$clean = $this->clean_rows( $plan['rows'] );
-			if ( $this->write_if_unchanged( $clean, $fresh['raw'] ) ) {
-				$this->cached_all = $clean;
+			$written = $this->clean_rows( $plan['rows'] );
+			if ( $this->write_if_unchanged( $written, $fresh['raw'] ) ) {
+				$this->cached_all = $written;
 				return array(
-					'saved'   => $clean,
+					'saved'   => $written,
 					'deleted' => $plan['deleted'],
 					'renamed' => $plan['renamed'],
 				);
@@ -321,15 +281,40 @@ class CX_Sidrena_Poslovnice {
 		return new WP_Error( 'cx_outlet_error', 'zauzeto' );
 	}
 
+	public function plan_from_form( $posted, $loaded, $webshop ) {
+		$posted = is_array( $posted ) ? array_values( $posted ) : array();
+		$fresh  = $this->read_fresh();
+		$plan   = $this->plan_form_save( $posted, $loaded, $webshop, $fresh['rows'] );
+		if ( is_wp_error( $plan ) ) {
+			return $plan;
+		}
+
+		return array(
+			'written' => $this->clean_rows( $plan['rows'] ),
+			'raw'     => $fresh['raw'],
+			'deleted' => $plan['deleted'],
+			'renamed' => $plan['renamed'],
+		);
+	}
+
+	public function write_plan( $plan ) {
+		if ( ! $this->write_if_unchanged( $plan['written'], $plan['raw'] ) ) {
+			return false;
+		}
+		$this->cached_all = $plan['written'];
+
+		return true;
+	}
+
 	public function form_empties( $posted ) {
 		$stored = $this->read_fresh()['rows'];
 		if ( array() === $stored ) {
 			return false;
 		}
 		$ids = array();
-		foreach ( $stored as $row ) {
-			if ( '' !== $row['id'] ) {
-				$ids[ $row['id'] ] = true;
+		foreach ( $stored as $place ) {
+			if ( '' !== $place['id'] ) {
+				$ids[ $place['id'] ] = true;
 			}
 		}
 		foreach ( is_array( $posted ) ? $posted : array() as $raw ) {
@@ -354,19 +339,20 @@ class CX_Sidrena_Poslovnice {
 	}
 
 	private static function as_typed( $clean, $raw ) {
+		$typed = $clean;
 		if ( empty( $raw['tekst'] ) ) {
-			$clean['naziv'] = CX_Sidrena_Money::legacy_text( (string) $clean['naziv'] );
+			$typed['naziv'] = CX_Sidrena_Money::legacy_text( (string) $clean['naziv'] );
 		}
 
-		return $clean;
+		return $typed;
 	}
 
 	private function plan_form_save( $posted, $loaded, $webshop, $stored ) {
-		$settings = CX_Sidrena_Settings::instance();
-		$by_id    = array();
-		foreach ( $stored as $row ) {
-			if ( '' !== $row['id'] ) {
-				$by_id[ $row['id'] ] = $row;
+		$opts  = CX_Sidrena_Settings::instance();
+		$known = array();
+		foreach ( $stored as $place ) {
+			if ( '' !== $place['id'] ) {
+				$known[ $place['id'] ] = $place;
 			}
 		}
 		$shown = array();
@@ -375,27 +361,27 @@ class CX_Sidrena_Poslovnice {
 				$shown[ strtolower( (string) $id ) ] = true;
 			}
 		} else {
-			$shown = array_fill_keys( array_keys( $by_id ), true );
+			$shown = array_fill_keys( array_keys( $known ), true );
 		}
 
-		$web_new = $settings->normalize_oznaka( $webshop ) ?: '001';
-		$web_old = $settings->normalize_oznaka( (string) $settings->get( 'file_oznaka', '001' ) ) ?: '001';
+		$web_new = $opts->normalize_oznaka( $webshop ) ?: '001';
+		$web_old = $opts->normalize_oznaka( (string) $opts->get( 'file_oznaka', '001' ) ) ?: '001';
 		$taken   = array( self::code_key( $web_new ) => 'webshop' );
 		$sent  = array();
 		foreach ( $posted as $raw ) {
 			$id = is_array( $raw ) && isset( $raw['id'] ) ? strtolower( preg_replace( '/[^a-z0-9]/i', '', (string) $raw['id'] ) ) : '';
-			if ( '' === $id || ! isset( $by_id[ $id ] ) ) {
+			if ( '' === $id || ! isset( $known[ $id ] ) ) {
 				continue;
 			}
 			$sent[ $id ] = true;
-			$typed       = $settings->normalize_oznaka( isset( $raw['oznaka'] ) ? $raw['oznaka'] : '' );
-			if ( '' !== $typed && self::code_key( $typed ) === self::code_key( $by_id[ $id ]['oznaka'] ) ) {
+			$typed       = $opts->normalize_oznaka( isset( $raw['oznaka'] ) ? $raw['oznaka'] : '' );
+			if ( '' !== $typed && self::code_key( $typed ) === self::code_key( $known[ $id ]['oznaka'] ) ) {
 				$taken[ self::code_key( $typed ) ] = 'unchanged';
 			}
 		}
-		foreach ( $stored as $row ) {
-			if ( '' !== $row['id'] && ! isset( $sent[ $row['id'] ] ) && ! isset( $shown[ $row['id'] ] ) ) {
-				$taken[ self::code_key( $row['oznaka'] ) ] = 'kept';
+		foreach ( $stored as $place ) {
+			if ( '' !== $place['id'] && ! isset( $sent[ $place['id'] ] ) && ! isset( $shown[ $place['id'] ] ) ) {
+				$taken[ self::code_key( $place['oznaka'] ) ] = 'kept';
 			}
 		}
 		foreach ( array_keys( $this->published_oznake() ) as $code ) {
@@ -405,38 +391,41 @@ class CX_Sidrena_Poslovnice {
 		}
 
 		$errors = array();
-		$out    = array();
+		$plan   = array();
 		foreach ( $posted as $n => $raw ) {
 			if ( ! is_array( $raw ) ) {
 				continue;
 			}
-			$id     = isset( $raw['id'] ) ? strtolower( preg_replace( '/[^a-z0-9]/i', '', (string) $raw['id'] ) ) : '';
-			$before = isset( $by_id[ $id ] ) ? $by_id[ $id ] : null;
-			$naziv  = isset( $raw['naziv'] ) ? CX_Sidrena_Money::plain_text( (string) $raw['naziv'] ) : '';
-			$oblik  = isset( $raw['oblik'] ) ? trim( sanitize_text_field( (string) $raw['oblik'] ) ) : '';
-			$adresa = isset( $raw['adresa'] ) ? trim( sanitize_text_field( (string) $raw['adresa'] ) ) : '';
-			$typed  = $settings->normalize_oznaka( isset( $raw['oznaka'] ) ? $raw['oznaka'] : '' );
-			if ( null === $before && '' === $naziv && '' === $adresa && '' === $typed && empty( $raw['products'] ) ) {
+			$id      = isset( $raw['id'] ) ? strtolower( preg_replace( '/[^a-z0-9]/i', '', (string) $raw['id'] ) ) : '';
+			$before  = isset( $known[ $id ] ) ? $known[ $id ] : null;
+			$name    = isset( $raw['naziv'] ) ? CX_Sidrena_Money::plain_text( (string) $raw['naziv'] ) : '';
+			$kind    = isset( $raw['oblik'] ) ? trim( sanitize_text_field( (string) $raw['oblik'] ) ) : '';
+			$address = isset( $raw['adresa'] ) ? trim( sanitize_text_field( (string) $raw['adresa'] ) ) : '';
+			$typed   = $opts->normalize_oznaka( isset( $raw['oznaka'] ) ? $raw['oznaka'] : '' );
+			if ( null === $before && '' === $name && '' === $address && '' === $typed && empty( $raw['products'] ) ) {
 				continue;
 			}
-			if ( '' === $adresa ) {
+			if ( '' === $address ) {
 				$errors[] = 'adresa:' . $n;
 			}
-			if ( '' === $oblik ) {
+			if ( '' === $kind ) {
 				$errors[] = 'vrsta:' . $n;
 			}
 
-			$oznaka = $typed;
+			$place_code = $typed;
 			if ( null !== $before && '' !== $typed && self::code_key( $typed ) === self::code_key( $before['oznaka'] ) ) {
-				$oznaka = $before['oznaka'];
+				$place_code = $before['oznaka'];
 			} elseif ( null !== $before && $this->is_row_published( $before ) ) {
 				$errors[] = 'oznaka:' . $n;
 			} elseif ( '' !== $typed ) {
-				$oznaka = strtoupper( $typed );
-				if ( isset( $taken[ self::code_key( $oznaka ) ] ) ) {
-					$errors[] = ( 'arhiva' === $taken[ self::code_key( $oznaka ) ] ? 'arhiva:' : 'oznaka:' ) . $n;
+				$place_code = strtoupper( $typed );
+				$key        = self::code_key( $place_code );
+				if ( 'webshop' === strtolower( $typed ) ) {
+					$errors[] = 'rijec:' . $n;
+				} elseif ( isset( $taken[ $key ] ) ) {
+					$errors[] = ( 'arhiva' === $taken[ $key ] ? 'arhiva:' : 'oznaka:' ) . $n;
 				}
-				$taken[ self::code_key( $oznaka ) ] = $n;
+				$taken[ $key ] = $n;
 			}
 
 			$dodjela = $this->dodjela( $raw );
@@ -456,12 +445,12 @@ class CX_Sidrena_Poslovnice {
 				}
 			}
 
-			$out[] = array(
+			$plan[] = array(
 				'id'       => null !== $before ? $id : '',
-				'naziv'    => $naziv,
-				'oblik'    => $oblik,
-				'adresa'   => $adresa,
-				'oznaka'   => $oznaka,
+				'naziv'    => $name,
+				'oblik'    => $kind,
+				'adresa'   => $address,
+				'oznaka'   => $place_code,
 				'pohrana'  => isset( $raw['pohrana'] ) ? $raw['pohrana'] : ( null !== $before ? $before['pohrana'] : 1 ),
 				'products' => $products,
 				'stock'    => null !== $before ? $before['stock'] : array(),
@@ -470,19 +459,19 @@ class CX_Sidrena_Poslovnice {
 		}
 
 		$deleted = array();
-		foreach ( $stored as $row ) {
-			if ( '' === $row['id'] || isset( $sent[ $row['id'] ] ) ) {
+		foreach ( $stored as $place ) {
+			if ( '' === $place['id'] || isset( $sent[ $place['id'] ] ) ) {
 				continue;
 			}
-			if ( isset( $shown[ $row['id'] ] ) ) {
-				$deleted[] = $row['oznaka'];
+			if ( isset( $shown[ $place['id'] ] ) ) {
+				$deleted[] = $place['oznaka'];
 				continue;
 			}
-			$out[] = $row;
+			$plan[] = $place;
 		}
 
 		if ( self::code_key( $web_new ) !== self::code_key( $web_old ) ) {
-			foreach ( $out as $row ) {
+			foreach ( $plan as $row ) {
 				if ( '' !== (string) $row['oznaka'] && self::code_key( $row['oznaka'] ) === self::code_key( $web_new ) ) {
 					$errors[] = 'oznaka:webshop';
 					break;
@@ -495,36 +484,36 @@ class CX_Sidrena_Poslovnice {
 		}
 
 		$next = 2;
-		foreach ( $out as $i => $row ) {
+		foreach ( $plan as $i => $row ) {
 			if ( '' !== $row['oznaka'] ) {
 				continue;
 			}
 			while ( isset( $taken[ str_pad( (string) $next, 3, '0', STR_PAD_LEFT ) ] ) ) {
 				++$next;
 			}
-			$out[ $i ]['oznaka'] = str_pad( (string) $next, 3, '0', STR_PAD_LEFT );
-			$taken[ $out[ $i ]['oznaka'] ] = 'new';
+			$plan[ $i ]['oznaka'] = str_pad( (string) $next, 3, '0', STR_PAD_LEFT );
+			$taken[ $plan[ $i ]['oznaka'] ] = 'new';
 		}
 
 		$renamed = array();
-		foreach ( $out as $row ) {
-			if ( '' !== $row['id'] && isset( $by_id[ $row['id'] ] ) && $by_id[ $row['id'] ]['oznaka'] !== $row['oznaka'] && isset( $sent[ $row['id'] ] ) ) {
-				$renamed[ $by_id[ $row['id'] ]['oznaka'] ] = $row['oznaka'];
+		foreach ( $plan as $row ) {
+			if ( '' !== $row['id'] && isset( $known[ $row['id'] ] ) && $known[ $row['id'] ]['oznaka'] !== $row['oznaka'] && isset( $sent[ $row['id'] ] ) ) {
+				$renamed[ $known[ $row['id'] ]['oznaka'] ] = $row['oznaka'];
 			}
 		}
 
 		return array(
-			'rows'    => $out,
+			'rows'    => $plan,
 			'deleted' => $deleted,
 			'renamed' => $renamed,
 		);
 	}
 
 	public function first_with_own_rows() {
-		$codes   = array();
-		$catalog = CX_Sidrena_Catalog::instance();
-		foreach ( $catalog->all() as $row ) {
-			$codes[ $catalog->row_poslovnica( $row ) ] = true;
+		$codes  = array();
+		$manual = CX_Sidrena_Catalog::instance();
+		foreach ( $manual->all() as $row ) {
+			$codes[ $manual->row_poslovnica( $row ) ] = true;
 		}
 		$upit = CX_Sidrena_Upit::instance();
 		foreach ( $upit->all() as $row ) {
@@ -606,9 +595,9 @@ class CX_Sidrena_Poslovnice {
 		$value = null === $raw ? array() : maybe_unserialize( $raw );
 		$rows  = array();
 		foreach ( is_array( $value ) ? $value : array() as $row ) {
-			$clean = is_array( $row ) ? $this->sanitize_row( $row ) : null;
-			if ( null !== $clean ) {
-				$rows[] = self::as_typed( $clean, $row );
+			$place = is_array( $row ) ? $this->sanitize_row( $row ) : null;
+			if ( null !== $place ) {
+				$rows[] = self::as_typed( $place, $row );
 			}
 		}
 
@@ -642,156 +631,117 @@ class CX_Sidrena_Poslovnice {
 	}
 
 	public function product_labels() {
-		$ids = array();
-		foreach ( $this->all() as $row ) {
-			foreach ( $row['products'] as $product_id ) {
-				$ids[ (string) $product_id ] = true;
-			}
+		$picked = array();
+		foreach ( $this->all() as $place ) {
+			$picked += array_fill_keys( array_map( 'strval', $place['products'] ), true );
+		}
+		$named = array();
+		foreach ( array_keys( $picked ) as $id ) {
+			$named[ $id ] = $this->product_label( $id );
 		}
 
-		$labels = array();
-		foreach ( array_keys( $ids ) as $product_id ) {
-			$labels[ $product_id ] = $this->product_label( $product_id );
-		}
-
-		return $labels;
+		return $named;
 	}
 
 	public function product_label( $product_id ) {
-		$product_id = (string) $product_id;
-
-		if ( CX_Sidrena_Plugin::woocommerce_active() && function_exists( 'wc_get_product' ) ) {
-			$product = wc_get_product( absint( $product_id ) );
-			if ( $product ) {
-				return wp_strip_all_tags( $product->get_name() );
+		$id = (string) $product_id;
+		if ( ! CX_Sidrena_Plugin::woocommerce_active() || ! function_exists( 'wc_get_product' ) ) {
+			$manual = CX_Sidrena_Catalog::instance()->get( $id );
+			if ( ! is_array( $manual ) ) {
+				return '#' . $id;
 			}
-
-			return '#' . $product_id;
+			return '' === $manual['sku'] ? $manual['naziv'] : $manual['naziv'] . ' (' . $manual['sku'] . ')';
 		}
+		$item = wc_get_product( absint( $id ) );
 
-		$row = CX_Sidrena_Catalog::instance()->get( $product_id );
-		if ( ! is_array( $row ) ) {
-			return '#' . $product_id;
-		}
-
-		$label = $row['naziv'];
-		if ( '' !== $row['sku'] ) {
-			$label .= ' (' . $row['sku'] . ')';
-		}
-
-		return $label;
+		return $item ? wp_strip_all_tags( $item->get_name() ) : '#' . $id;
 	}
 
 	private function sanitize_row( $row ) {
-		$settings = CX_Sidrena_Settings::instance();
-		$naziv    = isset( $row['naziv'] ) ? CX_Sidrena_Money::plain_text( (string) $row['naziv'] ) : '';
-		$adresa   = isset( $row['adresa'] ) ? sanitize_text_field( (string) $row['adresa'] ) : '';
-		$oblik    = isset( $row['oblik'] ) ? sanitize_text_field( (string) $row['oblik'] ) : '';
-		$products = $this->sanitize_products( isset( $row['products'] ) ? $row['products'] : array() );
-
-		if ( '' === $naziv && '' === $adresa && array() === $products && '' === $oblik ) {
+		$opts  = CX_Sidrena_Settings::instance();
+		$text  = static function ( $key ) use ( $row ) {
+			return isset( $row[ $key ] ) ? sanitize_text_field( (string) $row[ $key ] ) : '';
+		};
+		$name  = isset( $row['naziv'] ) ? CX_Sidrena_Money::plain_text( (string) $row['naziv'] ) : '';
+		$where = $text( 'adresa' );
+		$kind  = $text( 'oblik' );
+		$picks = $this->sanitize_products( $row['products'] ?? array() );
+		if ( '' === $name . $where . $kind && array() === $picks ) {
 			return null;
 		}
-
-		$id = isset( $row['id'] ) ? strtolower( (string) $row['id'] ) : '';
-		$id = preg_replace( '/[^a-z0-9]/', '', $id );
-		if ( ! is_string( $id ) || ! preg_match( '/^p\d+$/', $id ) ) {
+		$id = preg_replace( '/[^a-z0-9]/', '', strtolower( (string) ( $row['id'] ?? '' ) ) );
+		if ( ! is_string( $id ) || 1 !== preg_match( '/^p[0-9]+$/', $id ) ) {
 			$id = '';
 		}
-
-		$oznaka = $settings->normalize_oznaka( isset( $row['oznaka'] ) ? $row['oznaka'] : '' );
-		if ( '' === $oznaka ) {
-			$oznaka = '001';
-		}
+		$code = $opts->normalize_oznaka( $row['oznaka'] ?? '' );
 
 		return array(
 			'id'       => $id,
-			'naziv'    => $naziv,
+			'naziv'    => $name,
 			'tekst'    => '1',
-			'oblik'    => $oblik,
-			'adresa'   => $adresa,
-			'oznaka'   => $oznaka,
-			'pohrana'  => $settings->sanitize_pohrana( isset( $row['pohrana'] ) ? $row['pohrana'] : 1 ),
-			'products' => $products,
-			'stock'    => $this->sanitize_stock( isset( $row['stock'] ) ? $row['stock'] : array() ),
+			'oblik'    => $kind,
+			'adresa'   => $where,
+			'oznaka'   => '' !== $code ? $code : '001',
+			'pohrana'  => $opts->sanitize_pohrana( $row['pohrana'] ?? 1 ),
+			'products' => $picks,
+			'stock'    => $this->sanitize_stock( $row['stock'] ?? array() ),
 			'dodjela'  => $this->dodjela( $row ),
 		);
 	}
 
 	public function stock_map( $oznaka ) {
-		$outlet = $this->get_by_oznaka( $oznaka );
-		if ( ! is_array( $outlet ) || empty( $outlet['stock'] ) || ! is_array( $outlet['stock'] ) ) {
-			return array();
-		}
+		$place = $this->get_by_oznaka( $oznaka );
 
-		return $outlet['stock'];
+		return is_array( $place ) && isset( $place['stock'] ) && is_array( $place['stock'] ) ? $place['stock'] : array();
 	}
 
 	private function sanitize_products( $raw ) {
-		if ( ! is_array( $raw ) ) {
-			return array();
-		}
-
-		$out  = array();
-		$seen = array();
-		foreach ( $raw as $id ) {
-			$id = preg_replace( '/\D/', '', (string) $id );
-			if ( ! is_string( $id ) || '' === $id || '0' === $id || isset( $seen[ $id ] ) ) {
-				continue;
+		$picked = array();
+		foreach ( is_array( $raw ) ? $raw : array() as $one ) {
+			$digits = preg_replace( '/\D/', '', (string) $one );
+			if ( is_string( $digits ) && '' !== $digits && '0' !== $digits && ! isset( $picked[ $digits ] ) ) {
+				$picked[ $digits ] = $digits;
 			}
-			$seen[ $id ] = true;
-			$out[]       = $id;
 		}
 
-		return $out;
+		return array_values( $picked );
 	}
 
 	private function sanitize_stock( $raw ) {
-		if ( ! is_array( $raw ) ) {
-			return array();
-		}
-
-		$out = array();
-		foreach ( $raw as $id => $flag ) {
-			$id = preg_replace( '/\D/', '', (string) $id );
-			if ( ! is_string( $id ) || '' === $id || '0' === $id ) {
-				continue;
+		$flags = array();
+		foreach ( is_array( $raw ) ? $raw : array() as $key => $flag ) {
+			$digits = preg_replace( '/\D/', '', (string) $key );
+			if ( is_string( $digits ) && '' !== $digits && '0' !== $digits ) {
+				$flags[ $digits ] = CX_Sidrena_Money::normalize_dostupnost( $flag );
 			}
-			$out[ $id ] = CX_Sidrena_Money::normalize_dostupnost( $flag );
 		}
 
-		return $out;
+		return $flags;
 	}
 
 	private function unique_oznake( $rows ) {
-		$used = array();
-
-		foreach ( $rows as $index => $row ) {
-			$oznaka = (string) $row['oznaka'];
-			$guard  = 0;
-			while ( isset( $used[ $oznaka ] ) && $guard < 1000 ) {
-				if ( ctype_digit( $oznaka ) ) {
-					$oznaka = str_pad( (string) ( (int) $oznaka + 1 ), strlen( $oznaka ), '0', STR_PAD_LEFT );
-				} else {
-					$oznaka .= '2';
-				}
-				++$guard;
+		$taken = array();
+		foreach ( array_keys( $rows ) as $at ) {
+			$code = (string) $rows[ $at ]['oznaka'];
+			for ( $tries = 0; $tries < 1000 && isset( $taken[ $code ] ); $tries++ ) {
+				$code = ctype_digit( $code ) ? str_pad( (string) ( 1 + (int) $code ), strlen( $code ), '0', STR_PAD_LEFT ) : $code . '2';
 			}
-			$rows[ $index ]['oznaka'] = $oznaka;
-			$used[ $oznaka ]          = true;
+			$rows[ $at ]['oznaka'] = $code;
+			$taken[ $code ]        = true;
 		}
 
 		return $rows;
 	}
 
 	private function next_id( $rows ) {
-		$max = 0;
-		foreach ( $rows as $row ) {
-			if ( preg_match( '/^p(\d+)$/', (string) $row['id'], $match ) ) {
-				$max = max( $max, (int) $match[1] );
+		$numbers = array( 0 );
+		foreach ( $rows as $place ) {
+			$id = (string) $place['id'];
+			if ( 1 === preg_match( '/^p([0-9]+)$/', $id, $hit ) ) {
+				$numbers[] = (int) $hit[1];
 			}
 		}
 
-		return $max + 1;
+		return 1 + max( $numbers );
 	}
 }

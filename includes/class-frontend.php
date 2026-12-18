@@ -3,6 +3,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/class-badge.php';
+require_once __DIR__ . '/class-preview.php';
 
 class CX_Sidrena_Frontend {
 
@@ -21,6 +22,7 @@ class CX_Sidrena_Frontend {
 	}
 
 	private function __construct() {
+		CX_Sidrena_Preview::maybe_register();
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'sidrena_cijena', array( $this, 'render_action' ), 10, 1 );
 		add_shortcode( 'sidrena-cijena', array( $this, 'shortcode' ) );
@@ -98,7 +100,7 @@ class CX_Sidrena_Frontend {
 			'sidrena-cijena',
 			'sidrenaCijenaFront',
 			array(
-				'html'           => ( $auto && $product ) ? $this->get_html_for_product( $product ) : '',
+				'line'           => array( 'html' => ( $auto && $product ) ? $this->get_html_for_product( $product ) : '' ),
 				'productId'      => $product ? $product->get_id() : 0,
 				'selectors'      => CX_Sidrena_Compat::price_selectors(),
 				'watchRoots'     => CX_Sidrena_Compat::watch_roots(),
@@ -123,36 +125,17 @@ class CX_Sidrena_Frontend {
 	}
 
 	public function append_to_price_html( $price_html, $product, $own_row = false ) {
-		if ( ! CX_Sidrena_Settings::instance()->is_auto_display_enabled() ) {
-			return $price_html;
+		$shown = CX_Sidrena_Settings::instance()->is_auto_display_enabled()
+			&& ( ! is_admin() || ( wp_doing_ajax() && ! doing_action( 'wp_ajax_inline-save' ) ) || $this->is_elementor_preview() )
+			&& $product instanceof WC_Product
+			&& '' !== $price_html
+			&& false === strpos( $price_html, 'sidrena-cijena' );
+		$line  = $shown ? $this->get_html_for_product( $product ) : '';
+		if ( '' !== $line && $own_row ) {
+			$line = CX_Sidrena_Compat::add_class( $line, self::OWN_ROW );
 		}
 
-		if ( is_admin() && ! wp_doing_ajax() && ! $this->is_elementor_preview() ) {
-			return $price_html;
-		}
-
-		if ( ! $product instanceof WC_Product ) {
-			return $price_html;
-		}
-
-		if ( '' === $price_html ) {
-			return $price_html;
-		}
-
-		if ( false !== strpos( $price_html, 'sidrena-cijena' ) ) {
-			return $price_html;
-		}
-
-		$html = $this->get_html_for_product( $product );
-		if ( '' === $html ) {
-			return $price_html;
-		}
-
-		if ( $own_row ) {
-			$html = CX_Sidrena_Compat::add_class( $html, self::OWN_ROW );
-		}
-
-		return CX_Sidrena_Compat::merge_price_html( $price_html, $html, false );
+		return '' === $line ? $price_html : CX_Sidrena_Compat::merge_price_html( $price_html, $line, false );
 	}
 
 	public function price_block( $html, $product ) {
@@ -329,19 +312,24 @@ class CX_Sidrena_Frontend {
 		}
 
 		printf(
-			'<p class="cx-sidrena-cjenik-link"><a href="%1$s">%2$s</a></p>',
+			'<p class="%1$s"><a href="%2$s">%3$s</a></p>',
+			esc_attr( $this->cjenik_link_on_flatsome_footer() ? 'cx-sidrena-cjenik-link cx-sidrena-cjenik-link--on-footer' : 'cx-sidrena-cjenik-link' ),
 			esc_url( CX_Sidrena_Feed_Files::instance()->get_cjenik_url() ),
 			esc_html__( 'Price list', 'cx-sidrena' )
 		);
 	}
 
+	private function cjenik_link_on_flatsome_footer() {
+		return 'flatsome' === get_template() && '' === (string) get_theme_mod( 'body_bg', '' ) && '' === (string) get_theme_mod( 'body_bg_image', '' );
+	}
+
 	private function cjenik_published() {
-		$path = CX_Sidrena_Feed_Files::instance()->get_cjenik_html_path();
-		if ( '' === $path || ! is_readable( $path ) ) {
+		$snapshot = CX_Sidrena_Feed_Files::instance()->get_cjenik_html_path();
+		if ( '' === $snapshot || ! is_readable( $snapshot ) ) {
 			return false;
 		}
 
-		$fh = fopen( $path, 'rb' );
+		$fh = fopen( $snapshot, 'rb' );
 		if ( ! $fh ) {
 			return false;
 		}
@@ -352,145 +340,96 @@ class CX_Sidrena_Frontend {
 	}
 
 	public function append_to_elementor_widget( $content, $widget ) {
-		if ( ! is_object( $widget ) || ! method_exists( $widget, 'get_name' ) ) {
-			return $content;
-		}
+		$price_widget = is_object( $widget ) && method_exists( $widget, 'get_name' ) && 'woocommerce-product-price' === $widget->get_name();
+		$line         = $price_widget && '' !== $content && false === strpos( $content, 'sidrena-cijena' ) ? $this->get_html_for_context() : '';
 
-		if ( 'woocommerce-product-price' !== $widget->get_name() ) {
-			return $content;
-		}
-
-		if ( '' === $content || false !== strpos( $content, 'sidrena-cijena' ) ) {
-			return $content;
-		}
-
-		$html = $this->get_html_for_context();
-		if ( '' === $html ) {
-			return $content;
-		}
-
-		return CX_Sidrena_Compat::merge_price_html( $content, $html );
+		return '' === $line ? $content : CX_Sidrena_Compat::merge_price_html( $content, $line );
 	}
 
 	public function add_variation_data( $data, $product, $variation ) {
-		$html                         = $this->get_html_for_product( $variation );
-		$data['sidrena_cijena_html'] = $html;
-
-		if ( '' === $html ) {
+		$size_line                   = $this->get_html_for_product( $variation );
+		$data['sidrena_cijena_html'] = $size_line;
+		$size_price                  = isset( $data['price_html'] ) && '' !== $size_line ? (string) $data['price_html'] : '';
+		if ( '' === $size_line || false !== strpos( $size_price, 'sidrena-cijena' ) ) {
 			return $data;
 		}
 
-		$price_html = isset( $data['price_html'] ) ? (string) $data['price_html'] : '';
-		if ( false !== strpos( $price_html, 'sidrena-cijena' ) ) {
-			return $data;
-		}
-
-		if ( '' === trim( $price_html ) ) {
+		if ( '' === trim( $size_price ) ) {
 			$data['sidrena_cijena_inplace'] = true;
-			return $data;
+		} else {
+			$data['price_html'] = CX_Sidrena_Compat::merge_price_html( $size_price, $size_line );
 		}
-
-		if ( false === strpos( $price_html, 'sidrena-cijena' ) ) {
-			$price_html = CX_Sidrena_Compat::merge_price_html( $price_html, $html );
-		}
-
-		$data['price_html'] = $price_html;
 
 		return $data;
 	}
 
 	public function append_to_price_block( $content, $block, $instance = null ) {
-		if ( '' === $content || false !== strpos( $content, 'sidrena-cijena' ) ) {
-			return $content;
-		}
+		$for = '' === $content || false !== strpos( $content, 'sidrena-cijena' ) ? null : $this->product_from_block( $block, $instance );
 
-		$product = $this->product_from_block( $block, $instance );
-		if ( ! $product ) {
-			return $content;
-		}
-
-		return CX_Sidrena_Compat::merge_price_html( $content, $this->get_html_for_product( $product ) );
+		return $for ? CX_Sidrena_Compat::merge_price_html( $content, $this->get_html_for_product( $for ) ) : $content;
 	}
 
 	public function render_action( $product = null ) {
-		echo wp_kses_post( $this->get_html_for_context( $product ) );
+		$line = $this->get_html_for_context( $product );
+		echo wp_kses_post( $line );
 	}
 
 	public function get_html_for_context( $product = null ) {
-		if ( CX_Sidrena_Plugin::woocommerce_active() && $product instanceof WC_Product ) {
-			return $this->get_html_for_product( $product );
-		}
-
-		if ( is_numeric( $product ) && $product ) {
-			if ( CX_Sidrena_Plugin::woocommerce_active() ) {
-				$resolved = wc_get_product( $product );
-				if ( $resolved instanceof WC_Product && $this->explicit_product_allowed( $resolved ) ) {
-					return $this->get_html_for_product( $resolved );
-				}
-
-				if ( $resolved instanceof WC_Product ) {
-					return '';
-				}
+		$is_product = CX_Sidrena_Plugin::woocommerce_active() && $product instanceof WC_Product;
+		if ( ! $is_product && is_numeric( $product ) && $product ) {
+			$named = CX_Sidrena_Plugin::woocommerce_active() ? wc_get_product( $product ) : false;
+			if ( $named instanceof WC_Product ) {
+				return $this->explicit_product_allowed( $named ) ? $this->get_html_for_product( $named ) : '';
 			}
 
-			$row = CX_Sidrena_Catalog::instance()->get( $product );
-			return ( $row && CX_Sidrena_Catalog::instance()->is_public_row( $row ) ) ? $this->get_html_for_catalog_row( $row ) : '';
+			$manual = CX_Sidrena_Catalog::instance()->get( $product );
+			return $manual && CX_Sidrena_Catalog::instance()->is_public_row( $manual ) ? $this->get_html_for_catalog_row( $manual ) : '';
 		}
 
-		$resolved = $this->current_product();
-		return $resolved ? $this->get_html_for_product( $resolved ) : '';
+		$shown = $is_product ? $product : $this->current_product();
+
+		return $shown ? $this->get_html_for_product( $shown ) : '';
 	}
 
 	private function current_product() {
 		global $product;
 
-		if ( $product instanceof WC_Product ) {
-			return $product;
+		$found = $product instanceof WC_Product ? $product : null;
+		if ( null === $found && function_exists( 'wc_get_product' ) ) {
+			$found = wc_get_product( get_the_ID() );
 		}
 
-		if ( function_exists( 'wc_get_product' ) ) {
-			$resolved = wc_get_product( get_the_ID() );
-			if ( $resolved instanceof WC_Product ) {
-				return $resolved;
-			}
-		}
-
-		return null;
+		return $found instanceof WC_Product ? $found : null;
 	}
 
 	private function is_elementor_preview() {
-		if ( isset( $_GET['elementor-preview'] ) ) {
-			return true;
-		}
-
-		return isset( $_GET['action'] ) && 'elementor' === $_GET['action'];
+		return isset( $_GET['elementor-preview'] ) || ( isset( $_GET['action'] ) && 'elementor' === $_GET['action'] );
 	}
 
 	public function product_from_block( $block, $instance = null ) {
-		$product_id = 0;
+		$has_instance = $instance instanceof WP_Block;
+		$named_ids    = array(
+			isset( $block['attrs']['productId'] ) ? $block['attrs']['productId'] : 0,
+			$has_instance && isset( $instance->context['postId'] ) ? $instance->context['postId'] : 0,
+			isset( $block['context']['postId'] ) ? $block['context']['postId'] : 0,
+		);
 
-		if ( ! empty( $block['attrs']['productId'] ) ) {
-			$product_id = absint( $block['attrs']['productId'] );
+		$id = 0;
+		foreach ( $named_ids as $named ) {
+			if ( ! $id && ! empty( $named ) ) {
+				$id = absint( $named );
+			}
+		}
+		if ( ! $id && ! $has_instance ) {
+			$id = get_the_ID();
 		}
 
-		if ( ! $product_id && $instance instanceof WP_Block && ! empty( $instance->context['postId'] ) ) {
-			$product_id = absint( $instance->context['postId'] );
-		}
-
-		if ( ! $product_id && ! empty( $block['context']['postId'] ) ) {
-			$product_id = absint( $block['context']['postId'] );
-		}
-
-		if ( ! $product_id && ! $instance instanceof WP_Block ) {
-			$product_id = get_the_ID();
-		}
-
-		$product = $product_id ? wc_get_product( $product_id ) : null;
-		return $product instanceof WC_Product ? $product : null;
+		$found = $id ? wc_get_product( $id ) : null;
+		return $found instanceof WC_Product ? $found : null;
 	}
 
 	public function cjenik_shortcode( $atts ) {
-		$atts = shortcode_atts(
+		$args = shortcode_atts(
 			array(
 				'oznaka' => '',
 			),
@@ -502,31 +441,71 @@ class CX_Sidrena_Frontend {
 		self::enqueue_cjenik_search_script();
 		self::enqueue_cjenik_fit_script();
 
-		return CX_Sidrena_Export::instance()->get_cjenik_embed_html( (string) $atts['oznaka'] );
+		return self::keep_text( CX_Sidrena_Export::instance()->get_cjenik_embed_html( (string) $args['oznaka'] ) );
+	}
+
+	public static function keep_text( $html ) {
+		if ( '' === $html || ! function_exists( 'wp_html_split' ) ) {
+			return $html;
+		}
+
+		$pieces = wp_html_split( $html );
+		$raw   = false;
+		foreach ( $pieces as $i => $piece ) {
+			if ( '' === $piece ) {
+				continue;
+			}
+
+			if ( '<' === $piece[0] ) {
+				if ( preg_match( '#^<(/?)(script|style)\b#i', $piece, $m ) ) {
+					$raw = '' === $m[1];
+				}
+				continue;
+			}
+
+			if ( ! $raw ) {
+				$pieces[ $i ] = self::untexturize( $piece );
+			}
+		}
+
+		return implode( '', $pieces );
+	}
+
+	private static function untexturize( $text ) {
+		$text = str_replace( array( '-', '`', "'", '"', ' (tm)' ), array( '&#45;', '&#96;', '&#039;', '&quot;', ' &#40;tm)' ), $text );
+		$text = (string) preg_replace( '/(?<=\d)x(?=\d)/', '&#120;', $text );
+
+		return (string) preg_replace_callback(
+			'/\.{3,}/',
+			function ( $m ) {
+				return str_repeat( '&#46;', strlen( $m[0] ) );
+			},
+			$text
+		);
 	}
 
 	public function arhiva_shortcode( $atts ) {
-		$atts = shortcode_atts(
-			array(
-				'oznaka' => '',
-			),
-			$atts,
-			'sidrena-arhiva'
-		);
-
+		$place = shortcode_atts( array( 'oznaka' => '' ), $atts, 'sidrena-arhiva' )['oznaka'];
 		$this->enqueue_archive_embed_style();
 		CX_Sidrena_Page_Cache::shortcode_shown( false );
 
-		return CX_Sidrena_Export::instance()->get_archive_embed_html( (string) $atts['oznaka'] );
+		return CX_Sidrena_Export::instance()->get_archive_embed_html( (string) $place );
 	}
 
 	private function content_has_cjenik_shortcode() {
 		$post = get_post();
-		if ( ! $post instanceof WP_Post ) {
-			return false;
+		if ( $post instanceof WP_Post ) {
+			foreach ( array( 'sidrena-cjenik', 'sidrena_cjenik' ) as $tag ) {
+				if ( has_shortcode( $post->post_content, $tag ) ) {
+					return true;
+				}
+			}
+			if ( has_block( 'cx-sidrena/cjenik', $post ) ) {
+				return true;
+			}
 		}
 
-		return has_shortcode( $post->post_content, 'sidrena-cjenik' ) || has_shortcode( $post->post_content, 'sidrena_cjenik' );
+		return false;
 	}
 
 	private function enqueue_cjenik_embed_style() {
@@ -539,10 +518,10 @@ class CX_Sidrena_Frontend {
 				CX_SIDRENA_VERSION
 			);
 		}
-
 		wp_enqueue_style( $handle );
 
-		if ( did_action( 'wp_head' ) && ! wp_style_is( $handle, 'done' ) ) {
+		$late = did_action( 'wp_head' ) && ! wp_style_is( $handle, 'done' );
+		if ( $late ) {
 			wp_print_styles( $handle );
 		}
 	}
@@ -585,10 +564,10 @@ class CX_Sidrena_Frontend {
 				CX_SIDRENA_VERSION
 			);
 		}
-
 		wp_enqueue_style( $handle );
 
-		if ( did_action( 'wp_head' ) && ! wp_style_is( $handle, 'done' ) ) {
+		$late = did_action( 'wp_head' ) && ! wp_style_is( $handle, 'done' );
+		if ( $late ) {
 			wp_print_styles( $handle );
 		}
 	}
@@ -603,112 +582,121 @@ class CX_Sidrena_Frontend {
 			'sidrena-cijena'
 		);
 
-		$prikaz = $this->normalize_prikaz( isset( $atts['prikaz'] ) ? $atts['prikaz'] : '' );
-		$raw_id = isset( $atts['id'] ) ? trim( (string) $atts['id'] ) : '';
-		if ( preg_match( '/^d(\d+)$/i', $raw_id, $match ) ) {
-			$row = CX_Sidrena_Catalog::instance()->get( $match[1] );
-			if ( ! $row || ! CX_Sidrena_Catalog::instance()->is_public_row( $row ) ) {
-				return '';
-			}
-
-			return '' !== $prikaz ? $this->catalog_plain_amount( $row, $prikaz ) : $this->get_html_for_catalog_row( $row );
+		$asked = isset( $atts['prikaz'] ) ? $atts['prikaz'] : '';
+		$show  = $this->normalize_prikaz( $asked );
+		$named = '';
+		if ( isset( $atts['id'] ) ) {
+			$named = trim( (string) $atts['id'] );
 		}
 
-		$item_id = absint( $raw_id );
-
-		if ( CX_Sidrena_Plugin::woocommerce_active() ) {
-			if ( $item_id ) {
-				$product = wc_get_product( $item_id );
-			} else {
-				$product = $this->current_product();
-				if ( ! $product ) {
-					$product = wc_get_product( get_the_ID() );
+		if ( 1 === preg_match( '/^d(\d+)$/i', $named, $found ) ) {
+			$row_id = $found[1];
+		} else {
+			$number = absint( $named );
+			$item   = null;
+			$shop   = CX_Sidrena_Plugin::woocommerce_active();
+			if ( $shop && $number ) {
+				$item = wc_get_product( $number );
+			} elseif ( $shop ) {
+				$item = $this->current_product();
+				if ( ! $item ) {
+					$item = wc_get_product( get_the_ID() );
 				}
 			}
 
-			if ( $product instanceof WC_Product ) {
-				if ( $item_id && ! $this->explicit_product_allowed( $product ) ) {
+			if ( $item instanceof WC_Product ) {
+				if ( $number && ! $this->explicit_product_allowed( $item ) ) {
 					return '';
 				}
 
-				return '' !== $prikaz ? $this->product_plain_amount( $product, $prikaz ) : $this->get_html_for_product( $product );
+				return '' === $show ? $this->get_html_for_product( $item ) : $this->product_plain_amount( $item, $show );
 			}
+
+			if ( ! $number ) {
+				return '';
+			}
+
+			$row_id = $number;
 		}
 
-		if ( ! $item_id ) {
+		$entry = CX_Sidrena_Catalog::instance()->get( $row_id );
+		if ( ! $entry || ! CX_Sidrena_Catalog::instance()->is_public_row( $entry ) ) {
 			return '';
 		}
 
-		$row = CX_Sidrena_Catalog::instance()->get( $item_id );
-		if ( ! $row || ! CX_Sidrena_Catalog::instance()->is_public_row( $row ) ) {
-			return '';
-		}
-
-		return '' !== $prikaz ? $this->catalog_plain_amount( $row, $prikaz ) : $this->get_html_for_catalog_row( $row );
+		return '' === $show ? $this->get_html_for_catalog_row( $entry ) : $this->catalog_plain_amount( $entry, $show );
 	}
 
-	private function normalize_prikaz( $value ) {
-		$value = sanitize_key( (string) $value );
-
-		return in_array( $value, array( 'redovna', 'akcijska', 'sidrena' ), true ) ? $value : '';
-	}
-
-	private function catalog_plain_amount( $row, $prikaz ) {
-		$keys = array(
-			'redovna'  => 'cijena_redovna',
-			'akcijska' => 'cijena_akcijska',
-			'sidrena'  => 'sidrena_cijena',
+	private function normalize_prikaz( $asked ) {
+		$key     = sanitize_key( (string) $asked );
+		$allowed = array(
+			'redovna'  => true,
+			'akcijska' => true,
+			'sidrena'  => true,
 		);
-		$raw  = isset( $row[ $keys[ $prikaz ] ] ) ? trim( (string) $row[ $keys[ $prikaz ] ] ) : '';
-		if ( '' === $raw ) {
-			return '';
-		}
 
-		return esc_html( CX_Sidrena_Catalog::instance()->format_amount( $raw ) );
+		return is_string( $key ) && isset( $allowed[ $key ] ) ? $key : '';
 	}
 
-	private function product_plain_amount( $product, $prikaz ) {
-		if ( ! $product instanceof WC_Product || ! $this->viewer_may_see_product( $product ) || $product->is_type( 'grouped' ) ) {
+	private function catalog_plain_amount( $item, $which ) {
+		if ( 'sidrena' === $which ) {
+			$field = 'sidrena_cijena';
+		} elseif ( 'akcijska' === $which ) {
+			$field = 'cijena_akcijska';
+		} else {
+			$field = 'cijena_redovna';
+		}
+
+		if ( ! isset( $item[ $field ] ) ) {
 			return '';
 		}
 
-		if ( $product->is_type( 'variable' ) ) {
-			return $this->variable_plain_amount( $product, $prikaz );
-		}
+		$entered = trim( (string) $item[ $field ] );
 
-		$amount = $this->product_display_amount( $product, $prikaz );
-		if ( null === $amount ) {
-			return '';
-		}
-
-		return $this->format_plain_price( $amount );
+		return '' === $entered ? '' : esc_html( CX_Sidrena_Catalog::instance()->format_amount( $entered ) );
 	}
 
-	private function variable_plain_amount( $product, $prikaz ) {
-		$child_ids = method_exists( $product, 'get_visible_children' ) ? $product->get_visible_children() : $product->get_children();
-		$amounts   = array();
+	private function product_plain_amount( $item, $which ) {
+		$shown = $item instanceof WC_Product && $this->viewer_may_see_product( $item ) && ! $item->is_type( 'grouped' );
+		if ( ! $shown ) {
+			return '';
+		}
 
-		foreach ( $child_ids as $variation_id ) {
-			$variation = wc_get_product( $variation_id );
-			if ( ! $variation || ! $variation->is_purchasable() || ! $this->viewer_may_see_product( $variation ) ) {
+		if ( ! $item->is_type( 'variable' ) ) {
+			$amount = $this->product_display_amount( $item, $which );
+
+			return null === $amount ? '' : $this->format_plain_price( $amount );
+		}
+
+		return $this->variable_plain_amount( $item, $which );
+	}
+
+	private function variable_plain_amount( $parent, $which ) {
+		$sizes = method_exists( $parent, 'get_visible_children' ) ? $parent->get_visible_children() : $parent->get_children();
+		$low   = null;
+		$high  = null;
+		foreach ( $sizes as $size_id ) {
+			$size   = wc_get_product( $size_id );
+			$usable = $size && $size->is_purchasable() && $this->viewer_may_see_product( $size );
+			$amount = $usable ? $this->product_display_amount( $size, $which ) : null;
+			if ( ! isset( $amount ) ) {
 				continue;
 			}
 
-			$display = $this->product_display_amount( $variation, $prikaz );
-			if ( null === $display ) {
-				continue;
+			if ( null === $low || $amount < $low ) {
+				$low = $amount;
 			}
-
-			$amounts[] = $display;
+			if ( null === $high || $amount > $high ) {
+				$high = $amount;
+			}
 		}
 
-		if ( empty( $amounts ) ) {
+		if ( null === $low ) {
 			return '';
 		}
 
-		$min  = min( $amounts );
-		$text = $this->format_plain_price( $min );
-		if ( $min === max( $amounts ) ) {
+		$text = $this->format_plain_price( $low );
+		if ( $low === $high ) {
 			return $text;
 		}
 
@@ -718,42 +706,36 @@ class CX_Sidrena_Frontend {
 		);
 	}
 
-	private function product_display_amount( $product, $prikaz ) {
-		if ( 'sidrena' === $prikaz ) {
-			$meta = CX_Sidrena_Product_Meta::instance();
-			$raw  = $meta->get_price( $meta->display_id( $product->get_id() ) );
-			if ( '' === $raw ) {
+	private function product_display_amount( $item, $which ) {
+		if ( 'sidrena' !== $which ) {
+			$entered = (string) ( 'akcijska' === $which ? $item->get_sale_price() : $item->get_regular_price() );
+			if ( '' === trim( $entered ) ) {
 				return null;
 			}
 
-			return $meta->get_price_to_display( $product, $raw );
+			if ( ! function_exists( 'wc_get_price_to_display' ) ) {
+				return (float) $entered;
+			}
+
+			return (float) wc_get_price_to_display( $item, array( 'price' => (float) $entered ) );
 		}
 
-		$raw = 'akcijska' === $prikaz ? (string) $product->get_sale_price() : (string) $product->get_regular_price();
-		if ( '' === trim( $raw ) ) {
-			return null;
-		}
+		$meta   = CX_Sidrena_Product_Meta::instance();
+		$stored = $meta->get_price( $meta->display_id( $item->get_id() ) );
 
-		if ( function_exists( 'wc_get_price_to_display' ) ) {
-			return (float) wc_get_price_to_display(
-				$product,
-				array(
-					'price' => (float) $raw,
-				)
-			);
-		}
-
-		return (float) $raw;
+		return '' === $stored ? null : $meta->get_price_to_display( $item, $stored );
 	}
 
-	private function format_plain_price( $amount ) {
-		if ( function_exists( 'wc_price' ) ) {
-			$text = html_entity_decode( wp_strip_all_tags( wc_price( $amount ) ), ENT_QUOTES, 'UTF-8' );
+	private function format_plain_price( $value ) {
+		if ( ! function_exists( 'wc_price' ) ) {
+			$text = CX_Sidrena_Catalog::instance()->format_amount( (string) $value );
 
-			return esc_html( trim( $text ) );
+			return esc_html( $text );
 		}
 
-		return esc_html( CX_Sidrena_Catalog::instance()->format_amount( (string) $amount ) );
+		$plain = wp_strip_all_tags( wc_price( $value ) );
+
+		return esc_html( trim( html_entity_decode( $plain, ENT_QUOTES, 'UTF-8' ) ) );
 	}
 
 	public function get_html_for_catalog_row( $row ) {
@@ -761,152 +743,119 @@ class CX_Sidrena_Frontend {
 			return '';
 		}
 
-		if ( '' === (string) $row['sidrena_cijena'] ) {
-			if ( 'usluga' === CX_Sidrena_Catalog::instance()->row_vrsta( $row ) ) {
-				return '';
-			}
-
-			$price_html = $this->catalog_current_price_html( $row );
-
-			return '' === $price_html ? '' : '<span class="sidrena-cijena-item">' . $price_html . '</span>';
-		}
-
-		$settings = CX_Sidrena_Settings::instance();
-		$catalog  = CX_Sidrena_Catalog::instance();
-		$line     = $this->render_line(
-			$settings->label_for_catalog_row( $row ),
-			esc_html( $catalog->format_amount( $row['sidrena_cijena'] ) ),
-			$settings->is_tooltip_enabled() ? $settings->get_translated( 'tooltip' ) : '',
-			true
-		);
-
-		$price_html = $this->catalog_current_price_html( $row );
-		if ( '' === $price_html ) {
-			return $line;
-		}
-
-		return '<span class="sidrena-cijena-item">' . $price_html . $line . '</span>';
-	}
-
-	private function catalog_current_price_html( $row ) {
-		$catalog = CX_Sidrena_Catalog::instance();
-		$regular = isset( $row['cijena_redovna'] ) ? (string) $row['cijena_redovna'] : '';
-		$sale    = isset( $row['cijena_akcijska'] ) ? (string) $row['cijena_akcijska'] : '';
-
-		if ( '' === $regular && '' === $sale ) {
+		$line = '';
+		if ( '' !== (string) $row['sidrena_cijena'] ) {
+			$settings = CX_Sidrena_Settings::instance();
+			$catalog  = CX_Sidrena_Catalog::instance();
+			$label    = $settings->label_for_catalog_row( $row );
+			$amount   = esc_html( $catalog->format_amount( $row['sidrena_cijena'] ) );
+			$tip      = $settings->is_tooltip_enabled() ? $settings->get_translated( 'tooltip' ) : '';
+			$line     = $this->render_line( $label, $amount, $tip, true );
+		} elseif ( 'usluga' === CX_Sidrena_Catalog::instance()->row_vrsta( $row ) ) {
 			return '';
 		}
 
-		if ( '' !== $sale && $sale !== $regular ) {
-			$html = '<span class="sidrena-cijena-item__price">';
-			if ( '' !== $regular ) {
-				$html .= '<del>' . esc_html( $catalog->format_amount( $regular ) ) . '</del> ';
-			}
-			$html .= '<ins>' . esc_html( $catalog->format_amount( $sale ) ) . '</ins>';
-			$html .= '</span>';
-
-			return $html;
+		$current = $this->catalog_current_price_html( $row );
+		if ( '' === $current ) {
+			return $line;
 		}
 
-		$amount = '' !== $sale ? $sale : $regular;
+		return '<span class="sidrena-cijena-item">' . $current . $line . '</span>';
+	}
 
-		return '<span class="sidrena-cijena-item__price">' . esc_html( $catalog->format_amount( $amount ) ) . '</span>';
+	private function catalog_current_price_html( $item ) {
+		$regular = (string) ( isset( $item['cijena_redovna'] ) ? $item['cijena_redovna'] : '' );
+		$sale    = (string) ( isset( $item['cijena_akcijska'] ) ? $item['cijena_akcijska'] : '' );
+		$catalog = CX_Sidrena_Catalog::instance();
+
+		if ( '' === $sale || $sale === $regular ) {
+			$one = '' === $sale ? $regular : $sale;
+
+			return '' === $one ? '' : '<span class="sidrena-cijena-item__price">' . esc_html( $catalog->format_amount( $one ) ) . '</span>';
+		}
+
+		$struck = '' === $regular ? '' : '<del>' . esc_html( $catalog->format_amount( $regular ) ) . '</del> ';
+
+		return '<span class="sidrena-cijena-item__price">' . $struck . '<ins>' . esc_html( $catalog->format_amount( $sale ) ) . '</ins></span>';
 	}
 
 	public function get_html_for_product( $product ) {
-		if ( ! $product instanceof WC_Product || ! $this->viewer_may_see_product( $product ) ) {
+		$visible = $product instanceof WC_Product && $this->viewer_may_see_product( $product );
+		if ( ! $visible ) {
 			return '';
 		}
 
 		$settings = CX_Sidrena_Settings::instance();
 		$meta     = CX_Sidrena_Product_Meta::instance();
-
 		if ( $product->is_type( 'grouped' ) ) {
 			return '';
 		}
 
 		if ( $product->is_type( 'variable' ) ) {
-			return $this->get_html_for_variable( $product );
+			$line = $this->get_html_for_variable( $product );
+		} else {
+			$from  = $meta->display_id( $product->get_id() );
+			$bazna = $meta->get_price( $from );
+			$line  = '';
+			if ( '' !== $bazna ) {
+				$label   = $meta->get_display_prefix( $from );
+				$amount  = $meta->format_price_html( $product, $bazna );
+				$tooltip = $settings->is_tooltip_enabled() ? $settings->get_translated( 'tooltip' ) : '';
+				$line    = $this->render_line( $label, $amount, $tooltip, true );
+			}
 		}
 
-		$stored_id = $meta->display_id( $product->get_id() );
-		$price     = $meta->get_price( $stored_id );
-		if ( '' === $price ) {
+		return $line;
+	}
+
+	private function get_html_for_variable( $parent ) {
+		$settings = CX_Sidrena_Settings::instance();
+		$meta     = CX_Sidrena_Product_Meta::instance();
+		$sizes    = method_exists( $parent, 'get_visible_children' ) ? $parent->get_visible_children() : $parent->get_children();
+		$shown    = array();
+		foreach ( $sizes as $size_id ) {
+			$size = wc_get_product( $size_id );
+			if ( ! $size || ! $size->is_purchasable() || ! $this->viewer_may_see_product( $size ) ) {
+				continue;
+			}
+
+			$from   = $meta->display_id( $size_id );
+			$bazna  = $meta->get_price( $from );
+			$amount = '' === $bazna ? null : $meta->get_price_to_display( $size, $bazna );
+			if ( null !== $amount ) {
+				$shown[] = array(
+					'amount' => $amount,
+					'label'  => $meta->get_display_prefix( $from ),
+				);
+			}
+		}
+
+		$labels = array_unique( array_column( $shown, 'label' ) );
+		if ( 1 !== count( $labels ) ) {
 			return '';
 		}
 
-		return $this->render_line(
-			$meta->get_display_prefix( $stored_id ),
-			$meta->format_price_html( $product, $price ),
-			$settings->is_tooltip_enabled() ? $settings->get_translated( 'tooltip' ) : '',
-			true
-		);
+		$amounts = array_column( $shown, 'amount' );
+		$low     = min( $amounts );
+		$high    = max( $amounts );
+		$range   = abs( (float) $low - (float) $high ) < 0.00001 ? wc_price( $low ) : wc_format_price_range( $low, $high );
+		$tooltip = $settings->is_tooltip_enabled() ? $settings->get_translated( 'tooltip' ) : '';
+
+		return $this->render_line( reset( $labels ), $range, $tooltip, true, true );
 	}
 
-	private function get_html_for_variable( $product ) {
-		$settings  = CX_Sidrena_Settings::instance();
-		$meta      = CX_Sidrena_Product_Meta::instance();
-		$prices    = array();
-		$prefixes  = array();
-		$prefix    = $meta->get_display_prefix( $meta->display_id( $product->get_id() ) );
-		$child_ids = method_exists( $product, 'get_visible_children' ) ? $product->get_visible_children() : $product->get_children();
-
-		foreach ( $child_ids as $variation_id ) {
-			$variation = wc_get_product( $variation_id );
-			if ( ! $variation || ! $variation->is_purchasable() || ! $this->viewer_may_see_product( $variation ) ) {
-				continue;
-			}
-
-			$stored_id = $meta->display_id( $variation_id );
-			$value     = $meta->get_price( $stored_id );
-			if ( '' === $value ) {
-				continue;
-			}
-
-			$display = $meta->get_price_to_display( $variation, $value );
-			if ( null === $display ) {
-				continue;
-			}
-
-			$prices[]   = $display;
-			$prefix     = $meta->get_display_prefix( $stored_id );
-			$prefixes[] = $prefix;
+	private function viewer_may_see_product( $item ) {
+		$post_ids = array( (int) $item->get_id() );
+		if ( $item->get_parent_id() ) {
+			$post_ids[] = (int) $item->get_parent_id();
 		}
 
-		if ( empty( $prices ) || count( array_unique( $prefixes ) ) > 1 ) {
-			return '';
-		}
-
-		$min    = min( $prices );
-		$max    = max( $prices );
-		$amount = abs( (float) $min - (float) $max ) < 0.00001 ? wc_price( $min ) : wc_format_price_range( $min, $max );
-
-		return $this->render_line(
-			$prefix,
-			$amount,
-			$settings->is_tooltip_enabled() ? $settings->get_translated( 'tooltip' ) : '',
-			true,
-			true
-		);
-	}
-
-	private function viewer_may_see_product( $product ) {
-		$ids = array( (int) $product->get_id() );
-		if ( $product->get_parent_id() ) {
-			$ids[] = (int) $product->get_parent_id();
-		}
-
-		foreach ( $ids as $id ) {
-			$post = get_post( $id );
-			if ( ! $post instanceof WP_Post ) {
-				return false;
-			}
-
-			if ( 'publish' !== $post->post_status && ! current_user_can( 'edit_post', $id ) ) {
-				return false;
-			}
-
-			if ( post_password_required( $post ) ) {
+		foreach ( $post_ids as $post_id ) {
+			$post = get_post( $post_id );
+			$open = $post instanceof WP_Post
+				&& ( 'publish' === $post->post_status || current_user_can( 'edit_post', $post_id ) )
+				&& ! post_password_required( $post );
+			if ( ! $open ) {
 				return false;
 			}
 		}
@@ -914,55 +863,35 @@ class CX_Sidrena_Frontend {
 		return true;
 	}
 
-	private function explicit_product_allowed( $product ) {
-		if ( $this->is_queried_product( $product ) ) {
+	private function explicit_product_allowed( $item ) {
+		if ( $this->is_queried_product( $item ) ) {
 			return true;
 		}
 
-		$subject = $product;
-		if ( $product->get_parent_id() ) {
-			$parent = wc_get_product( $product->get_parent_id() );
-			if ( $parent instanceof WC_Product ) {
-				$subject = $parent;
-			}
-		}
+		$parent = $item->get_parent_id() ? wc_get_product( $item->get_parent_id() ) : null;
+		$listed = $parent instanceof WC_Product ? $parent : $item;
 
-		return 'hidden' !== $subject->get_catalog_visibility();
+		return 'hidden' !== $listed->get_catalog_visibility();
 	}
 
-	private function is_queried_product( $product ) {
-		$current_id = (int) get_queried_object_id();
-		if ( $current_id < 1 ) {
-			return false;
-		}
+	private function is_queried_product( $item ) {
+		$page = (int) get_queried_object_id();
 
-		return $current_id === (int) $product->get_id() || $current_id === (int) $product->get_parent_id();
+		return $page > 0 && ( (int) $item->get_id() === $page || (int) $item->get_parent_id() === $page );
 	}
 
-	private function render_line( $prefix, $price, $tooltip, $price_is_html = false, $is_variable = false ) {
-		$formatted = $price_is_html ? (string) $price : wc_price( $price );
-		$classes   = 'sidrena-cijena';
-		if ( $is_variable ) {
-			$classes .= ' sidrena-cijena--variable';
-		}
+	private function render_line( $label, $amount, $tooltip, $amount_is_html = false, $is_variable = false ) {
+		$amount_html = $amount_is_html ? (string) $amount : wc_price( $amount );
+		$has_tip     = '' !== trim( (string) $tooltip );
+		$class       = 'sidrena-cijena' . ( $is_variable ? ' sidrena-cijena--variable' : '' ) . ( $has_tip ? ' sidrena-cijena--has-tooltip' : '' );
 
-		$has_tooltip = '' !== trim( (string) $tooltip );
-		if ( $has_tooltip ) {
-			$classes .= ' sidrena-cijena--has-tooltip';
-		}
-
-		$separator = CX_Sidrena_Settings::instance()->preview_separator( false );
-
-		$html  = '<span class="' . esc_attr( $classes ) . '"' . ( $has_tooltip ? ' tabindex="0" aria-label="' . esc_attr( $tooltip ) . '"' : '' ) . '>';
-		$html .= '<span class="sidrena-cijena__text">';
-		$html .= '<span class="sidrena-cijena__prefix">' . esc_html( $prefix ) . '</span>';
-		$html .= '<span class="sidrena-cijena__sep">' . esc_html( $separator ) . '</span>';
-		$html .= '<span class="sidrena-cijena__amount">' . wp_kses_post( $formatted ) . '</span>';
-		$html .= '</span>';
-		if ( $has_tooltip ) {
-			$html .= '<span class="sidrena-cijena__tooltip">' . esc_html( $tooltip ) . '</span>';
-		}
-
-		return $html . '</span>';
+		return '<span class="' . esc_attr( $class ) . '"' . ( $has_tip ? ' tabindex="0" aria-label="' . esc_attr( $tooltip ) . '"' : '' ) . '>'
+			. '<span class="sidrena-cijena__text">'
+			. '<span class="sidrena-cijena__prefix">' . esc_html( $label ) . '</span>'
+			. '<span class="sidrena-cijena__sep">' . esc_html( CX_Sidrena_Settings::instance()->preview_separator( false ) ) . '</span>'
+			. '<span class="sidrena-cijena__amount">' . wp_kses_post( $amount_html ) . '</span>'
+			. '</span>'
+			. ( $has_tip ? '<span class="sidrena-cijena__tooltip">' . esc_html( $tooltip ) . '</span>' : '' )
+			. '</span>';
 	}
 }

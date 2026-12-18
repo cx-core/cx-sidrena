@@ -15,154 +15,205 @@ class CX_Sidrena_Import_Export {
 	}
 
 	private function __construct() {
-		add_filter( 'woocommerce_product_export_column_names', array( $this, 'export_columns' ) );
-		add_filter( 'woocommerce_product_export_product_default_columns', array( $this, 'export_columns' ) );
-		add_filter( 'woocommerce_product_export_product_column_sidrena_cijena', array( $this, 'export_price' ), 10, 2 );
-		add_filter( 'woocommerce_product_export_product_column_sidrena_cijena_datum', array( $this, 'export_date' ), 10, 2 );
-		add_filter( 'woocommerce_product_export_product_column_sidrena_cijena_cjm', array( $this, 'export_cjm' ), 10, 2 );
-		add_filter( 'woocommerce_product_export_product_column_sidrena_cijena_cjm_suffix', array( $this, 'export_cjm_suffix' ), 10, 2 );
-		add_filter( 'woocommerce_product_export_product_column_sidrena_naziv_posebnog_oblika', array( $this, 'export_oblik' ), 10, 2 );
-		add_filter( 'woocommerce_product_export_product_column_sidrena_jedinica_mjere', array( $this, 'export_jedinica' ), 10, 2 );
-		add_filter( 'woocommerce_product_export_product_column_sidrena_cijena_jedinice_mjere', array( $this, 'export_jedinica_cijena' ), 10, 2 );
-		add_filter( 'woocommerce_csv_product_import_mapping_options', array( $this, 'import_options' ) );
-		add_filter( 'woocommerce_csv_product_import_mapping_default_columns', array( $this, 'import_default_columns' ) );
-		add_filter( 'woocommerce_product_import_pre_insert_product_object', array( $this, 'import_values' ), 10, 2 );
+		$filters = array(
+			array( 'woocommerce_product_export_column_names', 'export_columns', 1 ),
+			array( 'woocommerce_product_export_product_default_columns', 'export_columns', 1 ),
+		);
+		$per_column = array(
+			'sidrena_cijena'                => 'export_price',
+			'sidrena_cijena_datum'          => 'export_date',
+			'sidrena_cijena_cjm'            => 'export_cjm',
+			'sidrena_cijena_cjm_suffix'     => 'export_cjm_suffix',
+			'sidrena_naziv_posebnog_oblika' => 'export_oblik',
+			'sidrena_jedinica_mjere'        => 'export_jedinica',
+			'sidrena_cijena_jedinice_mjere' => 'export_jedinica_cijena',
+		);
+		foreach ( $per_column as $column => $method ) {
+			$filters[] = array( 'woocommerce_product_export_product_column_' . $column, $method, 2 );
+		}
+		$filters[] = array( 'woocommerce_csv_product_import_mapping_options', 'import_options', 1 );
+		$filters[] = array( 'woocommerce_csv_product_import_mapping_default_columns', 'import_default_columns', 1 );
+		$filters[] = array( 'woocommerce_product_import_pre_insert_product_object', 'import_values', 2 );
+		foreach ( $filters as $f ) {
+			add_filter( $f[0], array( $this, $f[1] ), 10, $f[2] );
+		}
 	}
 
 	public function export_columns( $columns ) {
-		$columns['sidrena_cijena']            = __( 'Sidrena cijena', 'cx-sidrena' );
-		$columns['sidrena_cijena_datum']      = __( 'Sidrena cijena date', 'cx-sidrena' );
-		$columns['sidrena_cijena_cjm']                 = __( 'Sidrena cijena CJM', 'cx-sidrena' );
-		$columns['sidrena_cijena_cjm_suffix']          = __( 'Sidrena cijena CJM suffix', 'cx-sidrena' );
-		$columns['sidrena_naziv_posebnog_oblika']      = __( 'Name of special form of sale', 'cx-sidrena' );
-		$columns['sidrena_jedinica_mjere']             = __( 'Unit of measure', 'cx-sidrena' );
-		$columns['sidrena_cijena_jedinice_mjere']      = __( 'Unit price', 'cx-sidrena' );
+		$ours = array(
+			'sidrena_cijena'                => __( 'Sidrena cijena', 'cx-sidrena' ),
+			'sidrena_cijena_datum'          => __( 'Sidrena cijena date', 'cx-sidrena' ),
+			'sidrena_cijena_cjm'            => __( 'Sidrena cijena CJM', 'cx-sidrena' ),
+			'sidrena_cijena_cjm_suffix'     => __( 'Sidrena cijena CJM suffix', 'cx-sidrena' ),
+			'sidrena_naziv_posebnog_oblika' => __( 'Sale name in the price list', 'cx-sidrena' ),
+			'sidrena_jedinica_mjere'        => __( 'Unit of measure', 'cx-sidrena' ),
+			'sidrena_cijena_jedinice_mjere' => __( 'Unit price', 'cx-sidrena' ),
+		);
+		foreach ( $ours as $id => $name ) {
+			$columns[ $id ] = $name;
+		}
 		return $columns;
 	}
 
 	public function export_price( $value, $product ) {
-		return CX_Sidrena_Product_Meta::instance()->get_price( $product->get_id() );
+		$fields = CX_Sidrena_Product_Meta::instance();
+
+		return $fields->get_price( $product->get_id() );
 	}
 
 	public function export_date( $value, $product ) {
-		return CX_Sidrena_Product_Meta::instance()->get_date( $product->get_id() );
+		$fields = CX_Sidrena_Product_Meta::instance();
+
+		return $fields->get_date( $product->get_id() );
 	}
 
 	public function export_cjm( $value, $product ) {
-		return CX_Sidrena_Product_Meta::instance()->is_cjm_enabled( $product->get_id() ) ? 'yes' : 'no';
+		$fields = CX_Sidrena_Product_Meta::instance();
+		$on     = $fields->is_cjm_enabled( $product->get_id() );
+
+		return $on ? 'yes' : 'no';
 	}
 
 	public function export_cjm_suffix( $value, $product ) {
-		return CX_Sidrena_Product_Meta::instance()->get_cjm_suffix( $product->get_id() );
+		$fields = CX_Sidrena_Product_Meta::instance();
+
+		return $fields->get_cjm_suffix( $product->get_id() );
 	}
 
 	public function export_oblik( $value, $product ) {
-		return CX_Sidrena_Product_Meta::instance()->get_oblik( $product->get_id() );
+		$fields = CX_Sidrena_Product_Meta::instance();
+
+		return $fields->get_oblik( $product->get_id() );
 	}
 
 	public function export_jedinica( $value, $product ) {
-		return CX_Sidrena_Product_Meta::instance()->get_jedinica( $product->get_id() );
+		$fields = CX_Sidrena_Product_Meta::instance();
+
+		return $fields->get_jedinica( $product->get_id() );
 	}
 
 	public function export_jedinica_cijena( $value, $product ) {
-		return CX_Sidrena_Product_Meta::instance()->get_jedinica_cijena( $product->get_id() );
+		$fields = CX_Sidrena_Product_Meta::instance();
+
+		return $fields->get_jedinica_cijena( $product->get_id() );
 	}
 
 	public function import_options( $options ) {
-		$options['sidrena_cijena']            = __( 'Sidrena cijena', 'cx-sidrena' );
-		$options['sidrena_cijena_datum']      = __( 'Sidrena cijena date', 'cx-sidrena' );
-		$options['sidrena_cijena_cjm']        = __( 'Sidrena cijena CJM', 'cx-sidrena' );
-		$options['sidrena_cijena_cjm_suffix']     = __( 'Sidrena cijena CJM suffix', 'cx-sidrena' );
-		$options['sidrena_naziv_posebnog_oblika'] = __( 'Name of special form of sale', 'cx-sidrena' );
-		$options['sidrena_jedinica_mjere']        = __( 'Unit of measure', 'cx-sidrena' );
-		$options['sidrena_cijena_jedinice_mjere'] = __( 'Unit price', 'cx-sidrena' );
+		$ours = array(
+			'sidrena_cijena'                => __( 'Sidrena cijena', 'cx-sidrena' ),
+			'sidrena_cijena_datum'          => __( 'Sidrena cijena date', 'cx-sidrena' ),
+			'sidrena_cijena_cjm'            => __( 'Sidrena cijena CJM', 'cx-sidrena' ),
+			'sidrena_cijena_cjm_suffix'     => __( 'Sidrena cijena CJM suffix', 'cx-sidrena' ),
+			'sidrena_naziv_posebnog_oblika' => __( 'Sale name in the price list', 'cx-sidrena' ),
+			'sidrena_jedinica_mjere'        => __( 'Unit of measure', 'cx-sidrena' ),
+			'sidrena_cijena_jedinice_mjere' => __( 'Unit price', 'cx-sidrena' ),
+		);
+		foreach ( $ours as $field => $name ) {
+			$options[ $field ] = $name;
+		}
 		return $options;
 	}
 
 	public function import_default_columns( $columns ) {
-		$columns[ __( 'Sidrena cijena', 'cx-sidrena' ) ]            = 'sidrena_cijena';
-		$columns[ __( 'Sidrena cijena date', 'cx-sidrena' ) ]      = 'sidrena_cijena_datum';
-		$columns[ __( 'Sidrena cijena CJM', 'cx-sidrena' ) ]        = 'sidrena_cijena_cjm';
-		$columns[ __( 'Sidrena cijena CJM suffix', 'cx-sidrena' ) ] = 'sidrena_cijena_cjm_suffix';
-		$columns['Sidrena cijena']                                     = 'sidrena_cijena';
-		$columns['Sidrena cijena datum']                               = 'sidrena_cijena_datum';
-		$columns['Sidrena cijena CJM']                                 = 'sidrena_cijena_cjm';
-		$columns['Sidrena cijena CJM dodatak']                         = 'sidrena_cijena_cjm_suffix';
-		$columns[ __( 'Name of special form of sale', 'cx-sidrena' ) ] = 'sidrena_naziv_posebnog_oblika';
-		$columns[ __( 'Unit of measure', 'cx-sidrena' ) ]                = 'sidrena_jedinica_mjere';
-		$columns[ __( 'Unit price', 'cx-sidrena' ) ]      = 'sidrena_cijena_jedinice_mjere';
-		$columns['Naziv posebnog oblika prodaje'] = 'sidrena_naziv_posebnog_oblika';
-		$columns['Jedinica mjere']                = 'sidrena_jedinica_mjere';
-		$columns['Cijena za jedinicu mjere']      = 'sidrena_cijena_jedinice_mjere';
-		$columns['Sidrena cijena date']          = 'sidrena_cijena_datum';
-		$columns['Sidrena cijena CJM suffix']    = 'sidrena_cijena_cjm_suffix';
-		$columns['Name of special form of sale'] = 'sidrena_naziv_posebnog_oblika';
-		$columns['Unit of measure']              = 'sidrena_jedinica_mjere';
-		$columns['Unit price']                   = 'sidrena_cijena_jedinice_mjere';
+		$names = array(
+			array( __( 'Sidrena cijena', 'cx-sidrena' ), 'sidrena_cijena' ),
+			array( __( 'Sidrena cijena date', 'cx-sidrena' ), 'sidrena_cijena_datum' ),
+			array( __( 'Sidrena cijena CJM', 'cx-sidrena' ), 'sidrena_cijena_cjm' ),
+			array( __( 'Sidrena cijena CJM suffix', 'cx-sidrena' ), 'sidrena_cijena_cjm_suffix' ),
+			array( 'Sidrena cijena', 'sidrena_cijena' ),
+			array( 'Sidrena cijena datum', 'sidrena_cijena_datum' ),
+			array( 'Sidrena cijena CJM', 'sidrena_cijena_cjm' ),
+			array( 'Sidrena cijena CJM dodatak', 'sidrena_cijena_cjm_suffix' ),
+			array( 'Sidrena cijena CJM nastavak', 'sidrena_cijena_cjm_suffix' ),
+			array( __( 'Sale name in the price list', 'cx-sidrena' ), 'sidrena_naziv_posebnog_oblika' ),
+			array( __( 'Unit of measure', 'cx-sidrena' ), 'sidrena_jedinica_mjere' ),
+			array( __( 'Unit price', 'cx-sidrena' ), 'sidrena_cijena_jedinice_mjere' ),
+			array( 'Naziv posebnog oblika prodaje', 'sidrena_naziv_posebnog_oblika' ),
+			array( 'Naziv sniženja u cjeniku', 'sidrena_naziv_posebnog_oblika' ),
+			array( 'Jedinica mjere', 'sidrena_jedinica_mjere' ),
+			array( 'Cijena za jedinicu mjere', 'sidrena_cijena_jedinice_mjere' ),
+			array( 'Sidrena cijena date', 'sidrena_cijena_datum' ),
+			array( 'Sidrena cijena CJM suffix', 'sidrena_cijena_cjm_suffix' ),
+			array( 'Name of special form of sale', 'sidrena_naziv_posebnog_oblika' ),
+			array( 'Sale name in the price list', 'sidrena_naziv_posebnog_oblika' ),
+			array( 'Unit of measure', 'sidrena_jedinica_mjere' ),
+			array( 'Unit price', 'sidrena_cijena_jedinice_mjere' ),
+		);
+		foreach ( $names as $n ) {
+			$columns[ $n[0] ] = $n[1];
+		}
 		return $columns;
 	}
 
 	public function import_values( $product, $data ) {
-		$meta = CX_Sidrena_Product_Meta::instance();
-
-		if ( isset( $data['sidrena_cijena'] ) ) {
-			$price = $meta->normalize_price( $data['sidrena_cijena'] );
-			if ( '' !== $price ) {
-				$product->update_meta_data( CX_SIDRENA_META_PRICE, $price );
-			}
-		}
-
-		if ( isset( $data['sidrena_cijena_datum'] ) ) {
-			$date = sanitize_text_field( (string) $data['sidrena_cijena_datum'] );
-			if ( '' !== $date ) {
-				$product->update_meta_data( CX_SIDRENA_META_DATE, $date );
-			}
-		}
-
-		foreach ( isset( $data['meta_data'] ) ? (array) $data['meta_data'] : array() as $m ) {
-			if ( isset( $m['key'], $m['value'] ) && self::is_ours( (string) $m['key'] ) && '' === trim( (string) $m['value'] ) ) {
-				self::keep_stored( $product, $m['key'] );
-			}
-		}
-
-		$cjm = self::cell( $data, 'sidrena_cijena_cjm' );
-		if ( null !== $cjm ) {
-			if ( 'yes' === strtolower( $cjm ) ) {
-				$product->update_meta_data( CX_SIDRENA_META_CJM, 'yes' );
+		$fields = CX_Sidrena_Product_Meta::instance();
+		$put = static function ( $key, $text ) use ( $product ) {
+			if ( '' === $text ) {
+				$product->delete_meta_data( $key );
 			} else {
-				$product->delete_meta_data( CX_SIDRENA_META_CJM );
+				$product->update_meta_data( $key, $text );
+			}
+		};
+
+		$meta_cells = array();
+		foreach ( isset( $data['meta_data'] ) ? (array) $data['meta_data'] : array() as $m ) {
+			if ( isset( $m['key'], $m['value'] ) && self::is_ours( (string) $m['key'] ) ) {
+				$meta_cells[ (string) $m['key'] ] = trim( (string) $m['value'] );
+				if ( '' === $meta_cells[ (string) $m['key'] ] ) {
+					self::keep_stored( $product, $m['key'] );
+				}
 			}
 		}
 
-		$suffix = self::cell( $data, 'sidrena_cijena_cjm_suffix' );
-		if ( '' === $suffix ) {
-			$product->delete_meta_data( CX_SIDRENA_META_CJM_SUFFIX );
-		} elseif ( null !== $suffix ) {
-			$product->update_meta_data( CX_SIDRENA_META_CJM_SUFFIX, $suffix );
+		$ours         = isset( $data['sidrena_cijena'] ) ? trim( (string) $data['sidrena_cijena'] ) : '';
+		$cell         = ( '' === $ours || '-' === $ours ) && isset( $meta_cells[ CX_SIDRENA_META_PRICE ] ) ? $meta_cells[ CX_SIDRENA_META_PRICE ] : $ours;
+		$read         = CX_Sidrena_Money::read_amount( $cell );
+		$bazna_unread = '' !== $read['error'] || ( '' === $read['value'] && '' !== $cell && '-' !== $cell );
+		if ( ! $bazna_unread && '' !== $read['value'] ) {
+			$product->update_meta_data( CX_SIDRENA_META_PRICE, $fields->normalize_price( $read['value'] ) );
+		} elseif ( isset( $meta_cells[ CX_SIDRENA_META_PRICE ] ) && '' !== $meta_cells[ CX_SIDRENA_META_PRICE ] ) {
+			self::keep_stored( $product, CX_SIDRENA_META_PRICE );
+		}
+		if ( $bazna_unread && isset( $meta_cells[ CX_SIDRENA_META_DATE ] ) && '' !== $meta_cells[ CX_SIDRENA_META_DATE ] ) {
+			self::keep_stored( $product, CX_SIDRENA_META_DATE );
 		}
 
-		$name = self::cell( $data, 'sidrena_naziv_posebnog_oblika' );
-		if ( '' === $name ) {
-			$product->delete_meta_data( CX_SIDRENA_META_OBLIK );
-		} elseif ( null !== $name ) {
-			$product->update_meta_data( CX_SIDRENA_META_OBLIK, $name );
+		$day = ! $bazna_unread && isset( $data['sidrena_cijena_datum'] ) ? sanitize_text_field( (string) $data['sidrena_cijena_datum'] ) : '';
+		if ( '' !== $day ) {
+			$product->update_meta_data( CX_SIDRENA_META_DATE, $day );
 		}
 
-		$unit = self::cell( $data, 'sidrena_jedinica_mjere' );
-		if ( '' === $unit ) {
-			$product->delete_meta_data( CX_SIDRENA_META_JEDINICA );
-		} elseif ( null !== $unit ) {
-			$product->update_meta_data( CX_SIDRENA_META_JEDINICA, $unit );
+		$texts = array(
+			'sidrena_cijena_cjm'            => CX_SIDRENA_META_CJM,
+			'sidrena_cijena_cjm_suffix'     => CX_SIDRENA_META_CJM_SUFFIX,
+			'sidrena_naziv_posebnog_oblika' => CX_SIDRENA_META_OBLIK,
+			'sidrena_jedinica_mjere'        => CX_SIDRENA_META_JEDINICA,
+		);
+		foreach ( $texts as $column => $key ) {
+			$text = self::cell( $data, $column );
+			if ( null === $text ) {
+				continue;
+			}
+			if ( CX_SIDRENA_META_CJM === $key ) {
+				$text = 'yes' === strtolower( $text ) ? 'yes' : '';
+			}
+			$put( $key, $text );
 		}
 
 		$unit_price = self::cell( $data, 'sidrena_cijena_jedinice_mjere' );
-		if ( '' === $unit_price ) {
-			$product->delete_meta_data( CX_SIDRENA_META_JEDINICA_CIJENA );
-		} elseif ( null !== $unit_price ) {
-			$read = CX_Sidrena_Money::read_amount( $unit_price );
-			if ( '' === $read['error'] && '' !== $read['value'] ) {
-				$product->update_meta_data( CX_SIDRENA_META_JEDINICA_CIJENA, $read['value'] );
-			}
+		$meta_unit  = isset( $meta_cells[ CX_SIDRENA_META_JEDINICA_CIJENA ] ) ? $meta_cells[ CX_SIDRENA_META_JEDINICA_CIJENA ] : '';
+		if ( null === $unit_price && '' !== $meta_unit ) {
+			$unit_price = self::cell( array( 'meta' => $meta_unit ), 'meta' );
+		}
+		$unit_store = $unit_price;
+		if ( null !== $unit_store && '' !== $unit_store ) {
+			$read       = CX_Sidrena_Money::read_amount( $unit_store );
+			$unit_store = '' === $read['error'] && '' !== $read['value'] ? $read['value'] : null;
+		}
+		if ( null !== $unit_store ) {
+			$put( CX_SIDRENA_META_JEDINICA_CIJENA, $unit_store );
+		} elseif ( '' !== $meta_unit ) {
+			self::keep_stored( $product, CX_SIDRENA_META_JEDINICA_CIJENA );
 		}
 
 		return $product;

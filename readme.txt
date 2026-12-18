@@ -1,23 +1,23 @@
-=== CX Sidrena ===
+=== Cx-sidrena ===
 Tags: woocommerce, croatia, sidrena cijena, bazna cijena, consumer protection
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.4.3
+Stable tag: 0.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Croatian bazna (sidrena) cijena, the lowest price in the 30 days before a sale, and a public pricelist. Based on MJDD Sidrena i bazna cijena 1.26.0.
+Croatian bazna (sidrena) cijena, the lowest price in the 30 days before a sale, and a public price list.
 
 == Description ==
 
-CX Sidrena shows the bazna cijena next to a product's price and the lowest price in the 30 days before a sale, and publishes the shop's price list with its archive. It follows the Croatian Consumer Protection Act (Zakon o zaštiti potrošača, NN 19/22 and 59/26) and, where the implementing rules are still drafts from the public consultation (10333 for the bazna cijena, 10332 for the price list), those drafts. When the final texts are published, we adapt the plugin.
+Cx-sidrena shows the bazna cijena next to a product's price and the lowest price in the 30 days before a sale, and publishes the shop's price list with its archive. It follows the Croatian Consumer Protection Act (Zakon o zaštiti potrošača, NN 19/22, 59/23 and 59/26), the Pravilnik o isticanju bazne cijene proizvoda and the Pravilnik o načinu objave cjenika proizvoda (both NN 132/2026). When they change, we adapt the plugin.
 
 = What the customer sees =
 
 * Under the price, the line `Bazna cijena na 10.9.2026.: 8,50 €`: on the product page, on product cards (shop, category, search, related products) and in the product blocks. It is shown also when it equals the price, and it is never struck. The label is a setting.
-* On a sale: WooCommerce's price, the regular price struck and the sale price, then the line *Najniža cijena u 30 dana prije sniženja: 8,50 €*, then the bazna line. The lowest price is fixed when the sale starts and stays while it lasts. Every sale is shown as a sale; whether its price is below the lowest price in 30 days is the owner's call, and Status reminds the owner where it is not. On a shop that moved from MJDD without the add-on the line is off until the owner turns it on (Settings, or `wp cx-sidrena n30 on`).
-* The sale badge shows a percentage worked out from the regular price, rounded down, or *Akcija*, or nothing (Settings).
+* On a sale: WooCommerce's price, the regular price struck and the sale price, then the line *Najniža cijena u 30 dana prije sniženja: 8,50 €*, then the bazna line. The lowest price is fixed when the sale starts and stays while it lasts. Every sale is shown as a sale; whether its price is below the lowest price in 30 days is the owner's call, and Status reminds the owner where it is not. On a shop that moved from the previous plugin without its add-on the line is off until the owner turns it on (Settings → Appearance, or `wp cx-sidrena n30 on`).
+* The sale badge shows a percentage worked out from the regular price, rounded down, or *Akcija*, or nothing (Settings → Appearance).
 * A variable product shows the range of its variations' bazna cijene until a size is chosen, then that size's line.
 * Both lines take the colour and font of the shop's ordinary text, not the colour of the sale price.
 * The cart, mini-cart and checkout blocks show one price per item: no struck regular price, no "Save", no bazna cijena and no lowest price.
@@ -25,11 +25,13 @@ CX Sidrena shows the bazna cijena next to a product's price and the lowest price
 
 = What the shop owner gets =
 
-WooCommerce → Bazna cijena has three screens:
+WooCommerce → Cx-sidrena has three screens: Status, Price list and Settings. Without WooCommerce, Cx-sidrena has a menu of its own with Price list and Settings.
 
-* **Status (Stanje)**: whether today's price list is published (with **Update now** (Osvježi sada)), products that need attention (no bazna cijena, a date later than expected, and as a reminder a sale price not below the lowest price in 30 days), and fixes in place. **Use regular price** (Upotrijebi redovnu cijenu) and **Fix all** (Popravi sve) set a missing bazna cijena from the regular price only after a person confirms it by name.
-* **Import (Uvoz)**: at the top you choose what the file holds. **Bazna cijene of products** (Bazne cijene proizvoda): bazna cijene from a CSV file. You see a preview of every change first. Nothing is written until a person gives the shop owner's confirmation, with their name and the date; then it runs as one background job. It writes only the bazna cijena, its date, its source and the starting lowest price in 30 days, never the regular or sale price. **Price list from a file** (Cjenik iz datoteke): the price list of a place of sale, or the webshop's services, from your till's export, in four steps (File, Columns, Preview, Confirm). One History lists every confirmed import.
-* **Settings (Postavke)**: Dates (Datumi; the bazna date for each product category), the label customers see with a preview, its colour, the discount badge, and the public price list. **Show advanced settings** (Prikaži napredne postavke) holds the options inherited from MJDD.
+* **Setup guide** (Vodič za postavljanje): after a new install, the first visit to Cx-sidrena opens it. See **Installation** below.
+* **Status** (Stanje): a card at the top says the one thing to do now, or that everything is in order, with **Update now** (Osvježi sada) for the public price list. Under it, **What the law asks of your shop** (Što zakon traži od vaše trgovine), one row each, green, yellow or red, with its button: the OIB or registration number in the price list's name, today's public price list, whether customers can open it (the site checks it from outside every hour), a bazna cijena on every product, whether customers see the bazna cijena on a product page, the lowest price in 30 days on sales, and a price list for each place of sale. **Fix the products** (Popravi) lists the products without a bazna cijena and sets it from the regular price. For food, drinks, cosmetics, cleaning products, toiletries and household products that are on sale and whose sale was running on the bazna cijena date it uses the lowest price in the 30 days before that sale; where those prices are not recorded, you enter it yourself. Your click is the confirmation, and it is saved with your name. Below: **Reminder** (Podsjetnik), the sales whose price is not below the lowest price in 30 days; **Recent changes** (Zadnje promjene); and at the side how customers see the line and the addresses of the public price list, each with **Copy** (Kopiraj) and **Open** (Otvori).
+* **Price list** (Cjenik): whether the public price list is published and when the next one is built, with **Update now** (Osvježi sada) and **Open the price list page** (Otvori stranicu cjenika). **Places of sale** (Prodajna mjesta): the webshop and each place of sale, with what goes into its price list (All published webshop products, Selected webshop products, or Its own price list from a file, imported from the till), and **Add place of sale** (Dodaj prodajno mjesto). **The same price list for all places of sale** (Isti cjenik za sva prodajna mjesta). **Additional items** (Dodatne stavke: services and products not sold in the webshop, e.g. delivery or made to order), **Services with price by agreement** (Usluge s cijenom po dogovoru) and **Price list from a file** (Cjenik iz datoteke). **Addresses** (Adrese), each with Copy and Open. **Keeping** (Čuvanje) and **Older price lists** (Stariji cjenici), month by month, with **Download** (Preuzmi).
+* **Settings** (Postavke), in three parts. **Basic** (Osnovno): the shop (who runs it, its OIB or registration number and its address, with the file name they give), **Bazna cijena dates** (Datumi bazne cijene) for each product category, the *Cjenik* link at the bottom of every page, and **Notifications** (Obavijesti): at most one mail a day, at 08:00, when the morning price list was not built, with **Send a test email** (Pošalji probni mail). **Appearance** (Izgled): the bazna cijena line (label, date, colour, and the explanation a customer sees on hover), with a preview, and for sales the badge and the lowest price in 30 days. **Advanced** (Napredno): the price list's file format, the availability column, the morning price list, display in the theme, the brand in the price list; **Tools** (Alati): import and export bazna cijene, price list from a file, **Price list for editing** (Izvoz cjenika za uređivanje) and **Products without bazna cijena** (Proizvodi bez bazne cijene) as CSV or XML, the setup guide; **System** (Sustav): updates, scheduled tasks and the check from outside.
+* **Import** (Uvoz), opened from Status, from Price list or from Settings → Advanced → Tools. **Bazna cijene of products** (Bazne cijene proizvoda): bazna cijene from a CSV file. You see a preview of every change first. Nothing is written until you confirm; your name and the date are saved with the confirmation, and then it runs as one background job. It writes only the bazna cijena, its date, its source and the starting lowest price in 30 days, never the regular or sale price. **Price list from a file** (Cjenik iz datoteke): the price list of a place of sale, or the webshop's services, from your till's export, in four steps (File, Columns, Preview, Confirm). One History lists every confirmed import.
 
 On a product and on each variation the bazna cijena is a read-only line with its date and where it came from. **Change** (Promijeni) asks for the amount, the date and a reason, and records the change. The product list has a Bazna cijena column and a filter for products that need attention.
 
@@ -43,29 +45,28 @@ A product created after installation gets its bazna cijena on its first save: th
 
 = Public price list =
 
-* Addresses: `/sidrena-cijena.xml` or `/sidrena-cijena.csv` (one format, a setting; XML by default) for goods, and `/sidrena-cijena-usluge.xml` (or `.csv`) for services (a place without services answers 404 there: "U ovom cjeniku nema usluga."); a shop that sells only services has them at the first address. With outlets, each has `/sidrena-cijena-<label>.xml` and `/sidrena-cijena-usluge-<label>.xml`. Each address stays the same and answers with the current file itself, under its legal name; the address of the other format (e.g. `.csv` when the setting is XML) leads (a redirect) to the current file. Also the page `/sidrena-cjenik/` and the shortcode `[sidrena-cjenik]`.
+* Addresses: `/sidrena-cijena.xml` or `/sidrena-cijena.csv` (one format, a setting; XML by default) for goods, and `/sidrena-cijena-usluge.xml` (or `.csv`) for services (a place without services answers 404 there: "U ovom cjeniku nema usluga."); a shop that sells only services has them at the first address. With places of sale, each has `/sidrena-cijena-<label>.xml` and `/sidrena-cijena-usluge-<label>.xml`. Each address stays the same and answers with the current file itself, under its legal name; the address of the other format (e.g. `.csv` when the setting is XML) leads (a redirect) to the current file. Also the page `/sidrena-cjenik/` and the shortcode `[sidrena-cjenik]`.
 * What is in it: everything any consumer can buy, at the price a visitor pays. It is always built as a visitor, whoever starts it, so prices for a role or for one customer stay out. Rows without a retail price are left out.
-* Columns, in the order of the Pravilnik o cjeniku (NN 132/2026, art. 3) and nothing else: for goods `naziv`, `sifra`, `marka`, `neto_kolicina`, `jedinica_mjere`, `maloprodajna_cijena`, `posebni_oblik_prodaje` (`DA`/`NE`), `cijena_za_jedinicu_mjere`, `barkod`, `ean_barkod` (a code of exactly 8 or 13 digits), `bazna_cijena`; for services `naziv`, `maloprodajna_cijena`, `posebni_oblik_prodaje`, `bazna_cijena`. `neto_kolicina`, `jedinica_mjere` and `cijena_za_jedinicu_mjere` are filled for a product or size with a net quantity (product screen), otherwise empty. `posebni_oblik_prodaje` is `DA` for every product and size on sale, `NE` otherwise. Up to 0.4.2 these two columns were `poseban_oblik` and `cijena_jedinice_mjere`: price lists archived before keep those names, and Import reads both. The page `/sidrena-cjenik/` has the same order, then the date of the bazna cijena and, when you turn it on, availability (Settings → Public price list → Availability; Postavke → Javni cjenik → Dostupnost).
-* When it is built: about a minute after a change of a price, a sale or stock, once more every morning after 00:05 Croatian time, and with **Update now** (Osvježi sada) on Status. A file is always replaced whole, never half written.
-* Archive: a price list with new content, and the first one of each day, is also stored under its legal name (Pravilnik o cjeniku, art. 6(3)): the shop's OIB, MBO or MIBPG, the kind of the place, its address and label, `ROBA` or `USLUGA`, the storage number and the time as `GGGGMMDD_SSMM`, e.g. `<OIB>_prodavaonica_Ilica 150 Zagreb_P-01_ROBA_104_20261001_0745.xml`. Enter the number in Settings → Public price list → **OIB, MBO or MIBPG** (Postavke → Javni cjenik); until then no new price list is published (what was already published stays as it is), and Status and Settings say so. Goods and services are in separate files with one storage number per build, and no published file is written over. The current price lists, and each replaced one for 15 days after a newer one replaced it (art. 3(6)), are public at `/arhiva-sidrene-cijene/` and through `[sidrena-arhiva]`. Older files are taken out of public reach and kept, compressed, for 4 years by default; Settings → Public price list → **Keep older price lists** (Postavke → Javni cjenik → Čuvanje starijih cjenika) sets anything from 30 days to forever, and **Saved older price lists** (Spremljeni stariji cjenici) lets you download them.
+* Columns, in the order of the Pravilnik o načinu objave cjenika proizvoda (NN 132/2026, art. 3) and nothing else: for goods `naziv`, `sifra`, `marka`, `neto_kolicina`, `jedinica_mjere`, `maloprodajna_cijena`, `posebni_oblik_prodaje` (`DA`/`NE`), `cijena_za_jedinicu_mjere`, `barkod`, `ean_barkod` (a code of exactly 8 or 13 digits), `bazna_cijena`; for services `naziv`, `maloprodajna_cijena`, `posebni_oblik_prodaje`, `bazna_cijena`. `neto_kolicina`, `jedinica_mjere` and `cijena_za_jedinicu_mjere` are filled for a product or size with a net quantity (product screen), otherwise empty. `posebni_oblik_prodaje` is `DA` for every product and size on sale, `NE` otherwise. Up to 0.4.2 these two columns were `poseban_oblik` and `cijena_jedinice_mjere`: price lists archived before keep those names, and Import reads both. The page `/sidrena-cjenik/` has the same order, then the date of the bazna cijena and, when you turn it on, availability (Settings → Advanced → Public price list; Postavke → Napredno → Javni cjenik).
+* When it is built: about a minute after a change of a price, a sale or stock, once more every morning after 00:05 Croatian time, and with **Update now** (Osvježi sada) on Status or Price list. A file is always replaced whole, never half written.
+* Archive: a price list with new content, and the first one of each day, is also stored under its legal name (Pravilnik o načinu objave cjenika proizvoda, art. 6(3)): the shop's OIB or registration number (MBO or MIBPG), the kind of the place, its address and label, `ROBA` or `USLUGA`, the storage number and the time as `GGGGMMDD_SSMM`, e.g. `<OIB>_prodavaonica_Ilica 150 Zagreb_P-01_ROBA_104_20261001_0745.xml`. Enter the number in Settings → Basic → **Shop** (Postavke → Osnovno → Trgovina); until then no new price list is published (what was already published stays as it is), and Status and Settings say so. Goods and services are in separate files with one storage number per build, and no published file is written over. The current price lists, and each replaced one for 15 days after a newer one replaced it (art. 3(6)), are public at `/arhiva-sidrene-cijene/` and through `[sidrena-arhiva]`. Older files are taken out of public reach and kept, compressed, for 4 years by default; Price list → **Keeping** (Cjenik → Čuvanje) sets anything from 30 days to forever, and **Older price lists** (Stariji cjenici) lets you download them.
 * The price list runs on WordPress's scheduled events, which run only when someone visits the site. **Set a server cron** (see the FAQ), or the morning price list waits for the first visit.
 
 = Responsibility =
 
-CX Sidrena helps a merchant display prices and publish a price list. It is not legal advice. The merchant remains solely responsible for the accuracy of every price the shop displays, including the bazna cijena and the lowest price in the 30 days before a sale, and for the shop's compliance with the regulations in force. Defaults follow the Act and the draft rules known on the release date; check them before relying on the defaults.
+Cx-sidrena helps a merchant display prices and publish a price list. It is not legal advice. The merchant remains solely responsible for the accuracy of every price the shop displays, including the bazna cijena and the lowest price in the 30 days before a sale, and for the shop's compliance with the regulations in force. Defaults follow the Act and the rules in force on the release date; check them before relying on the defaults.
 
 This program is free software, distributed under the GNU General Public License v2 or later, WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
-CX Sidrena is MJDD Sidrena i bazna cijena 1.26.0 by Jure Zadravec / MJDD (https://mjdd.hr, GPL-2.0-or-later) under a new name, with the Bazna cijena – dodatak add-on 1.1.1 built in. Development of CX Sidrena: Hrvoje Puzin, https://github.com/cx-core/cx-sidrena
+Development of Cx-sidrena: Hrvoje Puzin, https://github.com/cx-core/cx-sidrena
 
 == Installation ==
 
 1. Download `cx-sidrena.zip` from the latest release at https://github.com/cx-core/cx-sidrena/releases and upload it in Plugins → Add New → Upload Plugin.
-2. Activate it. On a shop that runs MJDD Sidrena i bazna cijena (with or without the Bazna cijena – dodatak add-on), activation moves the shop over: see **Moving from MJDD Sidrena i bazna cijena** below.
-3. WooCommerce → Bazna cijena → Settings → **Dates** (Postavke → Datumi): check the date of each category and save. Until Dates are saved, **Fix all** (Popravi sve) on Status does not run.
-4. Settings → **Public price list** (Postavke → Javni cjenik): fill in **Shop address** (Adresa trgovine); it goes into the name of each archived file.
-5. Set a server cron: see **Server cron** below.
-6. Open **Status** (Stanje) and deal with the products that need attention.
+2. Activate it. On a shop that runs the previous plugin (with or without its add-on), activation moves the shop over: see **Moving from the previous plugin** below.
+3. Open WooCommerce → Cx-sidrena. On a new install the setup guide opens, in three steps. **Shop** (Trgovina): who runs the shop, its OIB or registration number and its address, which go into the name of every price list file. **Dates and bazna cijena** (Datumi i bazna cijena): the date of the bazna cijena for each product category, and whether prices have changed since that day. **How customers see it** (Kako kupac vidi): the label, the badge on a product on sale and the lowest price in 30 days. Nothing is saved until **Next step** (Dalje) or **Finish setup** (Završi postavljanje), and Finish setup builds the first price list. You can skip the number for now and leave the guide at any step: Status then shows **Continue the setup** (Nastavi postavljanje), and Settings → Advanced → Tools (Postavke → Napredno → Alati) opens the guide again. Without WooCommerce the guide has only the first step. A shop that moved over or was updated gets no guide: check the same in Settings → Basic (Postavke → Osnovno).
+4. Set a server cron: see **Server cron** below.
+5. Open **Status** (Stanje) and do what it asks.
 
 == Frequently Asked Questions ==
 
@@ -79,19 +80,19 @@ If the host has no `wget`:
 
 `curl -s -L "https://example.com/wp-cron.php?doing_wp_cron" >/dev/null 2>&1`
 
-With the cron in place you may also add `define( 'DISABLE_WP_CRON', true );` to `wp-config.php`, so that visits no longer start WP-Cron. Never add it without the cron job: scheduled events would stop altogether. To check, open `/sidrena-cjenik/` the next morning: the "Ažurirano" line should show today's date and a time shortly after 00:05.
+With the cron in place you may also add `define( 'DISABLE_WP_CRON', true );` to `wp-config.php`, so that visits no longer start WP-Cron. Never add it without the cron job: scheduled events would stop altogether. To check, open `/sidrena-cjenik/` the next morning: the "Ažurirano" line should show today's date and a time shortly after 00:05. Settings → Advanced → System → Scheduled tasks (Postavke → Napredno → Sustav → Zakazani poslovi) shows when they last ran.
 
-= Moving from MJDD Sidrena i bazna cijena =
+= Moving from the previous plugin =
 
-Install CX Sidrena next to MJDD and activate it. It copies MJDD's settings and its public price list and archive files under its own name, switches MJDD and the Bazna cijena – dodatak add-on off, and shows on Status what it did. The bazna prices, dates and price history on the products are the same fields and stay where they are, and the public addresses (`/sidrena-cijena.xml`, `/sidrena-cjenik`, `/arhiva-sidrene-cijene`) keep working. Customers then see the label "Bazna cijena na …", without a tooltip. MJDD's own data is left as it was, so you can go back: deactivate CX Sidrena and activate MJDD (and the add-on). MJDD and the add-on cannot run next to CX Sidrena; if one of them is activated, CX Sidrena switches it off again and says so.
+Install Cx-sidrena next to the previous plugin and activate it. It copies the previous plugin's settings and its public price list and archive files under its own name, switches the previous plugin and its add-on off, and shows on Status what it did. The bazna prices, dates and price history on the products are the same fields and stay where they are, and the public addresses (`/sidrena-cijena.xml`, `/sidrena-cjenik`, `/arhiva-sidrene-cijene`) keep working. The marks the previous plugin kept on products (left out of the price list, net quantity, service, EAN and barcode) move into Cx-sidrena's own fields once, in the background, and Status shows what was moved. Customers then see the label "Bazna cijena na …", without a tooltip. The previous plugin's own data is left as it was, so you can go back: deactivate Cx-sidrena and activate the previous plugin (and its add-on). The previous plugin and its add-on cannot run next to Cx-sidrena; if one of them is activated, Cx-sidrena switches it off again and says so.
 
-On a shop that ran MJDD **without** the add-on, the lowest price in 30 days stays hidden, as it was: customers see WooCommerce's struck regular price without the line, until you turn it on in Settings or with `wp cx-sidrena n30 on`.
+On a shop that ran the previous plugin **without** its add-on, the lowest price in 30 days stays hidden, as it was: customers see WooCommerce's struck regular price without the line, until you turn it on in Settings → Appearance (Postavke → Izgled) or with `wp cx-sidrena n30 on`.
 
 = Lowest price in 30 days =
 
-The price a customer pays is recorded for every product and variation from the day CX Sidrena is installed, on every save through WooCommerce. When a sale starts, the lowest price of the 30 days before it is fixed for the whole sale. A sale that was already running at installation uses the regular price, or a starting lowest price you import (Import, column "Najniža cijena u 30 dana"). `wp cx-sidrena n30 on|off|status` shows or hides the line for the whole shop; the history is recorded either way. It is shown on a new installation and after a move from MJDD with the add-on. A variable product whose sizes cost the same shows the lowest of its sizes (or "X – Y"), and a chosen size its own; one whose sizes have different prices shows the line once a size is chosen. Every sale is shown as a sale and the price list says DA for it, also where the sale price is not below the lowest price (Status lists those for the owner).
+The price a customer pays is recorded for every product and variation from the day Cx-sidrena is installed, on every save through WooCommerce. When a sale starts, the lowest price of the 30 days before it is fixed for the whole sale. A sale that was already running at installation uses the regular price, or a starting lowest price you import (Import, column "Najniža cijena u 30 dana"). `wp cx-sidrena n30 on|off|status` shows or hides the line for the whole shop; the history is recorded either way. It is shown on a new installation and after a move from the previous plugin with its add-on. A variable product whose sizes cost the same shows the lowest of its sizes (or "X – Y"), and a chosen size its own; one whose sizes have different prices shows the line once a size is chosen. Every sale is shown as a sale and the price list says DA for it, also where the sale price is not below the lowest price (Status lists those for the owner).
 
-If WooCommerce Lowest Price (Igor Kovačić 1.x or Media X 2.x) is active, CX Sidrena leaves the lowest price to that plugin and shows only the bazna line.
+If WooCommerce Lowest Price (Igor Kovačić 1.x or Media X 2.x) is active, Cx-sidrena leaves the lowest price to that plugin and shows only the bazna line.
 
 = WP-CLI =
 
@@ -108,7 +109,8 @@ If WooCommerce Lowest Price (Igor Kovačić 1.x or Media X 2.x) is active, CX Si
 * `archive [list] [--kept]`, `archive get <name> [--out=<file>]`: the archive of published price lists
 * `dates [<id>]`: the bazna date of each category, or of one product
 * `history <id|sku>`: the price history of a product
-* `purge`: see **Removing CX Sidrena**
+* `downgrade-check [--sync]`: before going back to 0.4.x, see **Going back to 0.4.x**
+* `purge`: see **Removing Cx-sidrena**
 
 = Tax (VAT) =
 
@@ -116,7 +118,7 @@ The bazna cijena is entered like the WooCommerce regular price (with or without 
 
 = Themes and page builders =
 
-The line is added through `woocommerce_get_price_html`, so it shows wherever a theme prints a WooCommerce price. For page builders that skip that filter (Elementor, JetWooBuilder, ShopEngine, WPBakery, Oxygen, Divi, Bricks, Beaver Builder, Breakdance, Brizy, Avada, Woodmart, Flatsome, WooCommerce blocks), CX Sidrena adds it with PHP hooks and a script that puts it only into the price of the page's own product. This support is inherited from MJDD 1.26.0, not yet re-tested in CX Sidrena. If a theme still shows no line, use the shortcode or hook below.
+The line is added through `woocommerce_get_price_html`, so it shows wherever a theme prints a WooCommerce price. For page builders that skip that filter (Elementor, JetWooBuilder, ShopEngine, WPBakery, Oxygen, Divi, Bricks, Beaver Builder, Breakdance, Brizy, Avada, Woodmart, Flatsome, WooCommerce blocks), Cx-sidrena adds it with PHP hooks and a script that puts it only into the price of the page's own product. Not every one of them is tested with each release. If a theme still shows no line, use the shortcode or hook below.
 
 = Shortcodes and hook =
 
@@ -128,27 +130,101 @@ The line is added through `woocommerce_get_price_html`, so it shows wherever a t
 
 = Custom CSS =
 
-The bazna line is `.sidrena-cijena` (parts: `.sidrena-cijena__prefix`, `.sidrena-cijena__sep`, `.sidrena-cijena__amount`; a variable product before a size is chosen: `.sidrena-cijena--variable`). The line with the lowest price in 30 days is `.bazna-najniza30` (`.bazna-najniza30--variable` on a variable product before a size is chosen). Both are smaller than the price, never bold and never struck; their size and weight are set with `!important`, so a rule of yours needs it too. For the colour use Settings → Label shown to customers → Colour (Postavke → Natpis koji vide kupci → Boja).
+The bazna line is `.sidrena-cijena` (parts: `.sidrena-cijena__prefix`, `.sidrena-cijena__sep`, `.sidrena-cijena__amount`; a variable product before a size is chosen: `.sidrena-cijena--variable`). The line with the lowest price in 30 days is `.bazna-najniza30` (`.bazna-najniza30--variable` on a variable product before a size is chosen). Both are smaller than the price, never bold and never struck; their size and weight are set with `!important`, so a rule of yours needs it too. For the colour use Settings → Appearance → Colour (Postavke → Izgled → Boja).
 
-= Without WooCommerce, outlets and extra items =
+= Showing the price list in your own theme =
 
-Without WooCommerce, CX Sidrena keeps MJDD's own price list: rows entered by hand or imported from CSV/XML, published the same way. With several outlets, each has its own price list, page and archive. Services and items that are not WooCommerce products can be added to the price list. All three are in **Show advanced settings** (Prikaži napredne postavke). Inherited from MJDD 1.26.0, not yet re-tested in CX Sidrena.
+The plugin's public pages (`/sidrena-cjenik/`, `/sidrena-cjenik/<code>/` and `/arhiva-sidrene-cijene/`) are complete pages in the Cx-sidrena look and do not use your theme. To show the price list inside your theme instead, put it on a page of your own:
 
-The bulk import writes only the price list chosen on its form (the webshop or one outlet). The price list downloaded from Settings has the rows of every outlet, each with its id: imported back, a row that belongs to another outlet or to the webshop is left as it was, and the result says how many such rows there were. To change them, import the file into that outlet.
+* Block editor: add the *Price list* block (`cx-sidrena/cjenik`) or the *Price list archive* block (`cx-sidrena/arhiva`).
+* Shortcode: `[sidrena-cjenik]` (a place's list: `[sidrena-cjenik oznaka="P-01"]`) and `[sidrena-arhiva]`.
+
+There, the list comes with a light stylesheet (`cjenik-embed.css`, handle `sidrena-cijena-cjenik-embed`; archive: `archive-embed.css`, handle `sidrena-cijena-arhiva-embed`) with neutral fonts and colours of its own. Override it from your theme's CSS, or remove it and write your own:
+
+`add_filter( 'style_loader_tag', function ( $tag, $handle ) { return 'sidrena-cijena-cjenik-embed' === $handle ? '' : $tag; }, 10, 2 );`
+
+`add_filter( 'style_loader_tag', function ( $tag, $handle ) { return 'sidrena-cijena-arhiva-embed' === $handle ? '' : $tag; }, 10, 2 );`
+
+The shortcode adds its stylesheet when it runs, so a wp_dequeue_style() call does not reach it; this filter removes it wherever it is printed. The first line removes the price list's stylesheet, the second the archive's; keep only the one you need.
+
+Keep the legally required parts visible: every column of the table, the retail price, the bazna cijena and its date, and the "Price by agreement" note. You may make them smaller or quieter, but never hide them.
+
+Classes you can style:
+
+* `.sidrena-cjenik`: the whole list (one per shortcode or block).
+* `.cjenik-toolbar`, `.cjenik-search`, `.cjenik-filter`: the search bar, its label, the search field.
+* `.cjenik-table-wrap`: the frame around each table.
+* `.cjenik-table`: the goods table; `.cjenik-table--usluge` the services table.
+* `.cjenik-col-<key>`: a column's header and cells: `naziv`, `sku`, `marka`, `neto_kolicina`, `jedinica_mjere`, `maloprodajna_cijena`, `poseban_oblik`, `cijena_jedinice_mjere`, `barkod`, `ean_barkod`, `sidrena_cijena`, `sidrena_datum`, `dostupnost`.
+* `.cjenik-cell-empty`: an optional column's cell with no value (shown as "-"): SKU, brand, net quantity, unit of measure, unit price, barcode, EAN. Never on the name, the prices, the special form of sale, the bazna's date or the availability.
+* `td[data-label]`: each cell carries its column's name, for card layouts (`content: attr(data-label)`).
+* `.cjenik-stock.is-dostupno`, `.is-nedostupno`: availability, when it is turned on.
+* `.cjenik-usluge-title`: the "Services" heading.
+* `.cjenik-upit-title`, `.cjenik-upit-note`, `.cjenik-upit`: "Price by agreement": heading, note, table.
+* `.cjenik-pager`, `.cjenik-page`, `.cjenik-page.is-current`, `.cjenik-page-gap`: the pages under a table.
+* `.cjenik-empty-filter`: "No products match the search."
+* `.cjenik-fit` / `.cjenik-cards`: set by the plugin's script: the table fits its frame / is shown as cards.
+* `.empty`: "The price list is empty."
+* `.sidrena-cjenik-pending`: "being prepared" or "not published yet".
+
+Rows past the first 200 have `hidden` and the pages show them, so do not override `tr[hidden]`, `[hidden]` on the table frames or the headings, or the pager with a `display` of your own.
+
+The plugin's own page: its colours and sizes are CSS custom properties (`--cxs-accent`, `--cxs-ink`, `--cxs-muted`, `--cxs-ground`, `--cxs-table`, `--cxs-radius`, …, listed at the top of `assets/css/cjenik.css`). That page has no theme, so there is no supported place for your own stylesheet on it. To match your theme, use a block or the shortcode as above.
+
+= Without WooCommerce, places of sale and additional items =
+
+Without WooCommerce, the price list is the rows you enter on Price list → Products (Cjenik → Proizvodi) or import from a CSV or XML file in **Import from a file** (Uvoz iz datoteke) at the bottom of Price list, published the same way. With several places of sale, each has its own price list, page and archive. With WooCommerce, services and items that are not WooCommerce products are added in Price list → Additional items (Cjenik → Dodatne stavke).
+
+Import from a file writes only the price list chosen in **Import into** (Uvezi u): the webshop or one place of sale. **Price list for editing** (Izvoz cjenika za uređivanje), downloaded there or in Settings → Advanced → Tools, has the rows of every place of sale, each with its id: imported back, a row that belongs to another place of sale or to the webshop is left as it was, and the result says how many such rows there were. To change them, import the file into that place.
 
 = Languages =
 
-The plugin's own texts are in English with a Croatian translation included; German and Slovenian come from MJDD and are not complete. "Bazna cijena" is not translated, and the values in the price list are Croatian.
+The plugin's own texts are in English with a Croatian translation included. The German and Slovenian translations cover only part of them: a text without a translation is shown in English. "Bazna cijena" is not translated, and the values in the price list are Croatian.
 
 = Updates =
 
-CX Sidrena updates itself from the published releases at https://github.com/cx-core/cx-sidrena, only with the release's own `cx-sidrena.zip`, never from wordpress.org. To update by hand instead, add `define( 'CX_SIDRENA_AUTO_UPDATE', false );` to `wp-config.php`. When automatic updates are switched off for the whole site (by the hosting, or `AUTOMATIC_UPDATER_DISABLED` in `wp-config.php`), nothing updates by itself; Settings → Show advanced settings (Postavke → Prikaži napredne postavke) and `wp cx-sidrena check` say how the plugin is updated on this site. While CX Sidrena is active, MJDD and the add-on are not updated automatically.
+Cx-sidrena updates itself from the published releases at https://github.com/cx-core/cx-sidrena, only with the release's own `cx-sidrena.zip`, never from wordpress.org. To update by hand instead, add `define( 'CX_SIDRENA_AUTO_UPDATE', false );` to `wp-config.php`. When automatic updates are switched off for the whole site (by the hosting, or `AUTOMATIC_UPDATER_DISABLED` in `wp-config.php`), nothing updates by itself; Settings → Advanced → System (Postavke → Napredno → Sustav) and `wp cx-sidrena check` say how the plugin is updated on this site. While Cx-sidrena is active, the previous plugin and its add-on are not updated automatically.
 
-= Removing CX Sidrena =
+= Going back to 0.4.x =
 
-Deleting CX Sidrena in Plugins removes its settings (including Dates, outlets and the rows entered by hand), the live price lists and its scheduled tasks. `wp cx-sidrena purge` does the same, after asking, and deactivates the plugin. Neither ever removes the bazna prices, dates and sources on products, the lowest price data, the price history and confirmations, or the archive of published price lists: they are your record of the prices you published, and MJDD Sidrena i bazna cijena reads the same product fields.
+From 0.5, Additional items (Products without WooCommerce) and Services with price by agreement are kept in the plugin's own database tables, and every change to them is also written where 0.4.x keeps them. If you go back to 0.4.x, it has these items as you left them in 0.5.
+
+Before you go back, run `wp cx-sidrena downgrade-check` and keep what it prints. It says whether 0.4.x has the same Additional items and Services with price by agreement as 0.5 (with `--sync` it writes them again where 0.4.x reads them), and it lists the categories that have a date of their own in Dates (Datumi). The command needs WooCommerce. A shop without WooCommerce has no Dates, and its items are already where 0.4.x reads them.
+
+When you update to 0.5 again, it goes on with these items as 0.4.x left them.
+
+On 0.4.x the price list your customers see stays the same. But every save of Settings (Postavke) on 0.4.x, whatever you changed in the form, changes two things that updating to 0.5 again does not bring back:
+
+* Dates (Datumi): each category with a date of its own gets the date of its parent category, or of Other goods (Ostala roba), and loses its choice of 2.5.2025. or 10.9.2026. Products that get their bazna cijena after that save get that date, or the day they were added if that is later.
+* Who runs the shop (Trgovinu vodi) is dropped. 0.5 works it out again from the number (OIB or registration number) until you choose it in Settings, Basic (Postavke, Osnovno).
+
+So on 0.4.x, save Settings only if you have to. If you did, after you update to 0.5 again, open Settings, Basic, Dates (Postavke, Osnovno, Datumi) and set those categories again from the list downgrade-check printed. Check the date of products that got their bazna cijena on 0.4.x after that save.
+
+Tools that change the site address across the database (moving to a new domain, switching to https, copying to or from a staging site) change it in these items too, and leave the rest of them as it was.
+
+= Removing Cx-sidrena =
+
+Deleting Cx-sidrena in Plugins removes its settings (including Dates, places of sale and the rows entered by hand), the live price lists and its scheduled tasks. `wp cx-sidrena purge` does the same, after asking, and deactivates the plugin. Neither ever removes the bazna prices, dates and sources on products, the lowest price data, the price history and confirmations, or the archive of published price lists: they are your record of the prices you published.
 
 == Changelog ==
+
+= 0.5.0 =
+* Cx-sidrena's code is now all its own: what was still the previous plugin's is written anew. What customers see and the public price list stay as in 0.4.3, except where a line below says otherwise.
+* A new admin. WooCommerce → Cx-sidrena has three screens, Status (Stanje), Price list (Cjenik) and Settings (Postavke), and Import (Uvoz) opens from them (see Description). Status starts with one card that says what to do now, then What the law asks of your shop (Što zakon traži od vaše trgovine), one row for each thing the law asks. Settings has three parts, each saved on its own. A message after an action shows once, at the top.
+* A new install opens a setup guide (Vodič za postavljanje) in three steps. A shop that is updated or moves over gets no guide.
+* Fix the products (Popravi) on Status: for food, drinks, cosmetics, cleaning products, toiletries and household products that are on sale, and whose sale was running on the bazna cijena date, it now uses the lowest price in the 30 days before that sale, not the regular price. Where those prices are not recorded, you enter it yourself. Your click is the confirmation, and it is saved with your name.
+* With WooCommerce, once an hour the site checks from outside whether customers can open the public price list, and Status shows the result. When today's price list is not published by 08:00, or customers cannot open it, a mail goes out (at most once a day for each) to the site's administrator, or to the address in Settings → Basic → Notifications (Postavke → Osnovno → Obavijesti), which also has Send a test email (Pošalji probni mail). When the price list is still not published at 11:00, or while customers cannot open it, a notice says so on every admin page but Status.
+* Products: the bazna cijena block on a product and on each variation has a new look. Quick edit in the product list now changes the bazna cijena, its date, the net quantity and its unit, and Bulk edit changes the date. Both can take products out of the price list or put them back.
+* A product that is for sale can be left out of the public price list: a box on the product and on a variation, and two bulk actions in the product list. A warning says that the product stays for sale and that only the price list leaves it out.
+* Import (Uvoz): a price list from a file goes in four steps (File, Columns, Preview, Confirm). A file that changes nothing has nothing to confirm. A file that would remove more than a fifth of the rows an earlier import gave that price list asks you to confirm that as well. On a later import, an item that is new in the file gets that day as its bazna cijena date, the day it is offered, now also among the webshop's services. On a place's first import you choose whether its goods without a date are food and the like (from 2.5.2025.) or other goods (from 10.9.2026.), and since when you offer them. A file with the same column names as an earlier confirmed import gets that import's columns.
+* Moving over: Cx-sidrena also takes over a shop from "BAZNA – Bazne cijene i cjenici" and switches that plugin off. The marks that plugin and the previous plugin (1.29.12) kept on products (left out of the price list, net quantity, service, EAN and barcode) move into Cx-sidrena's own fields once.
+* The public price list page and the archive have Cx-sidrena's look, and on a computer the webshop's goods show as a table, where they were cards. To show the price list in your theme's look, use the shortcode or the new blocks Price list (Cjenik) and Price list archive (Arhiva cjenika) (block editor), with your own CSS (FAQ: Showing the price list in your own theme). robots.txt lets crawlers read the price list, the archive and the price list files, also when the site asks search engines not to index it.
+* Additional items and Services with price by agreement are now kept in Cx-sidrena's own database tables, copied once after the update. The old copy is kept up to date, so 0.4.x still finds them. Before going back to 0.4.x, run `wp cx-sidrena downgrade-check` (FAQ: Going back to 0.4.x).
+* Themes. Ordo, WoodMart: a chosen size's bazna line and unit price go into the price above the sizes, as large as the lowest price line above them, and on Ordo the price no longer shows twice. Flatsome: no bazna line in the sticky "Add to cart" bar, the lowest price line there is readable, and so is the Cjenik link on the dark footer. A theme with a 10 px root (the 62.5 % trick): the price list, the archive and the tooltip keep their size. In product cards the bazna amount is on a row of its own. The closed tooltip no longer widens the page. On a phone, a tap on the bazna line inside a product card opens the product. A tooltip with quotes or < > shows as text also in a page builder's price.
+* [sidrena-cjenik]: on a block theme the names are exactly as in the XML ("NAZIV - 3" no longer becomes "NAZIV – 3"). On Twenty Twenty the tables sit in their frames without the theme's margin and borders. The headings stand out from the text, and every sentence is in one typeface. In a card, the criteria of a price by agreement wrap.
+* WooCommerce's product CSV import reads the bazna cijena and the unit price as Cx-sidrena's own import does (1.234,56 is 1234.56), also in its "Meta:" columns. An empty "Meta:" column no longer undoes a new bazna cijena. After a row that fails, later changes in the same request are no longer recorded in the price history as the import's.
+* With the unit price (CJM) on and a label that ends with "na", the unit comes before "na": "Bazna cijena za kg/l na 10.9.2026.: 1,99 €".
+* Smaller fixes. An additional item whose place label differs from the place's only in capital letters (mix, MIX) is in that place's price list. A new or changed place of sale can no longer get the label WEBSHOP (in any letters), which stands for the webshop. Without WooCommerce, importing the public price list file back no longer adds its rows a second time, and an empty šifra cell no longer deletes a service's šifra. Import's History (Povijest) counts a price list's rows as the message after Confirm (Potvrda) does. On a site whose uploads path has [ ] in it, Status sees the published price list, and removed files leave public reach. The price list page of a place label that does not exist is no longer kept by a browser or a CDN. WP-CLI `export-bazna`, `sale-rule` and `archive get` without `--out` print the file alone. The product list's Price column shows no bazna line after Quick edit. Counts use the right plural ("1 stavka", "4 stavke"). The public archive page now says correctly when a new file is made.
 
 = 0.4.3 =
 * The price list files name two columns as the State Inspectorate's (Državni inspektorat) table does: `posebni_oblik_prodaje` (was `poseban_oblik`) and `cijena_za_jedinicu_mjere` (was `cijena_jedinice_mjere`). This goes for the public XML and CSV (goods and services, the webshop's and each outlet's), the archive from now on and Price list export (Izvoz cjenika) in the admin. If something reads your price list by column name (a comparison site, your own script), change it to the new names. Price lists archived before keep the old names, and importing a price list file reads both. The live price list gets the new names from one build that the first visit after the update starts (a page of the site or the admin), not at 00:05. The public archive then gets one new price list with the same prices, and no earlier file is rewritten. The page /sidrena-cjenik/ and [sidrena-cjenik] keep their column headings.
@@ -277,9 +353,9 @@ Deleting CX Sidrena in Plugins removes its settings (including Dates, outlets an
 = 0.2.0 =
 * Price history: every change of a product's price, sale, bazna cijena and lowest price in 30 days is recorded (when, how and by whom), whatever wrote it, and every bazna cijena knows where it came from. Neither deleting the plugin nor `wp cx-sidrena purge` removes the history.
 * A bazna cijena without its own date takes the later of its category's date and the day the product was added. The dates per category are a setting (Settings > Dates). The update from 0.1.0 changes no date a customer sees.
-* Filling empty bazna cijene from the regular price, and importing them from a CSV, write nothing until a person confirms by name; they run as one background job and write only the bazna cijena, its date, its source and the starting lowest price in 30 days. MJDD's old fill without a confirmation is gone. WooCommerce's CSV import leaves a bazna cijena alone on an empty cell, and the export has an ID column.
-* With WooCommerce, MJDD's old bulk import (and its CSV template) is gone from Settings: the bazna cijena is imported only through Import, with a confirmation. Without WooCommerce it stays for the shop's own price list rows.
-* WooCommerce > Bazna cijena has new screens: Status (what needs attention, with fixes in place, and the state of the price list), Import, and Settings with Dates per category. MJDD's old tab addresses lead to the new place.
+* Filling empty bazna cijene from the regular price, and importing them from a CSV, write nothing until a person confirms by name; they run as one background job and write only the bazna cijena, its date, its source and the starting lowest price in 30 days. The old fill without a confirmation is gone. WooCommerce's CSV import leaves a bazna cijena alone on an empty cell, and the export has an ID column.
+* With WooCommerce, the old bulk import (and its CSV template) is gone from Settings: the bazna cijena is imported only through Import, with a confirmation. Without WooCommerce it stays for the shop's own price list rows.
+* WooCommerce > Bazna cijena has new screens: Status (what needs attention, with fixes in place, and the state of the price list), Import, and Settings with Dates per category. The old tab addresses lead to the new place.
 * On a product and a variation the bazna cijena is a read-only line with its date and source; it is changed only with Change, with a reason, and the change is recorded. The product list has a Bazna cijena column. A copy made with "Copy to a new draft" starts as a new product, without the original's bazna cijena and price history.
 * The customer sees one price block: the line "Bazna cijena na 10.9.2026.: 8,50 €" and, on a sale, the lowest price in the 30 days before the sale, struck, with its caption. A sale price that is not lower than that is shown as a plain price, without a badge. A variable product shows the range of its variations' bazna cijene.
 * The sale badge and a theme's discount percentage follow one rule: a percentage only from the lowest price in 30 days, rounded down, otherwise "Akcija", or no badge (Settings).
@@ -292,219 +368,9 @@ Deleting CX Sidrena in Plugins removes its settings (including Dates, outlets an
 * The public price list page no longer prints one bazna date under its title; each row has its own date.
 
 = 0.1.0 =
-* CX Sidrena: MJDD Sidrena i bazna cijena 1.26.0 under a new name (folder, main file, classes, options, cron hooks and WP-CLI command), with everything a customer sees unchanged.
-* The Bazna cijena – dodatak add-on 1.1.1 is built in: the lowest price in the 30 days before a sale, the check page, and the bazna cijena for a new variation added in the admin.
+* Cx-sidrena: the previous plugin under a new name (folder, main file, classes, options, cron hooks and WP-CLI command), with everything a customer sees unchanged.
+* Its add-on for the lowest price is built in: the lowest price in the 30 days before a sale, the check page, and the bazna cijena for a new variation added in the admin.
 * The check lists a product only when its own date is later than the reference day (an earlier date, for example 02.05.2025., is correct).
-* Activation next to MJDD (and the add-on) moves the shop over; MJDD's data is left as it was.
+* Activation next to the previous plugin (and its add-on) moves the shop over; its data is left as it was.
 * The button that deleted all data is gone; `wp cx-sidrena purge` asks for confirmation and never removes product prices, dates or history, and neither does deleting the plugin.
 * Updates only from the published releases on GitHub.
-
-The versions below are those of MJDD Sidrena i bazna cijena, on which CX Sidrena is based.
-
-= 1.26.0 =
-* The interface is Croatian by default. English, German, and Slovenian catalogs ship in the plugin: en_US, en_GB, de_DE, and sl_SI.
-* Croatian is also shipped as hr, so a Croatian site does not fall back to an empty translation.
-
-= 1.25.0 =
-* The default storefront label is Bazna cijena. A saved prefix of Sidrena cijena is left as typed. If the label is only Cijena, an admin notice offers the switch and can be dismissed.
-* The default tooltip uses the statutory wording: the bazna cijena is the retail price on the reference day, not the sale price and not the lowest price in 30 days.
-* The public XML/CSV is rebuilt about a minute after a product price, sale, or stock change, including trash and delete. The daily run after 00:05 stays.
-* Plugin title includes bazna cijena. The slug is unchanged. Draft pravilnik fields (net quantity, a bazna_cijena column, exemptions, and publishing only when a price changes) wait for a version after 13 November 2026, once the text is in Narodne novine.
-
-= 1.24.8 =
-* Proizvodi and Dodatne stavke show 50 rows per page, so a large manual catalog stays usable.
-* Bulk import matches by SKU first, then by ID. Map either column. A row that hits neither becomes a new manual item.
-* On WPML and Polylang, a translated product uses the default-language sidrena when its own field is empty.
-
-= 1.24.7 =
-* `/sidrena-cjenik` keeps the webshop table and always offers the webshop XML/CSV download when several outlets are on. Each outlet has its own HTML page at `/sidrena-cjenik/{oznaka}` with that outlet's table and download.
-* `[sidrena-arhiva oznaka="001"]` lists archive files for one object code. The public archive page groups files by outlet.
-* An empty prefix with the plain date format prints only the date and the amount, with no colon.
-
-= 1.24.6 =
-* Services agreed on request can be listed under the priced rows. They print at the bottom of the HTML cjenik, with the criteria that form the price. They stay out of the XML, CSV, and archive.
-
-= 1.24.5 =
-* Archive links for the ministry filenames (spaces, time colon, commas in an address) open the file. Older `sidrena-cijena_DD-MM-YYYY` links stay as they were.
-* The WordPress.org plugin banner is the MJDD price-tag artwork.
-
-= 1.24.4 =
-* Filling empty sidrena prices walks variable products one variation at a time, in short steps, with a progress bar. If a request is cut off, the next step continues from that variation. Existing sidrena prices are not overwritten.
-* A variation row in the public XML, CSV, and HTML pricelist uses the parent title plus every attribute, including when WooCommerce stores only the parent name.
-* The archive file list no longer depends on brace patterns in `glob()`, so hosts without that flag still list XML and CSV files.
-
-= 1.24.3 =
-* The Public feed tab places the address, HTML cjenik, archive, and the two shortcodes in two columns.
-* Each outlet feed uses that outlet's own availability. Webshop stock is not copied onto other poslovnice.
-
-= 1.24.2 =
-* `[sidrena-cijena prikaz="redovna"]`, `prikaz="akcijska"`, or `prikaz="sidrena"` prints only that amount. Without `prikaz` the full line stays. An empty sale price prints nothing. A variable product with a range prints `od` plus the amount.
-
-= 1.24.1 =
-* A CSV/XML row sent to Webshop with an empty SKU, or with vrsta usluga, is saved on Dodatne stavke.
-* The WordPress footer thank-you is hidden on the Sidrena cijena screen.
-
-= 1.24.0 =
-* Manual rows have a type (proizvod or usluga), their own sidrena date, and, when several outlets are on, a choice of webshop or poslovnica. An empty date keeps the shop default. The shortcode uses that row's date.
-* Public XML/CSV adds `vrsta` and `sidrena_datum`. With several outlets, `/sidrena-cijena.xml` stays the webshop file. Each poslovnica keeps its own feed, HTML table, and 30-file archive. A service is written only into the feed it belongs to. A file that contains only services leaves out SKU, brand, unit, barcode, and availability.
-* The import template includes one product example and one service example. A SKU that is not a Woo product becomes a manual row. Import can map type, date, and outlet.
-
-= 1.23.0 =
-* The public HTML pricelist and `[sidrena-cjenik]` serve the table saved with the feed. A missing file shows a preparing message and queues one rebuild instead of loading every product on the request.
-* The Public feed tab shows the HTML cjenik address in the same light-blue card as the archive and the table shortcode, whether or not the page is turned on.
-* `[sidrena-arhiva]` prints only the archive filenames and dates.
-* Activation no longer copies regular prices into empty sidrena fields. An admin notice points at the two fill buttons until you run one or dismiss it.
-* When daily generation is on and `DISABLE_WP_CRON` is not set, the Public feed tab warns that 00:05 runs on the next PHP request and how to call `wp-cron.php` from system cron. It also warns when the last successful file is older than 26 hours.
-
-= 1.22.0 =
-* CSV/XML import keeps valid UTF-8 and converts other files from ISO-8859-2 or Windows-1250, so Croatian letters such as š and ž stay intact.
-* The plugin directory description stays within the 2,500-word limit. Setup notes (WP-CLI, tax, settings, the public feed, CJM, compatibility, the shortcode, and custom CSS) are in Frequently Asked Questions.
-
-= 1.21.0 =
-* Archive filenames follow the ministry example: `prodavaonica_Ilica 150 Zagreb_P-01_104_01.10.2026_07:45`. Spaces, hyphens, and typed case stay. Date is DD.MM.YYYY and time is HH:MM. Windows servers write the time as `07-45`.
-* Public XML/CSV and the HTML pricelist include `marka`. Settings: pick a product taxonomy and/or type a fallback brand. Manual rows (Proizvodi / Dodatne stavke) have their own Marka field.
-
-= 1.20.0 =
-* Variable products: when WooCommerce leaves the variation price empty because the remaining in-stock variations share one price, the sidrena line is still shown with that variation's price.
-* The variable sidrena range uses visible variations only. The storefront script waits until the variation price box exists before inserting the line.
-
-= 1.19.0 =
-* A missing public feed no longer rebuilds the whole catalog during the visit. The request returns 503 and queues one background rebuild, with a lock and a 15-minute cooldown.
-* `[sidrena-cijena]` shows a price only for a published product the visitor can open. Drafts, private products, and password-protected products stay hidden. Catalog-hidden products are left out of the public XML, CSV, and HTML cjenik.
-* Staged import files are stored outside the uploads directory and removed with the full data wipe. Error text from a failed wipe or feed write is logged, not shown to the visitor.
-
-= 1.18.0 =
-* Import/Export → Export price list downloads the client cjenik. CSV and XML use the same columns as the public feed, for published products only.
-* Export of products missing a sidrena price stays the internal price list (name, SKU, regular, sale, sidrena).
-
-= 1.17.0 =
-* Public XML/CSV uses one retail price (`maloprodajna_cijena`) plus `naziv_posebnog_oblika`. An active sale price writes `akcija` unless the product or manual row sets another name.
-* Public feed also has `jedinica_mjere` and `cijena_jedinice_mjere`. The CJM label suffix stays on the storefront line and is no longer a feed column.
-* Sidrena and retail amounts in the public feed follow the shop tax display.
-
-= 1.16.0 =
-* Unit of measure (CJM) on each manual row of Proizvodi and Dodatne stavke, when that setting is on. The same switch stays on Woo products.
-* The unit phrase is part of that row's sidrena label, the public feed field `mjerna_jedinica`, and a Mjerna jedinica column in the HTML table.
-
-= 1.15.0 =
-* HTML pricelist table (shortcode and `/sidrena-cjenik`) includes barcode and Dostupno/Nedostupno as well as the prices.
-* Without WooCommerce, each catalog row has a Dostupno/Nedostupno dropdown. Import can map that column.
-* WooCommerce shops can turn on the public page `/sidrena-cjenik` from the Public feed tab. It stays off until then.
-* WooCommerce: first tab **Dodatne stavke** uses the same row repeater. Saved rows are appended to the end of the shop XML/CSV (and each outlet file). Shortcode `[sidrena-cijena id="d1"]`.
-
-= 1.14.0 =
-* Settings switch "Više poslovnica?". When on, the Poslovnice tab stores the legal filename fields per outlet and the products that belong to it.
-* Each outlet publishes `/sidrena-cijena-{oznaka}.xml` (or `.csv`) and its own 30-file archive. Daily generation after 00:05 covers every outlet that has products.
-* Shortcode `[sidrena-cjenik]` prints only the pricelist table (plugin design) on any page. Optional `oznaka="001"` limits the rows to one outlet.
-
-= 1.13.0 =
-* Standalone catalog: copy / trash / add-row icons, and a per-row `[sidrena-cijena id="x"]` shortcode for non-Woo pages.
-* Public feed always includes `dostupno`/`nedostupno` from WooCommerce stock and barcode from GTIN, UPC, EAN or ISBN.
-
-= 1.12.2 =
-* Variable products: stop the MutationObserver loop that froze the product page after selecting a variation.
-* Update the sidrena line when switching variations instead of keeping the first variation’s price.
-
-= 1.12.1 =
-* Variable products: do not strip the selected variation’s sidrena line. Dedupe stays inside the price node, not the whole `.summary`.
-
-= 1.12.0 =
-* Public archive filenames follow the HOK webinar template: `OBLIK_ADRESA_OZNAKA_POHRANA_YYYYMMDD_HHMM` (date format YYYYMMDD, time HHMM).
-* Daily regeneration runs after 00:05 so the day's pricelist is published before the 08:00 deadline.
-* Public feed settings: store type, address, object code, and storage sequence.
-
-= 1.11.0 =
-* Works without WooCommerce: product repeater, same XML/CSV feed, public HTML pricelist at `/sidrena-cjenik`.
-* Polylang: `pll_translate_string()` is called with the language code (or `pll__()`), fixing a PHP 8 critical error.
-
-= 1.10.1 =
-* CSV exports neutralize spreadsheet formula prefixes (=, +, -, @, tab, CR) to prevent formula injection from product data.
-* Direct file access guards on remaining PHP entry points (ABSPATH).
-
-= 1.10.0 =
-* Public feed format setting: XML or CSV (`/sidrena-cijena.xml` or `/sidrena-cijena.csv`). Archive files keep the type they were generated as.
-
-= 1.9.9 =
-* Directory identity: MJDD Sidrena Cijena (slug mjdd-sidrena-cijena). Product meta, settings, shortcode, and storefront CSS class are unchanged.
-* Public archive CSS is registered and printed via WordPress style APIs.
-* Uploads paths use wp_upload_dir() only.
-
-= 1.9.8 =
-* Settings button to fill empty sidrena prices with today's date (products added after 10.09.2026.). WP-CLI: `wp cx-sidrena fill --today`.
-
-= 1.9.7 =
-* Settings action to delete all plugin data and deactivate the plugin.
-
-= 1.9.6 =
-* Filter `sidrena_cijena_price_to_display` for shops that add VAT outside WooCommerce Tax.
-
-= 1.9.5 =
-* Compatible with WooCommerce Lowest Price by Igor Kovačić and Media X (Borko Livić): one sidrena line, placed above the 30-day lowest price.
-
-= 1.9.4 =
-* English readme for the WordPress.org Plugin Directory.
-* CSV export no longer uses direct fclose() on php://output.
-
-= 1.9.3 =
-* Prefix and tooltip are translated per language (WPML, Polylang, TranslatePress, Loco).
-* Tooltip switch, on by default.
-* Automatic display switch; when off, only the shortcode remains.
-
-= 1.9.2 =
-* Admin REST/AJAX no longer triggers public XML generation or a permalink flush.
-* Date format: Prefix (date) or Prefix date. The word “na” belongs in the prefix, not as a separate option.
-
-= 1.9.1 =
-* Prefix preview in settings updates immediately when the date format changes.
-
-= 1.9.0 =
-* Sidrena price is always shown below the price; the “only on sale” option was removed.
-* Shortcode [sidrena-cijena] for product loops.
-
-= 1.8.0 =
-* 30-day public XML archive at /arhiva-sidrene-cijene (cron at 08:00).
-* Sidrena price is no longer filled automatically when saving a product.
-
-= 1.7.0 =
-* Public XML: “Regenerate public XML daily at 08:00” option (on by default).
-
-= 1.6.1 =
-* Storefront format: Prefix (date) or Prefix na date.
-
-= 1.6.0 =
-* Bulk CSV/XML import by SKU, price mapping, and AJAX progress bar.
-
-= 1.5.0 =
-* Admin split into Settings, Import/Export, and Public XML tabs.
-
-= 1.4.1 =
-* Storefront sidrena price uses WooCommerce tax display. If prices are entered without VAT and the shop shows prices with VAT, sidrena no longer stays as a net amount.
-
-= 1.4.0 =
-* Prefix is text only (Sidrena cijena); the date is added from the default or the product date.
-
-= 1.3.1 =
-* Sidrena price: 14px on desktop, 12px on mobile.
-
-= 1.3.0 =
-* Public XML price list at /sidrena-cijena.xml, regeneration from WooCommerce → Sidrena cijena.
-
-= 1.2.2 =
-* Sidrena price is no longer bold (Elementor Product Price).
-
-= 1.2.1 =
-* Removed the “i” icon; the tooltip stays on hover of the whole row.
-
-= 1.2.0 =
-* Compatibility for Elementor, WPBakery, Oxygen, Divi, Bricks, Beaver, Avada, Woodmart, Flatsome, JetWooBuilder, and Woo blocks.
-
-= 1.1.1 =
-* Sidrena price also shows in the Elementor Product Price widget.
-
-= 1.1.0 =
-* Price list and audit export (CSV/XML) in settings.
-* CJM switch and prefix suffix on products.
-* Universal display hook next to WooCommerce blocks.
-
-= 1.0.0 =
-* First release.

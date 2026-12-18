@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * `wp cx-sidrena` commands.
+ * The plugin's WP-CLI commands: wp cx-sidrena status, fill, import, history, dates, downgrade-check and the rest.
  */
 class CX_Sidrena_CLI {
 
@@ -20,7 +20,7 @@ class CX_Sidrena_CLI {
 	 * text is printed and the fill runs to the end: the bazna is the regular price, the date is the product's own date
 	 * or the one from Dates in Settings (never today's on an old product), and the source on each product is
 	 * "WP-CLI, confirmed by <name> on <date>". A bazna that is already there is never changed. Waits until Dates in
-	 * Settings are saved (after a move from MJDD they count as saved).
+	 * Settings are saved (after a move from the previous plugin they count as saved).
 	 *
 	 * ## OPTIONS
 	 *
@@ -35,12 +35,12 @@ class CX_Sidrena_CLI {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp cx-sidrena fill
-	 *     wp cx-sidrena fill --confirmed-by="Ana Horvat"
+	 *     $ wp cx-sidrena fill --dry-run
+	 *     $ wp cx-sidrena fill --confirmed-by="Ana Horvat"
 	 *
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       Unused.
-	 * @param array<string,string> $assoc_args Flags.
+	 * @param string[]                  $args       None.
+	 * @param array<string,string|bool> $assoc_args --confirmed-by, --confirmed-on, --dry-run.
 	 */
 	public function fill( $args, $assoc_args ) {
 		unset( $args );
@@ -48,9 +48,13 @@ class CX_Sidrena_CLI {
 		$by    = trim( (string) WP_CLI\Utils\get_flag_value( $assoc_args, 'confirmed-by', '' ) );
 		$on    = trim( (string) WP_CLI\Utils\get_flag_value( $assoc_args, 'confirmed-on', '' ) );
 		$dry   = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'dry-run', false );
-		$ids   = CX_Sidrena_Fill::candidates();
+		$plan  = CX_Sidrena_Fill::plan();
+		$ids   = $plan['fill'];
 		$saved = CX_Sidrena_Dates::dates_saved();
-		WP_CLI::log( sprintf( 'Without a bazna cijena (with a regular price): %d.', count( $ids ) ) );
+		WP_CLI::log( sprintf( 'Without a bazna cijena (with a regular price): %d.', count( $ids ) + count( $plan['hand'] ) ) );
+		if ( $plan['hand'] ) {
+			WP_CLI::log( sprintf( __( 'Left out, on sale (enter them yourself): %d.', 'cx-sidrena' ), count( $plan['hand'] ) ) );
+		}
 		if ( ! $saved ) {
 			WP_CLI::log( 'Dates in Settings are not saved yet. They set each product\'s date.' );
 		}
@@ -65,16 +69,16 @@ class CX_Sidrena_CLI {
 			WP_CLI::error( 'Save Dates in Settings first. They set each product\'s date.' );
 		}
 		if ( ! $ids ) {
-			WP_CLI::success( 'Nothing to fill. Every product with a regular price has a bazna cijena.' );
+			WP_CLI::success( $plan['hand'] ? 'Filled: 0. Skipped: 0.' : 'Nothing to fill. Every product with a regular price has a bazna cijena.' );
 			return;
 		}
-		WP_CLI::log( 'Confirmation: ' . CX_Sidrena_Fill::consent_text() );
+		WP_CLI::log( 'Confirmation: ' . CX_Sidrena_Fill::consent_text( 'cli' ) );
 		$job = CX_Sidrena_Fill::start(
 			'all',
 			array(
 				'confirmed_by' => $by,
 				'confirmed_on' => $on,
-				'consent'      => CX_Sidrena_Fill::consent_text(),
+				'consent'      => CX_Sidrena_Fill::consent_text( 'cli' ),
 				'via'          => 'cli',
 			)
 		);
@@ -113,8 +117,8 @@ class CX_Sidrena_CLI {
 	 *     wp cx-sidrena import bazne.csv --confirmed-by="Ana Horvat" --confirmed-on=2026-11-14
 	 *
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       File.
-	 * @param array<string,string> $assoc_args Flags.
+	 * @param string[]             $args       The CSV file.
+	 * @param array<string,string> $assoc_args --confirmed-by, --confirmed-on, --format.
 	 */
 	public function import( $args, $assoc_args ) {
 		self::need_woo();
@@ -166,7 +170,7 @@ class CX_Sidrena_CLI {
 		if ( is_wp_error( $token ) ) {
 			WP_CLI::error( $token->get_error_message() );
 		}
-		WP_CLI::log( 'Confirmation: ' . CX_Sidrena_Import::consent_text( $p ) );
+		WP_CLI::log( 'Confirmation: ' . CX_Sidrena_Import::consent_text( $p, false ) );
 		$r = CX_Sidrena_Import::confirm(
 			$token,
 			array(
@@ -207,8 +211,8 @@ class CX_Sidrena_CLI {
 	 *     wp cx-sidrena job cancel
 	 *
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       Action.
-	 * @param array<string,string> $assoc_args Unused.
+	 * @param string[]             $args       status or cancel.
+	 * @param array<string,string> $assoc_args None.
 	 */
 	public function job( $args, $assoc_args ) {
 		unset( $assoc_args );
@@ -259,7 +263,7 @@ class CX_Sidrena_CLI {
 	 *
 	 * @subcommand sale-rule
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       Unused.
+	 * @param string[]             $args       None.
 	 * @param array<string,string> $assoc_args --out.
 	 */
 	public function sale_rule( $args, $assoc_args ) {
@@ -269,12 +273,14 @@ class CX_Sidrena_CLI {
 		if ( is_wp_error( $rows ) ) {
 			WP_CLI::error( $rows->get_error_message() );
 		}
-		$none = count( array_filter( $rows, static function ( $r ) { return '' === $r['rule']; } ) );
-		self::write_out( CX_Sidrena_Sale_Rule::csv( $rows ), $assoc_args );
+		$none    = count( array_filter( $rows, static function ( $r ) { return '' === $r['rule']; } ) );
+		$to_file = self::write_out( CX_Sidrena_Sale_Rule::csv( $rows ), $assoc_args );
 		if ( count( $rows ) > $none ) {
 			WP_CLI::warning( 'The suggested bazna cijena is worked out from today\'s sale and prices. The bazna cijena is the price the product had on its date (Rule column); if it was on sale that day, the price before that sale, as the Rule column says, not the sale price. Check this in your own records before you import the file.' );
 		}
-		WP_CLI::success( sprintf( 'On sale without a bazna cijena: %d (no rule for the date: %d). Nothing written to products.', count( $rows ), $none ) );
+		if ( $to_file ) {
+			WP_CLI::success( sprintf( 'On sale without a bazna cijena: %d (no rule for the date: %d). Nothing written to products.', count( $rows ), $none ) );
+		}
 	}
 
 	/**
@@ -291,15 +297,16 @@ class CX_Sidrena_CLI {
 	 *
 	 * @subcommand export-bazna
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       Unused.
+	 * @param string[]             $args       None.
 	 * @param array<string,string> $assoc_args --out.
 	 */
 	public function export_bazna( $args, $assoc_args ) {
 		unset( $args );
 		self::need_woo();
 		$rows = CX_Sidrena_Import::export_rows();
-		self::write_out( CX_Sidrena_Import::export_csv( $rows ), $assoc_args );
-		WP_CLI::success( sprintf( 'Rows: %d.', count( $rows ) ) );
+		if ( self::write_out( CX_Sidrena_Import::export_csv( $rows ), $assoc_args ) ) {
+			WP_CLI::success( sprintf( 'Rows: %d.', count( $rows ) ) );
+		}
 	}
 
 	/**
@@ -333,8 +340,8 @@ class CX_Sidrena_CLI {
 	 *     wp cx-sidrena archive get "webshop_Ilica 1 Zagreb_001_12_01.10.2026_07:45.xml" --out=cjenik.xml
 	 *
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       Action, name.
-	 * @param array<string,string> $assoc_args Flags.
+	 * @param string[]                  $args       list or get, and for get the file's name.
+	 * @param array<string,string|bool> $assoc_args --kept, --out.
 	 */
 	public function archive( $args, $assoc_args ) {
 		$arch   = CX_Sidrena_Archive::instance();
@@ -352,7 +359,8 @@ class CX_Sidrena_CLI {
 			}
 			$out = isset( $assoc_args['out'] ) ? (string) $assoc_args['out'] : '';
 			if ( '' === $out ) {
-				WP_CLI::log( $body );
+				CX_Sidrena_Page_Cache::raw_response();
+				echo $body;
 				return;
 			}
 			if ( false === file_put_contents( $out, $body ) ) {
@@ -379,19 +387,26 @@ class CX_Sidrena_CLI {
 	/**
 	 * A CSV to --out, or to the output.
 	 *
+	 * Without --out the output is the file and nothing else, byte for byte as the admin's download: `wp
+	 * cx-sidrena export-bazna > bazna.csv` used to end with an empty line and "Success: ...", which the import read as a
+	 * product not found. So the file is echoed as it is (log() adds a line break and says nothing under --quiet), and the
+	 * caller prints its success line only when the file went to --out, as `wp db export -` does.
+	 *
 	 * @param string               $csv        The file.
 	 * @param array<string,string> $assoc_args --out.
+	 * @return bool Whether it went to --out.
 	 */
 	private static function write_out( $csv, $assoc_args ) {
 		$out = isset( $assoc_args['out'] ) ? (string) $assoc_args['out'] : '';
 		if ( '' === $out ) {
-			WP_CLI::log( $csv );
-			return;
+			echo $csv;
+			return false;
 		}
 		if ( false === file_put_contents( $out, $csv ) ) {
 			WP_CLI::error( sprintf( 'Cannot write %s.', $out ) );
 		}
 		WP_CLI::log( sprintf( 'Written to %s.', $out ) );
+		return true;
 	}
 
 	/**
@@ -417,52 +432,45 @@ class CX_Sidrena_CLI {
 	}
 
 	/**
-	 * Stop unless WooCommerce is active.
+	 * Ends the command with an error when WooCommerce is not active. The command is registered only with WooCommerce,
+	 * so this guards a call from code (tests call the methods directly).
 	 */
 	private static function need_woo() {
-		if ( ! class_exists( 'WooCommerce' ) ) {
-			WP_CLI::error( 'WooCommerce is not active.' );
+		if ( ! CX_Sidrena_Plugin::woocommerce_active() ) {
+			WP_CLI::error( 'Cx-sidrena needs WooCommerce for this command.' );
 		}
 	}
 
 	/**
-	 * Show how many products/variations already have a sidrena cijena.
+	 * How many products and variations have a bazna cijena, and how many still need one.
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp cx-sidrena status
+	 *     $ wp cx-sidrena status
+	 *     eligible=120 (products/variations with a regular price)
 	 *
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       Unused.
-	 * @param array<string,string> $assoc_args Unused.
+	 * @param string[]             $args       None.
+	 * @param array<string,string> $assoc_args None.
 	 */
 	public function status( $args, $assoc_args ) {
 		unset( $args, $assoc_args );
+		self::need_woo();
 
-		if ( ! class_exists( 'WooCommerce' ) ) {
-			WP_CLI::error( 'WooCommerce is not active.' );
+		$count = CX_Sidrena_Activator::catalog_stats();
+		$lines = array(
+			'eligible' => ' (products/variations with a regular price)',
+			'filled'   => '',
+			'missing'  => '',
+		);
+		foreach ( $lines as $name => $what ) {
+			WP_CLI::log( sprintf( '%s=%d%s', $name, $count[ $name ], $what ) );
 		}
-
-		$stats = CX_Sidrena_Activator::catalog_stats();
-		WP_CLI::log(
-			sprintf(
-				'eligible=%d (products/variations with a regular price)',
-				$stats['eligible']
-			)
-		);
-		WP_CLI::log( sprintf( 'filled=%d', $stats['filled'] ) );
-		WP_CLI::log( sprintf( 'missing=%d', $stats['missing'] ) );
-		WP_CLI::success(
-			sprintf(
-				'%d of %d eligible items have a sidrena cijena.',
-				$stats['filled'],
-				$stats['eligible']
-			)
-		);
+		WP_CLI::success( sprintf( '%d of %d eligible items have a sidrena cijena.', $count['filled'], $count['eligible'] ) );
 	}
 
 	/**
-	 * Dates of bazna cijena per product category, and their state (suggested, taken from MJDD's data, saved).
+	 * Dates of bazna cijena per product category, and their state (suggested, taken from the previous plugin's data, saved).
 	 *
 	 * A category without its own date follows its parent; products in no category are Other goods. Read only: the
 	 * Dates are saved in Settings.
@@ -481,8 +489,8 @@ class CX_Sidrena_CLI {
 	 *     wp cx-sidrena dates 123
 	 *
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       Optional product ID.
-	 * @param array<string,string> $assoc_args Flags.
+	 * @param string[]             $args       A product or variation id, or none.
+	 * @param array<string,string> $assoc_args --format.
 	 */
 	public function dates( $args, $assoc_args ) {
 		CX_Sidrena_Dates::maybe_setup();
@@ -529,8 +537,8 @@ class CX_Sidrena_CLI {
 	 *     wp cx-sidrena history d12
 	 *
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       ID or SKU.
-	 * @param array<string,string> $assoc_args Flags.
+	 * @param string[]             $args       An id, a SKU, or d<id> of a manual row.
+	 * @param array<string,string> $assoc_args --format.
 	 */
 	public function history( $args, $assoc_args ) {
 		$key = isset( $args[0] ) ? trim( (string) $args[0] ) : '';
@@ -542,7 +550,7 @@ class CX_Sidrena_CLI {
 		if ( $id < 1 || ! in_array( get_post_type( $id ), array( 'product', 'product_variation' ), true ) ) {
 			$id = '' !== $key && function_exists( 'wc_get_product_id_by_sku' ) ? (int) wc_get_product_id_by_sku( $key ) : 0;
 		}
-		if ( $id < 1 ) {
+		if ( $id <= 0 ) {
 			WP_CLI::error( sprintf( 'No product or variation with ID or SKU "%s".', $key ) );
 		}
 
@@ -576,7 +584,7 @@ class CX_Sidrena_CLI {
 	 * history d<id>: the price history of one manual row, oldest first.
 	 *
 	 * @param int                  $item_id    Manual row id.
-	 * @param array<string,string> $assoc_args Flags.
+	 * @param array<string,string> $assoc_args The history command's --format.
 	 */
 	private function catalog_history( $item_id, $assoc_args ) {
 		$row = CX_Sidrena_Catalog::instance()->get( (string) $item_id );
@@ -612,11 +620,80 @@ class CX_Sidrena_CLI {
 	}
 
 	/**
-	 * Delete all CX Sidrena data and deactivate the plugin.
+	 * Before going back from 0.5 to 0.4.x: what 0.4.x will have and what it will not keep (readme, "Going back to 0.4.x").
+	 *
+	 * Reads only. Additional items and Services with price by agreement: 0.5 writes them where 0.4.x reads them too on every
+	 * save; this checks that they are the same rows. Then what every save of Settings on 0.4.x changes: who runs the shop,
+	 * and the categories with a date of their own in Dates. The price list your customers see does not change.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--sync]
+	 * : Where 0.4.x would show older Additional items or Services than 0.5, write them again from 0.5's, as a save does.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp cx-sidrena downgrade-check
+	 *     wp cx-sidrena downgrade-check --sync
+	 *
+	 * @subcommand downgrade-check
+	 * @when after_wp_load
+	 * @param string[]                  $args       None.
+	 * @param array<string,string|bool> $assoc_args --sync.
+	 */
+	public function downgrade_check( $args, $assoc_args ) {
+		unset( $args );
+		$sync  = ! empty( $assoc_args['sync'] );
+		$names = array(
+			'catalog' => 'Additional items',
+			'upit'    => 'Services with price by agreement',
+		);
+		$stale = 0;
+		foreach ( $names as $list => $name ) {
+			$m = CX_Sidrena_Data_Store::mirror( $list );
+			if ( 'stale' === $m['state'] && $sync ) {
+				$done = CX_Sidrena_Data_Store::mirror_sync( $list );
+				WP_CLI::log( true === $done ? sprintf( '%1$s: written again for 0.4.x from 0.5\'s rows (%2$d).', $name, $m['rows_05'] ) : sprintf( '%s: could not be written again; nothing changed.', $name ) );
+				$m = CX_Sidrena_Data_Store::mirror( $list );
+			}
+			$said = array(
+				'option'  => '%1$s: 0.4.x and 0.5 read the same rows (%2$d).',
+				'same'    => '%1$s: 0.4.x has the same rows as 0.5 (%2$d).',
+				'outside' => '%1$s: changed outside Cx-sidrena after its last save; 0.4.x and 0.5 both show that (%2$d rows).',
+				'stale'   => '%1$s: 0.4.x would show an older list (%3$d rows) than 0.5 (%2$d rows).',
+			);
+			WP_CLI::log( sprintf( $said[ $m['state'] ], $name, $m['rows_05'], $m['rows_04'] ) );
+			$stale += 'stale' === $m['state'] ? 1 : 0;
+		}
+
+		$shop = CX_Sidrena_Settings::instance();
+		if ( $shop->legal_kind_chosen() && $shop->legal_kind() !== $shop->derived_legal_kind() ) {
+			WP_CLI::log( sprintf( 'Who runs the shop: you chose "%1$s". 0.4.x does not keep it; back on 0.5 it is worked out from the number again ("%2$s") until you choose it in Settings, Basic.', $shop->legal_kind(), $shop->derived_legal_kind() ) );
+		}
+		$own = class_exists( 'CX_Sidrena_Dates' ) ? CX_Sidrena_Dates::categories_with_own_date() : array();
+		if ( $own ) {
+			$list = array();
+			foreach ( $own as $term => $date ) {
+				$t      = get_term( $term );
+				$list[] = ( $t && ! is_wp_error( $t ) ? $t->name : '#' . $term ) . ' ' . $date;
+			}
+			$line = sprintf( 'Dates: categories with a date of their own (%1$d): %2$s. On 0.4.x, every save of Settings gives each of them the date of its parent category or of Other goods and drops its choice of 2.5.2025. or 10.9.2026. Back on 0.5, set them again in Settings, Basic, Dates.', count( $own ), implode( ', ', $list ) );
+			WP_CLI::log( str_replace( '.. On 0.4.x', '. On 0.4.x', $line ) );
+		}
+
+		if ( $stale ) {
+			WP_CLI::warning( 'Not yet: run wp cx-sidrena downgrade-check --sync first.' );
+			return;
+		}
+		WP_CLI::success( 'You can go back to 0.4.x. The price list your customers see stays the same.' );
+	}
+
+	/**
+	 * Delete all Cx-sidrena data and deactivate the plugin.
 	 *
 	 * Deletes our settings, the manual pricelist, outlets, the live public price list, and our scheduled jobs.
 	 * Product meta is never deleted: bazna, date, price history and the lowest price stay on every product (they are
-	 * the evidence for an inspection, and MJDD reads the same fields). Neither are the price history tables, the
+	 * the evidence for an inspection, and the previous plugin reads the same fields). Neither are the price history tables, the
 	 * source of every bazna and the archive of published price lists (the shop must keep it). This replaces the old
 	 * admin button.
 	 *
@@ -630,21 +707,22 @@ class CX_Sidrena_CLI {
 	 *     wp cx-sidrena purge
 	 *
 	 * @when after_wp_load
-	 * @param array<int,string>    $args       Unused.
-	 * @param array<string,string> $assoc_args Flags.
+	 * @param string[]                  $args       None.
+	 * @param array<string,string|bool> $assoc_args --yes.
 	 */
 	public function purge( $args, $assoc_args ) {
 		unset( $args );
 
-		WP_CLI::confirm( 'Delete all CX Sidrena settings and the live public pricelist, and deactivate the plugin? Bazna prices on products and the archive of published price lists stay.', $assoc_args );
+		WP_CLI::confirm( 'Delete all Cx-sidrena settings and the live public pricelist, and deactivate the plugin? Bazna prices on products and the archive of published price lists stay.', $assoc_args );
 
 		CX_Sidrena_Plugin::purge_all_data();
 
 		if ( ! function_exists( 'deactivate_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
-		deactivate_plugins( plugin_basename( CX_SIDRENA_FILE ) );
+		$this_plugin = plugin_basename( CX_SIDRENA_FILE );
+		deactivate_plugins( $this_plugin );
 
-		WP_CLI::success( 'CX Sidrena data deleted and the plugin deactivated. Product meta was not touched.' );
+		WP_CLI::success( 'Cx-sidrena data deleted and the plugin deactivated. Product meta was not touched.' );
 	}
 }

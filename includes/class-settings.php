@@ -9,7 +9,8 @@ class CX_Sidrena_Settings {
 	const LABEL_PREFIX     = 'Bazna cijena na';
 	const GENERIC_PREFIX   = 'Cijena';
 	const PREVIOUS_TOOLTIP = 'Sidrena (bazna) cijena je redovna maloprodajna cijena koja je za ovaj proizvod vrijedila na navedeni referentni datum. Služi potrošaču za usporedbu s aktualnom cijenom, sukladno odlukama Vlade RH i Zakonu o zaštiti potrošača. Nije akcijska cijena niti najniža cijena u zadnjih 30 dana.';
-	const DEFAULT_TOOLTIP  = 'Bazna cijena je maloprodajna cijena koja je za ovaj proizvod vrijedila na navedeni dan. Ističe se uz aktualnu cijenu radi usporedbe. Nije akcijska cijena niti najniža cijena u zadnjih 30 dana.';
+	const DEFAULT_TOOLTIP  = 'Bazna cijena je cijena ovog proizvoda na navedeni dan, kako je određuje Pravilnik o isticanju bazne cijene proizvoda. Ako je proizvod tada bio na akciji, to je cijena koju Pravilnik propisuje za taj slučaj. Nije akcijska cijena niti najniža cijena u zadnjih 30 dana.';
+	const OLD_DEFAULT_TOOLTIP = 'Bazna cijena je maloprodajna cijena koja je za ovaj proizvod vrijedila na navedeni dan. Ističe se uz aktualnu cijenu radi usporedbe. Nije akcijska cijena niti najniža cijena u zadnjih 30 dana.';
 	const PREFIX_CHOICE_OPTION   = 'cx_sidrena_prefix_choice';
 	const FOLLOWUP_NOTICE_OPTION = 'cx_sidrena_followup_13_11';
 
@@ -17,9 +18,25 @@ class CX_Sidrena_Settings {
 
 	const KEEP_DAYS_MIN = 30;
 
+	const LEGAL_ID_OK = 'ok';
+
+	const LEGAL_ID_WARN = 'warn';
+
+	const LEGAL_ID_REFUSED = 'refused';
+
+	const LEGAL_KINDS = array( 'tvrtka', 'obrt', 'opg' );
+
+	const LEGAL_KIND_KEY = 'legal_kind';
+
+	private static $keep_days_max = 36525;
+
+	private static $switches = array( 'enable_tooltip', 'auto_display', 'auto_fill', 'enable_cjm', 'daily_xml', 'multi_poslovnica', 'feed_dostupnost', 'isti_cjenik' );
+
+	private static $not_brands = array( 'product_type', 'product_visibility', 'product_shipping_class' );
+
 	private static $instance = null;
 
-	private $settings = null;
+	private $cache = null;
 
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -31,157 +48,114 @@ class CX_Sidrena_Settings {
 
 	public static function defaults() {
 		return array(
-			'prefix'          => self::LABEL_PREFIX,
-			'tooltip'         => self::DEFAULT_TOOLTIP,
-			'enable_tooltip'  => 'no',
-			'auto_display'    => 'yes',
-			'auto_fill'       => 'yes',
-			'default_date'    => '10.09.2026.',
-			'date_style'      => 'plain',
-			'enable_cjm'      => 'no',
-			'daily_xml'       => 'yes',
-			'export_format'   => 'xml',
-			'file_oblik'      => 'webshop',
-			'file_adresa'     => '',
-			'file_oznaka'     => '001',
-			'file_pohrana'    => 1,
-			'file_oib'        => '',
-			'brand_taxonomy'  => '',
-			'brand_manual'    => '',
-			'multi_poslovnica' => 'no',
-			'public_cjenik'    => 'yes',
-			'cjenik_link'      => 'yes',
-			'discount_badge'   => '',
+			'prefix'            => self::LABEL_PREFIX,
+			'tooltip'           => self::DEFAULT_TOOLTIP,
+			'enable_tooltip'    => 'no',
+			'auto_display'      => 'yes',
+			'auto_fill'         => 'yes',
+			'default_date'      => '10.09.2026.',
+			'date_style'        => 'plain',
+			'enable_cjm'        => 'no',
+			'daily_xml'         => 'yes',
+			'export_format'     => 'xml',
+			'file_oblik'        => 'webshop',
+			'file_adresa'       => '',
+			'file_oznaka'       => '001',
+			'file_pohrana'      => 1,
+			'file_oib'          => '',
+			'brand_taxonomy'    => '',
+			'brand_manual'      => '',
+			'multi_poslovnica'  => 'no',
+			'public_cjenik'     => 'yes',
+			'cjenik_link'       => 'yes',
+			'discount_badge'    => '',
 			'archive_keep_days' => self::KEEP_DAYS_DEFAULT,
-			'i18n'            => array(
-				'prefix'  => array(),
-				'tooltip' => array(),
-			),
-			'line_color'      => '',
-			'feed_dostupnost' => 'no',
-			'isti_cjenik'     => 'no',
+			'i18n'              => array_fill_keys( array( 'prefix', 'tooltip' ), array() ),
+			'line_color'        => '',
+			'feed_dostupnost'   => 'no',
+			'isti_cjenik'       => 'no',
 		);
 	}
 
 	public static function add_defaults() {
-		if ( false === get_option( self::OPTION_KEY, false ) ) {
-			add_option( self::OPTION_KEY, self::defaults() );
+		if ( false !== get_option( self::OPTION_KEY, false ) ) {
+			return;
 		}
+
+		$fresh = self::defaults();
+		add_option( self::OPTION_KEY, $fresh );
 	}
 
 	public function get( $key, $default = null ) {
-		$settings = $this->all();
-
-		if ( array_key_exists( $key, $settings ) ) {
-			return $settings[ $key ];
+		$source = $this->all();
+		if ( ! array_key_exists( $key, $source ) ) {
+			$source = self::defaults();
+			if ( ! array_key_exists( $key, $source ) ) {
+				return $default;
+			}
 		}
 
-		$defaults = self::defaults();
-
-		if ( array_key_exists( $key, $defaults ) ) {
-			return $defaults[ $key ];
-		}
-
-		return $default;
+		return $source[ $key ];
 	}
 
 	public function all() {
-		if ( null !== $this->settings ) {
-			return $this->settings;
+		if ( is_array( $this->cache ) ) {
+			return $this->cache;
 		}
 
-		$stored = get_option( self::OPTION_KEY, array() );
-		$stored = is_array( $stored ) ? $stored : array();
-		$dirty  = false;
-
-		if ( isset( $stored['prefix'] ) ) {
-			$stripped = self::strip_date_from_prefix( (string) $stored['prefix'] );
-			if ( $stripped !== $stored['prefix'] ) {
-				$stored['prefix'] = '' !== $stripped ? $stripped : self::defaults()['prefix'];
-				$dirty            = true;
-			}
+		$saved = get_option( self::OPTION_KEY, array() );
+		if ( ! is_array( $saved ) ) {
+			$saved = array();
 		}
 
-		if ( isset( $stored['tooltip'] ) && self::PREVIOUS_TOOLTIP === $stored['tooltip'] ) {
-			$stored['tooltip'] = self::DEFAULT_TOOLTIP;
-			$dirty             = true;
+		$current = self::bring_up_to_date( $saved );
+		if ( $current !== $saved ) {
+			update_option( self::OPTION_KEY, $current );
 		}
 
-		if ( isset( $stored['i18n']['tooltip'] ) && is_array( $stored['i18n']['tooltip'] ) ) {
-			foreach ( $stored['i18n']['tooltip'] as $lang => $value ) {
-				if ( is_string( $value ) && self::PREVIOUS_TOOLTIP === $value ) {
-					$stored['i18n']['tooltip'][ $lang ] = self::DEFAULT_TOOLTIP;
-					$dirty                              = true;
-				}
-			}
-		}
+		$this->cache = array_merge( self::defaults(), $current );
 
-		if ( isset( $stored['date_style'] ) && 'na' === $stored['date_style'] ) {
-			$stored['date_style'] = 'plain';
-			$prefix               = isset( $stored['prefix'] ) ? trim( (string) $stored['prefix'] ) : '';
-			if ( '' !== $prefix && ! preg_match( '/\bna$/iu', $prefix ) ) {
-				$stored['prefix'] = $prefix . ' na';
-			}
-			$dirty = true;
-		}
-
-		if ( $dirty ) {
-			update_option( self::OPTION_KEY, $stored );
-		}
-
-		$this->settings = wp_parse_args( $stored, self::defaults() );
-
-		return $this->settings;
+		return $this->cache;
 	}
 
 	public function flush() {
-		$this->settings = null;
+		$this->cache = null;
 	}
 
 	public function save( $settings ) {
-		$prev_oib = (string) $this->get( 'file_oib', '' );
-		$settings = array_merge( $this->all(), is_array( $settings ) ? $settings : array() );
-		$oib      = self::check_legal_id( isset( $settings['file_oib'] ) ? $settings['file_oib'] : '' );
+		$record = $this->record_for( $settings );
 
-		$clean = array(
-			'prefix'         => isset( $settings['prefix'] ) ? self::strip_date_from_prefix( sanitize_text_field( $settings['prefix'] ) ) : self::defaults()['prefix'],
-			'tooltip'        => isset( $settings['tooltip'] ) ? sanitize_textarea_field( $settings['tooltip'] ) : self::defaults()['tooltip'],
-			'enable_tooltip' => ( isset( $settings['enable_tooltip'] ) && 'yes' === $settings['enable_tooltip'] ) ? 'yes' : 'no',
-			'auto_display'   => ( isset( $settings['auto_display'] ) && 'yes' === $settings['auto_display'] ) ? 'yes' : 'no',
-			'auto_fill'      => ( isset( $settings['auto_fill'] ) && 'yes' === $settings['auto_fill'] ) ? 'yes' : 'no',
-			'default_date'   => isset( $settings['default_date'] ) ? sanitize_text_field( $settings['default_date'] ) : self::defaults()['default_date'],
-			'date_style'     => $this->sanitize_date_style( isset( $settings['date_style'] ) ? $settings['date_style'] : self::defaults()['date_style'] ),
-			'enable_cjm'     => ( isset( $settings['enable_cjm'] ) && 'yes' === $settings['enable_cjm'] ) ? 'yes' : 'no',
-			'daily_xml'      => ( isset( $settings['daily_xml'] ) && 'yes' === $settings['daily_xml'] ) ? 'yes' : 'no',
-			'export_format'  => $this->sanitize_format( isset( $settings['export_format'] ) ? $settings['export_format'] : 'xml' ),
-			'file_oblik'     => $this->sanitize_file_part( isset( $settings['file_oblik'] ) ? $settings['file_oblik'] : 'webshop', 'webshop' ),
-			'file_adresa'    => sanitize_text_field( isset( $settings['file_adresa'] ) ? $settings['file_adresa'] : '' ),
-			'file_oznaka'      => $this->webshop_code( isset( $settings['file_oznaka'] ) ? $settings['file_oznaka'] : '001' ),
-			'file_pohrana'     => $this->sanitize_pohrana( isset( $settings['file_pohrana'] ) ? $settings['file_pohrana'] : 1 ),
-			'file_oib'         => self::LEGAL_ID_REFUSED === $oib['status'] ? $prev_oib : $oib['value'],
-			'brand_taxonomy'   => $this->sanitize_brand_taxonomy( isset( $settings['brand_taxonomy'] ) ? $settings['brand_taxonomy'] : '' ),
-			'brand_manual'     => sanitize_text_field( isset( $settings['brand_manual'] ) ? $settings['brand_manual'] : '' ),
-			'multi_poslovnica' => ( isset( $settings['multi_poslovnica'] ) && 'yes' === $settings['multi_poslovnica'] ) ? 'yes' : 'no',
-			'public_cjenik'    => 'yes',
-			'cjenik_link'      => ( isset( $settings['cjenik_link'] ) && 'no' === $settings['cjenik_link'] ) ? 'no' : 'yes',
-			'discount_badge'   => ( isset( $settings['discount_badge'] ) && in_array( $settings['discount_badge'], array( 'percent', 'akcija', 'hide' ), true ) ) ? $settings['discount_badge'] : '',
-			'archive_keep_days' => $this->sanitize_keep_days( isset( $settings['archive_keep_days'] ) ? $settings['archive_keep_days'] : self::KEEP_DAYS_DEFAULT ),
-			'i18n'           => $this->sanitize_i18n( isset( $settings['i18n'] ) ? $settings['i18n'] : array() ),
-			'line_color'     => self::sanitize_line_color( isset( $settings['line_color'] ) ? $settings['line_color'] : '' ),
-			'feed_dostupnost' => ( isset( $settings['feed_dostupnost'] ) && 'yes' === $settings['feed_dostupnost'] ) ? 'yes' : 'no',
-			'isti_cjenik'     => ( isset( $settings['isti_cjenik'] ) && 'yes' === $settings['isti_cjenik'] ) ? 'yes' : 'no',
-		);
+		update_option( self::OPTION_KEY, $record );
+		$this->cache = $record;
 
-		if ( '' === $clean['default_date'] ) {
-			$clean['default_date'] = self::defaults()['default_date'];
+		$languages = class_exists( 'CX_Sidrena_I18n' ) ? CX_Sidrena_I18n::instance() : null;
+		if ( null !== $languages ) {
+			$languages->register_strings();
+		}
+	}
+
+	private function record_for( $settings ) {
+		$kept_oib  = (string) $this->get( 'file_oib', '' );
+		$posted    = array_merge( $this->all(), is_array( $settings ) ? $settings : array() );
+		$kept_kind = $this->legal_kind_chosen() ? $this->legal_kind() : '';
+		$new_kind  = is_array( $settings ) && isset( $settings[ self::LEGAL_KIND_KEY ] ) ? self::clean_legal_kind( $settings[ self::LEGAL_KIND_KEY ] ) : '';
+		$kind      = '' !== $new_kind ? $new_kind : $kept_kind;
+		$oib       = self::check_legal_id( isset( $posted['file_oib'] ) ? $posted['file_oib'] : '', $kind );
+		$refused   = self::LEGAL_ID_REFUSED === $oib['status'];
+
+		$record = array();
+		foreach ( self::defaults() as $key => $default ) {
+			$value          = isset( $posted[ $key ] ) ? $posted[ $key ] : null;
+			$record[ $key ] = 'file_oib' === $key
+				? ( $refused ? $kept_oib : $oib['value'] )
+				: $this->clean( $key, $value, $default );
+		}
+		$kind = $refused ? $kept_kind : $kind;
+		if ( '' !== $kind ) {
+			$record[ self::LEGAL_KIND_KEY ] = $kind;
 		}
 
-		update_option( self::OPTION_KEY, $clean );
-		$this->settings = $clean;
-
-		if ( class_exists( 'CX_Sidrena_I18n' ) ) {
-			CX_Sidrena_I18n::instance()->register_strings();
-		}
+		return $record;
 	}
 
 	public function line_color() {
@@ -189,41 +163,37 @@ class CX_Sidrena_Settings {
 	}
 
 	public static function sanitize_line_color( $value ) {
-		$value = is_string( $value ) ? sanitize_hex_color( trim( $value ) ) : null;
-		if ( ! is_string( $value ) || '' === $value ) {
+		$hex = is_string( $value ) ? sanitize_hex_color( trim( $value ) ) : null;
+		if ( ! is_string( $hex ) || '' === $hex ) {
 			return '';
 		}
 
-		$value = strtolower( $value );
-		if ( 4 === strlen( $value ) ) {
-			$value = '#' . $value[1] . $value[1] . $value[2] . $value[2] . $value[3] . $value[3];
+		$hex = strtolower( $hex );
+		if ( 4 !== strlen( $hex ) ) {
+			return $hex;
 		}
 
-		return $value;
+		return '#' . str_repeat( $hex[1], 2 ) . str_repeat( $hex[2], 2 ) . str_repeat( $hex[3], 2 );
 	}
 
 	public function get_translated( $key ) {
-		if ( class_exists( 'CX_Sidrena_I18n' ) ) {
-			return CX_Sidrena_I18n::instance()->get_front_string( $key );
-		}
-
-		return (string) $this->get( $key );
+		return class_exists( 'CX_Sidrena_I18n' ) ? CX_Sidrena_I18n::instance()->get_front_string( $key ) : (string) $this->get( $key );
 	}
 
 	public function is_tooltip_enabled() {
-		return 'yes' === $this->get( 'enable_tooltip' );
+		return $this->is_on( 'enable_tooltip' );
 	}
 
 	public function is_auto_display_enabled() {
-		return 'yes' === $this->get( 'auto_display' );
+		return $this->is_on( 'auto_display' );
 	}
 
 	public function is_auto_fill_enabled() {
-		return 'yes' === $this->get( 'auto_fill' );
+		return $this->is_on( 'auto_fill' );
 	}
 
 	public function export_format() {
-		return $this->sanitize_format( $this->get( 'export_format', 'xml' ) );
+		return $this->format( $this->get( 'export_format', 'xml' ) );
 	}
 
 	public function feed_has_dostupnost() {
@@ -235,11 +205,7 @@ class CX_Sidrena_Settings {
 	}
 
 	public function is_multi_poslovnica() {
-		if ( ! class_exists( 'CX_Sidrena_Poslovnice' ) ) {
-			return false;
-		}
-
-		return array() !== CX_Sidrena_Poslovnice::instance()->all();
+		return class_exists( 'CX_Sidrena_Poslovnice' ) && array() !== CX_Sidrena_Poslovnice::instance()->all();
 	}
 
 	public function is_isti_cjenik() {
@@ -248,9 +214,9 @@ class CX_Sidrena_Settings {
 
 	public static function isti_cjenik_refusal( $oznaka ) {
 		$place = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
-		$naziv = is_array( $place ) && '' !== (string) $place['naziv'] ? (string) $place['naziv'] : (string) $oznaka;
+		$name  = is_array( $place ) ? (string) $place['naziv'] : '';
 
-		return sprintf( __( "Not saved: the same price list for all places of sale is turned on, so %s can't have items of its own. To give it its own prices, turn that off in Settings, under Places of sale.", 'cx-sidrena' ), $naziv );
+		return sprintf( __( "Not saved: the same price list for all places of sale is turned on, so %s can't have items of its own. To give it its own prices, turn off the same price list in Price list → Places of sale.", 'cx-sidrena' ), '' !== $name ? $name : (string) $oznaka );
 	}
 
 	public function is_public_cjenik_enabled() {
@@ -258,497 +224,510 @@ class CX_Sidrena_Settings {
 	}
 
 	public function is_cjm_enabled() {
-		return 'yes' === $this->get( 'enable_cjm' );
+		return $this->is_on( 'enable_cjm' );
 	}
 
 	public static function append_unit_suffix( $prefix, $suffix ) {
-		$prefix = trim( (string) $prefix );
-		$suffix = trim( (string) $suffix );
-		if ( '' === $prefix || '' === $suffix ) {
-			return $prefix;
+		$label = trim( (string) $prefix );
+		$unit  = trim( (string) $suffix );
+		if ( '' === $label || '' === $unit || false !== stripos( $label, $unit ) ) {
+			return $label;
 		}
 
-		if ( false !== stripos( $prefix, $suffix ) ) {
-			return $prefix;
+		$at = strpos( $label, ' (' );
+		if ( false === $at ) {
+			$at = strpos( $label, ':' );
+		}
+		if ( false === $at ) {
+			$at = strlen( $label );
+		}
+		$words = trim( substr( $label, 0, $at ) );
+		$rest  = substr( $label, $at );
+
+		if ( preg_match( '/^(.*\S)\s+(na)$/iu', $words, $m ) ) {
+			return $m[1] . ' ' . $unit . ' ' . $m[2] . $rest;
 		}
 
-		$paren = strpos( $prefix, ' (' );
-		if ( false !== $paren ) {
-			return trim( substr( $prefix, 0, $paren ) ) . ' ' . $suffix . substr( $prefix, $paren );
-		}
-
-		$colon = strpos( $prefix, ':' );
-		if ( false !== $colon ) {
-			return trim( substr( $prefix, 0, $colon ) ) . ' ' . $suffix . substr( $prefix, $colon );
-		}
-
-		return trim( $prefix . ' ' . $suffix );
+		return $words . ' ' . $unit . $rest;
 	}
 
 	public function label_for_catalog_row( $row ) {
-		$prefix = $this->prefix_words();
-
-		if ( $this->is_cjm_enabled() && is_array( $row ) && isset( $row['cjm'] ) && 'yes' === $row['cjm'] ) {
-			$prefix = self::append_unit_suffix( $prefix, isset( $row['cjm_suffix'] ) ? (string) $row['cjm_suffix'] : '' );
+		$label = $this->prefix_words();
+		$item  = is_array( $row ) ? $row : array();
+		$unit  = isset( $item['cjm'] ) && 'yes' === $item['cjm'];
+		if ( $unit && $this->is_cjm_enabled() ) {
+			$label = self::append_unit_suffix( $label, isset( $item['cjm_suffix'] ) ? (string) $item['cjm_suffix'] : '' );
 		}
 
-		$date = CX_Sidrena_Catalog::instance()->display_date( is_array( $row ) ? $row : array() );
-		if ( '' === $date ) {
-			return $prefix;
-		}
+		$date = CX_Sidrena_Catalog::instance()->display_date( $item );
 
-		return $this->format_prefix_with_date( $prefix, $date );
+		return '' === $date ? $label : $this->format_prefix_with_date( $label, $date );
 	}
 
-	const LEGAL_ID_OK = 'ok';
+	public static function check_legal_id( $raw, $kind = '' ) {
+		$digits = ( is_string( $raw ) || is_int( $raw ) ) ? self::clean_legal_id( (string) $raw ) : '';
 
-	const LEGAL_ID_WARN = 'warn';
+		if ( '' === $digits ) {
+			return self::legal_answer( self::LEGAL_ID_OK, '', 'empty' );
+		}
+		if ( 1 !== preg_match( '/^\d+$/D', $digits ) ) {
+			return self::legal_answer( self::LEGAL_ID_REFUSED, '', 'digits' );
+		}
+		$kind = self::clean_legal_kind( $kind );
+		if ( 'obrt' === $kind || 'opg' === $kind ) {
+			if ( 11 === strlen( $digits ) ) {
+				return self::legal_answer( self::LEGAL_ID_REFUSED, '', 'oib_fizicka' );
+			}
+			if ( 'opg' === $kind ) {
+				return strlen( $digits ) >= 6 ? self::legal_answer( self::LEGAL_ID_OK, $digits, 'mibpg' ) : self::legal_answer( self::LEGAL_ID_WARN, $digits, 'mibpg' );
+			}
+			if ( 8 === strlen( $digits ) ) {
+				return self::legal_answer( self::mbo_valid( $digits ) ? self::LEGAL_ID_OK : self::LEGAL_ID_WARN, $digits, 'mbo' );
+			}
+			return self::legal_answer( self::LEGAL_ID_WARN, $digits, 'other' );
+		}
+		if ( 11 === strlen( $digits ) ) {
+			return self::oib_valid( $digits ) ? self::legal_answer( self::LEGAL_ID_OK, $digits, 'oib' ) : self::legal_answer( self::LEGAL_ID_REFUSED, '', 'oib' );
+		}
+		if ( 8 === strlen( $digits ) && self::mbo_valid( $digits ) ) {
+			return 'tvrtka' === $kind ? self::legal_answer( self::LEGAL_ID_WARN, $digits, 'tvrtka_oib' ) : self::legal_answer( self::LEGAL_ID_OK, $digits, 'mbo' );
+		}
 
-	const LEGAL_ID_REFUSED = 'refused';
-
-	public static function check_legal_id( $raw ) {
-		$value = is_string( $raw ) || is_int( $raw ) ? self::clean_legal_id( (string) $raw ) : '';
-		if ( '' === $value ) {
-			return array( 'status' => self::LEGAL_ID_OK, 'value' => '', 'reason' => 'empty' );
-		}
-		if ( 1 !== preg_match( '/^\d+$/D', $value ) ) {
-			return array( 'status' => self::LEGAL_ID_REFUSED, 'value' => '', 'reason' => 'digits' );
-		}
-		if ( 11 === strlen( $value ) ) {
-			return self::oib_valid( $value )
-				? array( 'status' => self::LEGAL_ID_OK, 'value' => $value, 'reason' => 'oib' )
-				: array( 'status' => self::LEGAL_ID_REFUSED, 'value' => '', 'reason' => 'oib' );
-		}
-		if ( 8 === strlen( $value ) && self::mbo_valid( $value ) ) {
-			return array( 'status' => self::LEGAL_ID_OK, 'value' => $value, 'reason' => 'mbo' );
-		}
-
-		return array( 'status' => self::LEGAL_ID_WARN, 'value' => $value, 'reason' => 'other' );
+		return self::legal_answer( self::LEGAL_ID_WARN, $digits, 'other' );
 	}
 
 	public static function clean_legal_id( $raw ) {
-		$value = (string) preg_replace( '/[\s.\-]+/u', '', (string) $raw );
+		$bare = (string) preg_replace( '/[\s.\-]+/u', '', (string) $raw );
 
-		return (string) preg_replace( '/^HR/i', '', $value );
+		return (string) preg_replace( '/^HR/i', '', $bare );
 	}
 
 	public static function oib_valid( $oib ) {
 		if ( 1 !== preg_match( '/^\d{11}$/D', (string) $oib ) ) {
 			return false;
 		}
-		$a = 10;
-		for ( $i = 0; $i < 10; $i++ ) {
-			$a = ( $a + (int) $oib[ $i ] ) % 10;
-			$a = ( 0 === $a ? 10 : $a ) * 2 % 11;
-		}
-		$k = 11 - $a;
 
-		return ( 10 === $k ? 0 : $k ) === (int) $oib[10];
+		$carry = 10;
+		for ( $at = 0; $at < 10; $at++ ) {
+			$sum   = ( $carry + (int) $oib[ $at ] ) % 10;
+			$carry = ( 0 === $sum ? 10 : $sum ) * 2 % 11;
+		}
+
+		return ( 11 - $carry ) % 10 === (int) $oib[10];
 	}
 
 	public static function mbo_valid( $mbo ) {
 		if ( 1 !== preg_match( '/^\d{8}$/D', (string) $mbo ) ) {
 			return false;
 		}
-		$sum = 0;
-		for ( $i = 0; $i < 7; $i++ ) {
-			$sum += (int) $mbo[ $i ] * ( 8 - $i );
-		}
-		$r = $sum % 11;
 
-		return ( $r <= 1 ? 0 : 11 - $r ) === (int) $mbo[7];
+		$sum = 0;
+		for ( $at = 0, $weight = 8; $weight >= 2; $at++, $weight-- ) {
+			$sum += (int) $mbo[ $at ] * $weight;
+		}
+		$rest = $sum % 11;
+
+		return ( $rest < 2 ? 0 : 11 - $rest ) === (int) $mbo[7];
 	}
 
 	public function legal_id() {
-		$check = self::check_legal_id( $this->get( 'file_oib', '' ) );
+		$check = self::check_legal_id( $this->get( 'file_oib', '' ), $this->legal_kind_chosen() ? $this->legal_kind() : '' );
 
 		return self::LEGAL_ID_REFUSED === $check['status'] ? '' : $check['value'];
 	}
 
-	private function webshop_code( $value ) {
-		$code = $this->normalize_oznaka( $value ) ?: '001';
-		$old  = $this->normalize_oznaka( (string) $this->get( 'file_oznaka', '001' ) ) ?: '001';
-		if ( strtoupper( $code ) === strtoupper( $old ) || ! class_exists( 'CX_Sidrena_Poslovnice' ) ) {
-			return $code;
-		}
-		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $row ) {
-			if ( strtoupper( (string) $row['oznaka'] ) === strtoupper( $code ) ) {
-				return $old;
-			}
+	public function legal_kind() {
+		$chosen = $this->chosen_legal_kind();
+
+		return '' !== $chosen ? $chosen : $this->derived_legal_kind();
+	}
+
+	public function derived_legal_kind() {
+		$digits = self::clean_legal_id( (string) $this->get( 'file_oib', '' ) );
+		if ( '' === $digits || ( 11 === strlen( $digits ) && self::oib_valid( $digits ) ) ) {
+			return 'tvrtka';
 		}
 
-		return $code;
+		return 8 === strlen( $digits ) ? 'obrt' : 'opg';
+	}
+
+	public function legal_kind_chosen() {
+		return '' !== $this->chosen_legal_kind();
+	}
+
+	private function chosen_legal_kind() {
+		$record = $this->all();
+
+		return isset( $record[ self::LEGAL_KIND_KEY ] ) ? self::clean_legal_kind( $record[ self::LEGAL_KIND_KEY ] ) : '';
+	}
+
+	public static function clean_legal_kind( $kind ) {
+		return is_string( $kind ) && in_array( $kind, self::LEGAL_KINDS, true ) ? $kind : '';
+	}
+
+	public function with_draft( array $draft, callable $fn ) {
+		$before      = $this->all();
+		$this->cache = $this->record_for( $draft );
+		try {
+			return $fn();
+		} finally {
+			$this->cache = $before;
+		}
 	}
 
 	public function normalize_oznaka( $value ) {
-		$value = is_string( $value ) || is_numeric( $value ) ? (string) $value : '';
-		$value = sanitize_text_field( $value );
-		$value = preg_replace( '/[^A-Za-z0-9\-]/', '', $value );
-		$value = is_string( $value ) ? trim( $value, '-' ) : '';
+		$text = ( is_string( $value ) || is_numeric( $value ) ) ? (string) $value : '';
+		$code = preg_replace( '/[^A-Za-z0-9\-]/', '', sanitize_text_field( $text ) );
 
-		return $value;
+		return is_string( $code ) ? trim( $code, '-' ) : '';
 	}
 
 	public function sanitize_file_part( $value, $fallback = '' ) {
-		$value = is_string( $value ) || is_numeric( $value ) ? (string) $value : '';
-		$value = sanitize_text_field( $value );
-		$value = str_replace( array( '_', '/', '\\', ':', '?', '*', '"', '<', '>', '|' ), ' ', $value );
-		$value = preg_replace( '/[^\p{L}\p{N} .\-]+/u', ' ', $value );
-		$value = preg_replace( '/\s+/u', ' ', $value );
-		$value = is_string( $value ) ? trim( $value ) : '';
+		$text = ( is_string( $value ) || is_numeric( $value ) ) ? (string) $value : '';
+		$text = str_replace( array( '_', '/', '\\', ':', '?', '*', '"', '<', '>', '|' ), ' ', sanitize_text_field( $text ) );
+		$text = preg_replace( array( '/[^\p{L}\p{N} .\-]+/u', '/\s+/u' ), ' ', $text );
+		$text = is_string( $text ) ? trim( $text ) : '';
 
-		if ( '' === $value ) {
+		if ( '' === $text ) {
 			return $fallback;
 		}
 
-		if ( function_exists( 'mb_substr' ) ) {
-			return mb_substr( $value, 0, 80, 'UTF-8' );
-		}
-
-		return substr( $value, 0, 80 );
+		return function_exists( 'mb_substr' ) ? mb_substr( $text, 0, 80, 'UTF-8' ) : substr( $text, 0, 80 );
 	}
 
 	public function brand_taxonomy_choices() {
-		if ( ! class_exists( 'CX_Sidrena_Plugin' ) || ! CX_Sidrena_Plugin::woocommerce_active() ) {
-			return array();
+		$choices = array();
+		$woo     = class_exists( 'CX_Sidrena_Plugin' ) && CX_Sidrena_Plugin::woocommerce_active();
+		if ( ! $woo ) {
+			return $choices;
 		}
 
-		$skip  = array( 'product_type', 'product_visibility', 'product_shipping_class' );
-		$taxes = get_object_taxonomies( 'product', 'objects' );
-		$out   = array();
-
-		if ( ! is_array( $taxes ) ) {
-			return $out;
-		}
-
-		foreach ( $taxes as $tax ) {
-			if ( ! $tax instanceof WP_Taxonomy || in_array( $tax->name, $skip, true ) ) {
+		$taxonomies = get_object_taxonomies( 'product', 'objects' );
+		foreach ( is_array( $taxonomies ) ? $taxonomies : array() as $taxonomy ) {
+			if ( ! $taxonomy instanceof WP_Taxonomy || in_array( $taxonomy->name, self::$not_brands, true ) ) {
 				continue;
 			}
-
-			$label = isset( $tax->labels->singular_name ) ? (string) $tax->labels->singular_name : (string) $tax->label;
-			$out[ $tax->name ] = $label . ' (' . $tax->name . ')';
+			$label                       = isset( $taxonomy->labels->singular_name ) ? (string) $taxonomy->labels->singular_name : (string) $taxonomy->label;
+			$choices[ $taxonomy->name ] = $label . ' (' . $taxonomy->name . ')';
 		}
+		asort( $choices );
 
-		asort( $out );
-
-		return $out;
+		return $choices;
 	}
 
 	public function sanitize_brand_taxonomy( $value ) {
-		$value = is_string( $value ) ? sanitize_key( $value ) : '';
-		if ( '' === $value ) {
-			return '';
-		}
+		$slug = is_string( $value ) ? sanitize_key( $value ) : '';
 
-		$choices = $this->brand_taxonomy_choices();
-
-		return isset( $choices[ $value ] ) ? $value : '';
+		return ( '' !== $slug && array_key_exists( $slug, $this->brand_taxonomy_choices() ) ) ? $slug : '';
 	}
 
 	public function manual_marka() {
-		return trim( (string) $this->get( 'brand_manual', '' ) );
+		$brand = $this->get( 'brand_manual', '' );
+
+		return trim( (string) $brand );
 	}
 
 	public function row_marka( $marka ) {
-		$marka = trim( (string) $marka );
+		$own = trim( (string) $marka );
+		if ( '' === $own ) {
+			return $this->manual_marka();
+		}
 
-		return '' !== $marka ? $marka : $this->manual_marka();
+		return $own;
 	}
 
 	public function product_marka( $product, $ours = null ) {
-		$manual = $this->manual_marka();
-		$tax    = (string) $this->get( 'brand_taxonomy', '' );
-
-		if ( '' === $tax && '' === $manual ) {
-			$tax = 'product_brand';
+		$shop     = $this->manual_marka();
+		$taxonomy = (string) $this->get( 'brand_taxonomy', '' );
+		if ( '' === $taxonomy && '' === $shop ) {
+			$taxonomy = 'product_brand';
 		}
 
 		if ( ! $product instanceof WC_Product ) {
-			return $manual;
-		}
-		if ( '' === $tax || ! taxonomy_exists( $tax ) ) {
-			return $this->imported_marka( $product, $manual, $ours );
+			return $shop;
 		}
 
-		$ids = array( (int) $product->get_id() );
-		if ( $product->is_type( 'variation' ) ) {
-			$ids[] = (int) $product->get_parent_id();
-		}
-
-		foreach ( $ids as $id ) {
-			if ( $id < 1 ) {
-				continue;
-			}
-
-			$terms = wp_get_post_terms( $id, $tax, array( 'fields' => 'names' ) );
-			if ( is_wp_error( $terms ) || empty( $terms ) ) {
-				continue;
-			}
-
-			$names = array();
-			foreach ( $terms as $term ) {
-				$term = trim( (string) $term );
-				if ( '' !== $term ) {
-					$names[] = $term;
+		if ( '' !== $taxonomy && taxonomy_exists( $taxonomy ) ) {
+			foreach ( self::product_and_parent( $product ) as $id ) {
+				$names = $id > 0 ? wp_get_post_terms( $id, $taxonomy, array( 'fields' => 'names' ) ) : array();
+				if ( is_wp_error( $names ) || ! $names ) {
+					continue;
+				}
+				$found = array_values( array_filter( array_map( 'trim', array_map( 'strval', $names ) ), 'strlen' ) );
+				if ( $found ) {
+					return implode( ', ', $found );
 				}
 			}
+		}
 
-			if ( array() !== $names ) {
-				return implode( ', ', $names );
+		foreach ( self::product_and_parent( $product ) as $n => $id ) {
+			if ( 0 === $n && null !== $ours ) {
+				$imported = trim( (string) $ours );
+			} else {
+				$imported = $id > 0 ? trim( (string) get_post_meta( $id, CX_Sidrena_Feed_Rows::META_MARKA, true ) ) : '';
+			}
+			if ( '' !== $imported ) {
+				return $imported;
 			}
 		}
 
-		return $this->imported_marka( $product, $manual, $ours );
-	}
-
-	private function imported_marka( $product, $fallback, $ours = null ) {
-		$ids = array( (int) $product->get_id() );
-		if ( $product->is_type( 'variation' ) ) {
-			$ids[] = (int) $product->get_parent_id();
-		}
-		foreach ( $ids as $n => $id ) {
-			$marka = 0 === $n && null !== $ours ? trim( (string) $ours ) : ( $id > 0 ? trim( (string) get_post_meta( $id, CX_Sidrena_Feed_Rows::META_MARKA, true ) ) : '' );
-			if ( '' !== $marka ) {
-				return $marka;
-			}
-		}
-
-		return $fallback;
-	}
-
-	public function assign_product_marka( $product, $marka ) {
-		$tax   = (string) $this->get( 'brand_taxonomy', '' );
-		$marka = sanitize_text_field( (string) $marka );
-
-		if ( '' === $tax || '' === $marka || ! taxonomy_exists( $tax ) || ! $product instanceof WC_Product ) {
-			return false;
-		}
-
-		$product_id = $product->is_type( 'variation' ) ? (int) $product->get_parent_id() : (int) $product->get_id();
-		if ( $product_id < 1 ) {
-			return false;
-		}
-
-		$term = term_exists( $marka, $tax );
-		if ( ! $term ) {
-			$term = wp_insert_term( $marka, $tax );
-		}
-
-		if ( is_wp_error( $term ) || empty( $term['term_id'] ) ) {
-			return false;
-		}
-
-		$result = wp_set_object_terms( $product_id, array( (int) $term['term_id'] ), $tax, false );
-
-		return ! is_wp_error( $result );
+		return $shop;
 	}
 
 	public function default_file_address() {
-		$parts = array();
-		foreach ( array( 'woocommerce_store_address', 'woocommerce_store_address_2', 'woocommerce_store_postcode', 'woocommerce_store_city' ) as $key ) {
-			$value = trim( (string) get_option( $key, '' ) );
-			if ( '' !== $value ) {
-				$parts[] = $value;
+		$address = array();
+		foreach ( array( 'woocommerce_store_address', 'woocommerce_store_address_2', 'woocommerce_store_postcode', 'woocommerce_store_city' ) as $option ) {
+			$part = trim( (string) get_option( $option, '' ) );
+			if ( '' !== $part ) {
+				$address[] = $part;
 			}
 		}
-
-		if ( array() !== $parts ) {
-			return implode( ' ', $parts );
+		if ( $address ) {
+			return implode( ' ', $address );
 		}
 
-		$host = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
+		$site_host = wp_parse_url( home_url( '/' ), PHP_URL_HOST );
+		$site_host = (string) $site_host;
 
-		return '' !== $host ? $host : 'webshop';
+		return '' === $site_host ? 'webshop' : $site_host;
 	}
 
 	public function sanitize_file_token( $value, $fallback = 'WEBSHOP' ) {
-		$value = is_string( $value ) || is_numeric( $value ) ? (string) $value : '';
-		$value = remove_accents( $value );
-		$value = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $value, 'UTF-8' ) : strtoupper( $value );
-		$value = preg_replace( '/[^A-Z0-9]/', '', $value );
+		$text  = remove_accents( ( is_string( $value ) || is_numeric( $value ) ) ? (string) $value : '' );
+		$upper = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $text, 'UTF-8' ) : strtoupper( $text );
+		$token = preg_replace( '/[^A-Z0-9]/', '', $upper );
 
-		return ( is_string( $value ) && '' !== $value ) ? $value : $fallback;
-	}
-
-	public function sanitize_file_code( $value, $width = 3, $fallback = '001' ) {
-		$token = $this->sanitize_file_token( $value, '' );
-		if ( '' === $token ) {
-			$token = $fallback;
-		}
-
-		if ( ctype_digit( $token ) ) {
-			return str_pad( $token, $width, '0', STR_PAD_LEFT );
-		}
-
-		return $token;
+		return ( is_string( $token ) && '' !== $token ) ? $token : $fallback;
 	}
 
 	public function sanitize_pohrana( $value ) {
-		$n = absint( $value );
-
-		return $n > 0 ? $n : 1;
+		return max( 1, absint( $value ) );
 	}
 
 	public function sanitize_keep_days( $value ) {
 		if ( ! is_numeric( $value ) ) {
 			return self::KEEP_DAYS_DEFAULT;
 		}
-		$n = (int) $value;
-		if ( 0 === $n ) {
-			return 0;
-		}
 
-		return min( max( $n, self::KEEP_DAYS_MIN ), 36525 );
+		$days = (int) $value;
+
+		return 0 === $days ? 0 : min( max( $days, self::KEEP_DAYS_MIN ), self::$keep_days_max );
 	}
 
 	public function get_i18n_value( $key, $lang ) {
-		$i18n = $this->get( 'i18n' );
-		if ( ! is_array( $i18n ) || empty( $i18n[ $key ] ) || ! is_array( $i18n[ $key ] ) ) {
-			return '';
-		}
+		$stored = $this->get( 'i18n' );
+		$texts  = is_array( $stored ) && ! empty( $stored[ $key ] ) && is_array( $stored[ $key ] ) ? $stored[ $key ] : array();
+		$code   = (string) $lang;
 
-		$lang = (string) $lang;
-		if ( isset( $i18n[ $key ][ $lang ] ) && is_string( $i18n[ $key ][ $lang ] ) ) {
-			return trim( $i18n[ $key ][ $lang ] );
-		}
-
-		return '';
+		return isset( $texts[ $code ] ) && is_string( $texts[ $code ] ) ? trim( $texts[ $code ] ) : '';
 	}
 
 	public static function strip_date_from_prefix( $prefix ) {
-		$prefix = preg_replace( '/\s*\(\s*\d{1,2}\.\d{1,2}\.\d{4}\.?\s*\)\s*/', '', $prefix );
-		$prefix = preg_replace( '/\s*:\s*\d{1,2}\.\d{1,2}\.\d{4}\.?\s*/', '', $prefix );
-		$prefix = preg_replace( '/\s+\d{1,2}\.\d{1,2}\.\d{4}\.?\s*/', ' ', $prefix );
-		$prefix = is_string( $prefix ) ? trim( preg_replace( '/\s+/', ' ', $prefix ) ) : '';
+		$date  = '\d{1,2}\.\d{1,2}\.\d{4}\.?';
+		$words = preg_replace(
+			array( '/\s*\(\s*' . $date . '\s*\)\s*/', '/\s*:\s*' . $date . '\s*/', '/\s+' . $date . '\s*/' ),
+			array( '', '', ' ' ),
+			$prefix
+		);
 
-		return $prefix;
-	}
-
-	public function get_preview_label() {
-		$prefix = $this->prefix_words( true );
-		$date   = trim( (string) $this->get( 'default_date' ) );
-		if ( '' === $date ) {
-			return $prefix;
-		}
-
-		return $this->format_prefix_with_date( $prefix, rtrim( $date, '.' ) . '.' );
+		return is_string( $words ) ? trim( preg_replace( '/\s+/', ' ', $words ) ) : '';
 	}
 
 	public function preview_separator( $stored_only = true ) {
-		return '' === $this->prefix_words( $stored_only ) ? ' ' : ': ';
+		$words = $this->prefix_words( $stored_only );
+
+		return '' === $words ? ' ' : ': ';
 	}
 
 	public static function is_generic_prefix( $prefix ) {
-		$prefix = trim( (string) $prefix );
-
-		return in_array( $prefix, array( self::GENERIC_PREFIX, self::GENERIC_PREFIX . ' na' ), true );
+		return in_array( trim( (string) $prefix ), array( self::GENERIC_PREFIX, self::GENERIC_PREFIX . ' na' ), true );
 	}
 
 	public static function bazna_replacement( $prefix ) {
-		$prefix = trim( (string) $prefix );
-		if ( preg_match( '/\bna$/iu', $prefix ) ) {
-			return self::DEFAULT_PREFIX . ' na';
-		}
-
-		return self::DEFAULT_PREFIX;
+		return 1 === preg_match( '/\bna$/iu', trim( (string) $prefix ) ) ? self::DEFAULT_PREFIX . ' na' : self::DEFAULT_PREFIX;
 	}
 
 	public function apply_bazna_prefix() {
-		$all  = $this->all();
-		$i18n = ( isset( $all['i18n'] ) && is_array( $all['i18n'] ) ) ? $all['i18n'] : array();
+		$current    = $this->all();
+		$translated = isset( $current['i18n'] ) && is_array( $current['i18n'] ) ? $current['i18n'] : array();
 
-		if ( isset( $i18n['prefix'] ) && is_array( $i18n['prefix'] ) ) {
-			foreach ( $i18n['prefix'] as $lang => $value ) {
-				if ( self::is_generic_prefix( $value ) ) {
-					$i18n['prefix'][ $lang ] = self::bazna_replacement( $value );
+		if ( isset( $translated['prefix'] ) && is_array( $translated['prefix'] ) ) {
+			foreach ( $translated['prefix'] as $lang => $label ) {
+				if ( self::is_generic_prefix( $label ) ) {
+					$translated['prefix'][ $lang ] = self::bazna_replacement( $label );
 				}
 			}
 		}
 
-		$this->save(
-			array(
-				'prefix' => self::bazna_replacement( isset( $all['prefix'] ) ? $all['prefix'] : '' ),
-				'i18n'   => $i18n,
-			)
+		$own     = isset( $current['prefix'] ) ? $current['prefix'] : '';
+		$changes = array(
+			'prefix' => self::bazna_replacement( $own ),
+			'i18n'   => $translated,
 		);
+		$this->save( $changes );
 	}
 
 	public function prefix_words( $stored_only = false ) {
-		$raw    = $stored_only ? (string) $this->get( 'prefix' ) : $this->get_translated( 'prefix' );
-		$prefix = self::strip_date_from_prefix( $raw );
-		if ( '' === $prefix && 'plain' !== $this->get( 'date_style' ) ) {
-			$prefix = $stored_only ? self::DEFAULT_PREFIX : __( 'Bazna cijena', 'cx-sidrena' );
+		$words = self::strip_date_from_prefix( $stored_only ? (string) $this->get( 'prefix' ) : $this->get_translated( 'prefix' ) );
+		if ( '' !== $words || 'plain' === $this->get( 'date_style' ) ) {
+			return $words;
 		}
 
-		return $prefix;
+		return $stored_only ? self::DEFAULT_PREFIX : __( 'Bazna cijena', 'cx-sidrena' );
 	}
 
 	public function format_prefix_with_date( $prefix, $date ) {
-		$prefix = trim( (string) $prefix );
-		$date   = CX_Sidrena_Money::customer_date( $date );
+		$words = trim( (string) $prefix );
+		$when  = CX_Sidrena_Money::customer_date( $date );
 
-		if ( '' === $date ) {
-			return $prefix;
+		if ( '' === $when ) {
+			return $words;
+		}
+		if ( 'plain' !== $this->get( 'date_style' ) ) {
+			return $words . ' (' . $when . ')';
 		}
 
-		if ( '' === $prefix && 'plain' === $this->get( 'date_style' ) ) {
-			return $date;
-		}
-
-		if ( 'plain' === $this->get( 'date_style' ) ) {
-			return $prefix . ' ' . $date;
-		}
-
-		return $prefix . ' (' . $date . ')';
+		return '' === $words ? $when : $words . ' ' . $when;
 	}
 
-	private function sanitize_i18n( $raw ) {
-		$out = array(
-			'prefix'  => array(),
-			'tooltip' => array(),
-		);
-
-		if ( ! is_array( $raw ) ) {
-			return $out;
+	private static function bring_up_to_date( array $rec ) {
+		if ( isset( $rec['prefix'] ) ) {
+			$words = self::strip_date_from_prefix( (string) $rec['prefix'] );
+			if ( $rec['prefix'] !== $words ) {
+				$rec['prefix'] = '' === $words ? self::LABEL_PREFIX : $words;
+			}
 		}
 
-		$default_lang = class_exists( 'CX_Sidrena_I18n' ) ? CX_Sidrena_I18n::instance()->get_default_language() : '';
+		$retire = static function ( $text ) {
+			return self::PREVIOUS_TOOLTIP === $text ? self::OLD_DEFAULT_TOOLTIP : $text;
+		};
+		if ( isset( $rec['tooltip'] ) ) {
+			$rec['tooltip'] = $retire( $rec['tooltip'] );
+		}
+		if ( is_array( $rec['i18n']['tooltip'] ?? null ) ) {
+			$rec['i18n']['tooltip'] = array_map( $retire, $rec['i18n']['tooltip'] );
+		}
 
-		foreach ( array( 'prefix', 'tooltip' ) as $key ) {
-			if ( empty( $raw[ $key ] ) || ! is_array( $raw[ $key ] ) ) {
-				continue;
+		if ( 'na' === ( $rec['date_style'] ?? null ) ) {
+			$rec['date_style'] = 'plain';
+			$label             = trim( (string) ( $rec['prefix'] ?? '' ) );
+			if ( '' !== $label && 1 !== preg_match( '/\bna$/iu', $label ) ) {
+				$rec['prefix'] = $label . ' na';
 			}
+		}
 
-			foreach ( $raw[ $key ] as $lang => $value ) {
-				$lang = strtolower( preg_replace( '/[^a-zA-Z0-9_-]/', '', (string) $lang ) );
-				if ( '' === $lang || $lang === $default_lang ) {
+		return $rec;
+	}
+
+	private function clean( $key, $value, $default ) {
+		if ( in_array( $key, self::$switches, true ) ) {
+			return 'yes' === $value ? 'yes' : 'no';
+		}
+
+		switch ( $key ) {
+			case 'prefix':
+				return null === $value ? $default : self::strip_date_from_prefix( sanitize_text_field( $value ) );
+			case 'tooltip':
+				return null === $value ? $default : sanitize_textarea_field( $value );
+			case 'default_date':
+				$date = null === $value ? '' : sanitize_text_field( $value );
+				return '' === $date ? $default : $date;
+			case 'date_style':
+				return $this->date_style( null === $value ? $default : $value );
+			case 'export_format':
+				return $this->format( null === $value ? $default : $value );
+			case 'file_oblik':
+				return $this->sanitize_file_part( null === $value ? $default : $value, $default );
+			case 'file_adresa':
+			case 'brand_manual':
+				return sanitize_text_field( null === $value ? '' : $value );
+			case 'file_oznaka':
+				return $this->webshop_code( null === $value ? $default : $value );
+			case 'file_pohrana':
+				return $this->sanitize_pohrana( null === $value ? $default : $value );
+			case 'brand_taxonomy':
+				return $this->sanitize_brand_taxonomy( null === $value ? '' : $value );
+			case 'public_cjenik':
+				return 'yes';
+			case 'cjenik_link':
+				return 'no' === $value ? 'no' : 'yes';
+			case 'discount_badge':
+				return in_array( $value, array( 'percent', 'akcija', 'hide' ), true ) ? $value : '';
+			case 'archive_keep_days':
+				return $this->sanitize_keep_days( null === $value ? $default : $value );
+			case 'i18n':
+				return $this->translations( $value );
+			case 'line_color':
+				return self::sanitize_line_color( null === $value ? '' : $value );
+		}
+
+		return $default;
+	}
+
+	private function webshop_code( $value ) {
+		$code  = $this->normalize_oznaka( $value );
+		$code  = $code ? $code : '001';
+		$saved = $this->normalize_oznaka( (string) $this->get( 'file_oznaka', '001' ) );
+		$saved = $saved ? $saved : '001';
+		if ( strtoupper( $code ) === strtoupper( $saved ) || ! class_exists( 'CX_Sidrena_Poslovnice' ) ) {
+			return $code;
+		}
+
+		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $place ) {
+			if ( strtoupper( (string) $place['oznaka'] ) === strtoupper( $code ) ) {
+				return $saved;
+			}
+		}
+
+		return $code;
+	}
+
+	private function translations( $given ) {
+		$by_key = array_fill_keys( array( 'prefix', 'tooltip' ), array() );
+		if ( ! is_array( $given ) ) {
+			return $by_key;
+		}
+
+		$site = class_exists( 'CX_Sidrena_I18n' ) ? CX_Sidrena_I18n::instance()->get_default_language() : '';
+		foreach ( array_keys( $by_key ) as $key ) {
+			$texts = isset( $given[ $key ] ) && is_array( $given[ $key ] ) ? $given[ $key ] : array();
+			foreach ( $texts as $lang => $text ) {
+				$code = strtolower( preg_replace( '/[^a-zA-Z0-9_-]/', '', (string) $lang ) );
+				if ( '' === $code || $code === $site ) {
 					continue;
 				}
-
-				if ( 'prefix' === $key ) {
-					$out[ $key ][ $lang ] = self::strip_date_from_prefix( sanitize_text_field( (string) $value ) );
-				} else {
-					$out[ $key ][ $lang ] = sanitize_textarea_field( (string) $value );
-				}
+				$by_key[ $key ][ $code ] = 'prefix' === $key
+					? self::strip_date_from_prefix( sanitize_text_field( (string) $text ) )
+					: sanitize_textarea_field( (string) $text );
 			}
 		}
 
-		return $out;
+		return $by_key;
 	}
 
-	private function sanitize_date_style( $style ) {
-		$style = is_string( $style ) ? $style : '';
-		if ( 'na' === $style ) {
-			return 'plain';
-		}
-
-		return in_array( $style, array( 'parens', 'plain' ), true ) ? $style : 'parens';
+	private function date_style( $style ) {
+		return ( 'na' === $style || 'plain' === $style ) ? 'plain' : 'parens';
 	}
 
-	private function sanitize_format( $value ) {
-		$value = is_string( $value ) ? strtolower( $value ) : '';
+	private function format( $value ) {
+		return ( is_string( $value ) && 'csv' === strtolower( $value ) ) ? 'csv' : 'xml';
+	}
 
-		return 'csv' === $value ? 'csv' : 'xml';
+	private function is_on( $key ) {
+		return 'yes' === $this->get( $key );
+	}
+
+	private static function legal_answer( $status, $value, $reason ) {
+		return array(
+			'status' => $status,
+			'value'  => $value,
+			'reason' => $reason,
+		);
+	}
+
+	private static function product_and_parent( $product ) {
+		$own = (int) $product->get_id();
+
+		return $product->is_type( 'variation' ) ? array( $own, (int) $product->get_parent_id() ) : array( $own );
 	}
 }

@@ -8,6 +8,7 @@
 		".wc-block-shopper-list-item, .widget_shopping_cart, .woocommerce-mini-cart, .cart_list, .woocommerce-cart-form, " +
 		".cart_totals, #order_review, .woocommerce-checkout-review-order";
 	var NOT_MAIN = "dialog, [role='dialog'], [aria-modal='true'], header, footer, [role='banner'], [role='contentinfo']";
+	var NAV = ".wd-products-nav, .detail-nav-summary";
 
 	function parseRgb(value) {
 		var m = /rgba?\(([^)]+)\)/.exec(value || "");
@@ -78,25 +79,60 @@
 		if (!nodes.length) {
 			return;
 		}
-		var text = config().ownColor ? null : parseRgb(
+		var text = textColour();
+		Array.prototype.forEach.call(nodes, function (el) {
+			if (text && !el.getClientRects().length && checkWhenShown(el)) {
+				return;
+			}
+			checkLine(el, text);
+		});
+	}
+
+	function textColour() {
+		return frontData().ownColor ? null : parseRgb(
 			window.getComputedStyle(document.documentElement).getPropertyValue("--cx-sidrena-text")
 		);
-		Array.prototype.forEach.call(nodes, function (el) {
-			el.classList.add("cx-sidrena-checked");
-			if (!text) {
-				return;
-			}
-			var bg = backgroundOf(el);
-			if (contrast(over(text, 0.75 * text.a, bg), bg) >= 4.5) {
-				return;
-			}
-			var full = over(text, text.a, bg);
-			if (contrast(full, bg) >= 4.5) {
-				el.classList.add("cx-sidrena-solid");
-				return;
-			}
-			el.style.setProperty("color", pulled(full, bg), "important");
-		});
+	}
+
+	function checkLine(el, text) {
+		el.classList.add("cx-sidrena-checked");
+		if (!text) {
+			return;
+		}
+		var bg = backgroundOf(el);
+		if (contrast(over(text, 0.75 * text.a, bg), bg) >= 4.5) {
+			return;
+		}
+		var full = over(text, text.a, bg);
+		if (contrast(full, bg) >= 4.5) {
+			el.classList.add("cx-sidrena-solid");
+			return;
+		}
+		el.style.setProperty("color", pulled(full, bg), "important");
+	}
+
+	var shownObserver = null;
+
+	function checkWhenShown(el) {
+		if (typeof IntersectionObserver === "undefined") {
+			return false;
+		}
+		if (!shownObserver) {
+			shownObserver = new IntersectionObserver(function (entries) {
+				entries.forEach(function (entry) {
+					var line = entry.target;
+					if (!entry.isIntersecting || !line.getClientRects().length) {
+						return;
+					}
+					shownObserver.unobserve(line);
+					if (!line.classList.contains("cx-sidrena-checked")) {
+						checkLine(line, textColour());
+					}
+				});
+			});
+		}
+		shownObserver.observe(el);
+		return true;
 	}
 
 	function textBox(el) {
@@ -142,102 +178,93 @@
 		});
 	}
 
-	function config() {
-		return typeof sidrenaCijenaFront !== "undefined" ? sidrenaCijenaFront : {};
+	function frontData() {
+		if (typeof sidrenaCijenaFront === "undefined") {
+			return {};
+		}
+		return sidrenaCijenaFront;
 	}
 
-	function sidrenaHtml() {
-		return config().html || "";
+	function pageLine() {
+		var line = frontData().line;
+		var html = line && typeof line.html === "string" ? line.html : "";
+		return html ? html : "";
 	}
 
-	function scope($form) {
-		return $form.closest(".product, .summary, li.product");
+	function scope($f) {
+		return $f.closest(".product, .summary, li.product");
 	}
 
-	function stripLegacyIcon() {
-		document.querySelectorAll(".sidrena-cijena__icon").forEach(function (el) {
-			el.remove();
-		});
-
-		document.querySelectorAll(".sidrena-cijena__info").forEach(function (info) {
-			var tooltip = info.querySelector(".sidrena-cijena__tooltip");
-			var parent = info.parentNode;
-			if (tooltip && parent) {
-				parent.appendChild(tooltip);
-				parent.classList.add("sidrena-cijena--has-tooltip");
+	function dropOldIcon() {
+		var i;
+		var icons = document.querySelectorAll(".sidrena-cijena__icon");
+		for (i = 0; i < icons.length; i++) {
+			icons[i].remove();
+		}
+		var infos = document.querySelectorAll(".sidrena-cijena__info");
+		for (i = 0; i < infos.length; i++) {
+			var holder = infos[i].parentNode;
+			var tip = infos[i].querySelector(".sidrena-cijena__tooltip");
+			if (holder && tip) {
+				holder.appendChild(tip);
+				holder.classList.add("sidrena-cijena--has-tooltip");
 			}
-			info.remove();
-		});
+			infos[i].remove();
+		}
 	}
 
-	function isNestedPrice(el) {
-		if (!el || !el.classList || !el.classList.contains("price")) {
-			return false;
+	function insidePrice(el) {
+		if (el && el.classList && el.classList.contains("price")) {
+			var up = el.parentElement;
+			return Boolean(up && up.closest && up.closest(".price"));
 		}
-
-		var parent = el.parentElement;
-		return !!(parent && parent.closest && parent.closest(".price"));
-	}
-
-	function alreadyHasSidrena(el) {
-		if (!el) {
-			return true;
-		}
-
-		if (el.querySelector(".sidrena-cijena")) {
-			return true;
-		}
-
-		var outer = el.closest && el.closest("p.price, .price");
-		if (outer && outer !== el && outer.querySelector(".sidrena-cijena")) {
-			return true;
-		}
-
-		var next = el.nextElementSibling;
-		if (next && next.classList.contains("bazna-najniza30")) {
-			next = next.nextElementSibling;
-		}
-		if (next && next.classList.contains("sidrena-cijena")) {
-			return true;
-		}
-
 		return false;
 	}
 
-	function insertSidrena(el, html) {
-		var lowest = el.querySelector(".lowest_price");
-		var actual = el.querySelector(".actual_price");
-
-		if (lowest && el.contains(lowest)) {
-			var before = el.innerHTML.slice(0, el.innerHTML.toLowerCase().indexOf("lowest_price"));
-			if (
-				before.indexOf("woocommerce-Price-amount") !== -1 ||
-				before.indexOf("<ins") !== -1 ||
-				before.indexOf("<del") !== -1 ||
-				before.indexOf("actual_price") !== -1
-			) {
-				lowest.insertAdjacentHTML("beforebegin", html);
-				return;
-			}
+	function hasLineAlready(el) {
+		if (!el || el.querySelector(".sidrena-cijena")) {
+			return true;
+		}
+		var wrap = el.closest ? el.closest("p.price, .price") : null;
+		if (wrap && wrap !== el && wrap.querySelector(".sidrena-cijena")) {
+			return true;
 		}
 
-		if (actual) {
-			actual.insertAdjacentHTML("afterend", html);
-			return;
+		var sib = el.nextElementSibling;
+		if (sib && sib.classList.contains("bazna-najniza30")) {
+			sib = sib.nextElementSibling;
 		}
-
-		el.insertAdjacentHTML("beforeend", html);
+		return !!sib && sib.classList.contains("sidrena-cijena");
 	}
 
-	function dedupeIn(root) {
-		if (!root) {
-			return;
+	function placeLine(el, html) {
+		var target = el;
+		var where = "beforeend";
+		var act = el.querySelector(".actual_price");
+		if (act) {
+			target = act;
+			where = "afterend";
 		}
+		var low = el.querySelector(".lowest_price");
+		if (low && el.contains(low)) {
+			var markup = el.innerHTML;
+			var head = markup.slice(0, markup.toLowerCase().indexOf("lowest_price"));
+			var priced = ["woocommerce-Price-amount", "<ins", "<del", "actual_price"].some(function (mark) {
+				return head.indexOf(mark) !== -1;
+			});
+			if (priced) {
+				target = low;
+				where = "beforebegin";
+			}
+		}
+		target.insertAdjacentHTML(where, html);
+	}
 
-		var nodes = root.querySelectorAll(".sidrena-cijena");
-		for (var i = 1; i < nodes.length; i++) {
-			nodes[i].remove();
-		}
+	function keepFirstLine(root) {
+		var extra = root ? Array.prototype.slice.call(root.querySelectorAll(".sidrena-cijena"), 1) : [];
+		extra.forEach(function (node) {
+			node.remove();
+		});
 	}
 
 	function namedProduct(el) {
@@ -280,7 +307,7 @@
 	}
 
 	function isPageProductPrice(el) {
-		var id = parseInt(config().productId, 10) || 0;
+		var id = parseInt(frontData().productId, 10) || 0;
 		if (!id || !el.closest || el.closest(CARDS) || el.closest(CARTS)) {
 			return false;
 		}
@@ -297,97 +324,89 @@
 		return !el.closest(NOT_MAIN) && !inFixedLayer(el);
 	}
 
-	function injectInto(el) {
-		var html = sidrenaHtml();
-		if (!html || !el || !isPageProductPrice(el)) {
+	function putPageLine(el) {
+		var html = pageLine();
+		var skip = !html || !el || !isPageProductPrice(el) ||
+			(el.classList.contains("elementor-widget-container") && !!el.querySelector(".price")) ||
+			insidePrice(el);
+		if (skip) {
 			return;
 		}
-
-		if (
-			el.classList.contains("elementor-widget-container") &&
-			el.querySelector(".price")
-		) {
-			return;
+		var fresh = !hasLineAlready(el);
+		if (fresh) {
+			placeLine(el, html);
 		}
-
-		if (isNestedPrice(el)) {
-			return;
+		keepFirstLine(el);
+		if (fresh) {
+			dropOldIcon();
 		}
-
-		if (alreadyHasSidrena(el)) {
-			dedupeIn(el);
-			return;
-		}
-
-		insertSidrena(el, html);
-		dedupeIn(el);
-		stripLegacyIcon();
 	}
 
-	function injectBuilderPrices() {
-		var html = sidrenaHtml();
-		var selectors = config().selectors || [];
-		if (!html || !selectors.length) {
+	function addPageLines() {
+		var html = pageLine();
+		var selectors = frontData().selectors || [];
+		if (!selectors.length || !html) {
 			return;
 		}
-
-		selectors.forEach(function (selector) {
+		selectors.forEach(function (sel) {
 			try {
-				document.querySelectorAll(selector).forEach(injectInto);
+				var hits = document.querySelectorAll(sel);
+				for (var i = 0; i < hits.length; i++) {
+					putPageLine(hits[i]);
+				}
 			} catch (e) {
 			}
 		});
 	}
 
-	function watchBuilderPrices() {
-		var roots = config().watchRoots || [];
-		if (!roots.length || typeof MutationObserver === "undefined") {
+	function watchPagePrices() {
+		var roots = frontData().watchRoots || [];
+		if (typeof MutationObserver === "undefined" || !roots.length) {
 			return;
 		}
 
-		var watched = [];
-		var debounceTimer = null;
-		var running = false;
+		var opts = { childList: true, subtree: true };
+		var state = { pairs: [], timer: null, busy: false };
 
-		function connectAll() {
-			watched.forEach(function (entry) {
-				entry.observer.observe(entry.root, { childList: true, subtree: true });
-			});
+		function observeAll() {
+			for (var i = 0; i < state.pairs.length; i++) {
+				state.pairs[i][0].observe(state.pairs[i][1], opts);
+			}
 		}
 
-		function disconnectAll() {
-			watched.forEach(function (entry) {
-				entry.observer.disconnect();
-			});
+		function stopAll() {
+			for (var i = 0; i < state.pairs.length; i++) {
+				state.pairs[i][0].disconnect();
+			}
 		}
 
-		function runInject() {
-			if (running) {
+		function passOnce() {
+			if (state.busy) {
 				return;
 			}
-
-			running = true;
-			disconnectAll();
+			state.busy = true;
+			stopAll();
 			try {
-				injectBuilderPrices();
+				addPageLines();
 				ensureContrast();
 			} finally {
-				connectAll();
-				running = false;
+				observeAll();
+				state.busy = false;
 			}
 		}
 
-		function scheduleRun() {
-			clearTimeout(debounceTimer);
-			debounceTimer = setTimeout(runInject, 150);
+		function later() {
+			clearTimeout(state.timer);
+			state.timer = setTimeout(passOnce, 150);
 		}
 
-		roots.forEach(function (selector) {
-			document.querySelectorAll(selector).forEach(function (root) {
-				var observer = new MutationObserver(scheduleRun);
-				observer.observe(root, { childList: true, subtree: true });
-				watched.push({ observer: observer, root: root });
-			});
+		roots.forEach(function (sel) {
+			var found = document.querySelectorAll(sel);
+			for (var i = 0; i < found.length; i++) {
+				var mo = new MutationObserver(later);
+				mo.observe(found[i], opts);
+				state.pairs.push([mo, found[i]]);
+			}
 		});
 	}
 
@@ -453,10 +472,12 @@
 		return (text || el).textContent.replace(/\s+/g, " ").trim();
 	}
 
+	function parentOwn() {
+		return !$(this).closest(CARDS + ", " + NAV + ", .woocommerce-variation-price").length;
+	}
+
 	function parentPrice($form) {
-		return scope($form).find(".price, .wp-block-woocommerce-product-price").filter(function () {
-			return !$(this).closest(CARDS + ", .woocommerce-variation-price").length;
-		}).first();
+		return scope($form).find(".price, .wp-block-woocommerce-product-price").filter(parentOwn).first();
 	}
 
 	function restoreInPlace($form) {
@@ -479,9 +500,7 @@
 		}
 		$line.addClass("sidrena-cijena--chosen");
 
-		var $parentLine = scope($form).find(".sidrena-cijena--variable").filter(function () {
-			return !$(this).closest(CARDS + ", .woocommerce-variation-price").length;
-		}).first();
+		var $parentLine = scope($form).find(".sidrena-cijena--variable").filter(parentOwn).first();
 		if ($parentLine.length) {
 			if (lineText($parentLine.get(0)) !== lineText($line.get(0))) {
 				$parentLine.data("cxSidrenaParent", $parentLine.get(0).innerHTML).addClass("sidrena-cijena--swapped");
@@ -504,6 +523,48 @@
 		ensureContrast(scope($form).get(0));
 	}
 
+	var REPEAT_HIDDEN = "cx-sidrena-repeat-hidden";
+
+	function shown(el) {
+		return !!el && el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== "hidden";
+	}
+
+	function parentPriceShown($form) {
+		var $price = parentPrice($form);
+		if (!$price.length || !shown($price.get(0))) {
+			return false;
+		}
+		return $price.find(".woocommerce-Price-amount").filter(function () {
+			return !$(this).closest(".sidrena-cijena, .bazna-najniza30, .cx-sidrena-jm").length && shown(this);
+		}).length > 0;
+	}
+
+	function hideRepeatedPrice($variationPrice) {
+		$variationPrice.each(function () {
+			if (!$(this).hasClass(REPEAT_HIDDEN)) {
+				$(this).data("cxSidrenaDisplay", [this.style.getPropertyValue("display"), this.style.getPropertyPriority("display")]);
+				$(this).addClass(REPEAT_HIDDEN);
+			}
+			this.style.setProperty("display", "none", "important");
+		});
+	}
+
+	function restoreRepeatedPrice($form) {
+		$form.find("." + REPEAT_HIDDEN).each(function () {
+			var was = $(this).data("cxSidrenaDisplay") || ["", ""];
+			if (was[0]) {
+				this.style.setProperty("display", was[0], was[1]);
+			} else {
+				this.style.removeProperty("display");
+			}
+			$(this).removeClass(REPEAT_HIDDEN);
+		});
+	}
+
+	function sizeHasPrice($variationPrice) {
+		return $variationPrice.not("." + REPEAT_HIDDEN).find(".price").length > 0;
+	}
+
 	function restoreN30($form) {
 		scope($form).find(".bazna-najniza30--swapped").each(function () {
 			this.innerHTML = $(this).data("cxSidrenaN30");
@@ -513,14 +574,12 @@
 
 	function applyVariationN30($form, variation) {
 		restoreN30($form);
-		var $variationPrice = $form.find(".woocommerce-variation-price");
-		if (!variation || !variation.cx_n30_html || $variationPrice.find(".price").length) {
+		var $variationPrice = $(".woocommerce-variation-price", $form);
+		if (!variation || !variation.cx_n30_html || sizeHasPrice($variationPrice)) {
 			return;
 		}
 		var $line = $(variation.cx_n30_html).filter(".bazna-najniza30").first();
-		var $parentLine = scope($form).find(".bazna-najniza30--variable").filter(function () {
-			return !$(this).closest(CARDS + ", .woocommerce-variation-price").length;
-		}).first();
+		var $parentLine = scope($form).find(".bazna-najniza30--variable").filter(parentOwn).first();
 		if (!$line.length || !$parentLine.length || $parentLine.get(0).innerHTML === $line.get(0).innerHTML) {
 			return;
 		}
@@ -534,8 +593,8 @@
 
 	function applyVariationUnit($form, variation) {
 		restoreUnit($form);
-		var $variationPrice = $form.find(".woocommerce-variation-price");
-		if (!variation || !variation.cx_jm_html || $variationPrice.find(".price").length) {
+		var $variationPrice = $(".woocommerce-variation-price", $form);
+		if (!variation || !variation.cx_jm_html || sizeHasPrice($variationPrice)) {
 			return;
 		}
 		var $line = $(variation.cx_jm_html).filter(".cx-sidrena-jm").first();
@@ -559,54 +618,63 @@
 		ensureContrast(scope($form).get(0));
 	}
 
-	function applyVariationSidrena($form, variation) {
-		var $variationPrice = $form.find(".woocommerce-variation-price");
-		if (!variation) {
+	function applyVariationSidrena($f, size) {
+		if (!size) {
 			return;
 		}
+		var $box = $f.find(".woocommerce-variation-price");
+		restoreRepeatedPrice($f);
 
-		if (variation.sidrena_cijena_inplace) {
-			$variationPrice.find(".sidrena-cijena").remove();
-			applyInPlace($form, variation);
-			applyVariationN30($form, variation);
-			applyVariationUnit($form, variation);
-			tieCaptions(scope($form).get(0));
-			return;
-		}
-		restoreInPlace($form);
-		if (!$variationPrice.length) {
-			applyVariationN30($form, variation);
-			applyVariationUnit($form, variation);
-			return;
-		}
-
-		if (variation.sidrena_cijena_html) {
-			if (!$variationPrice.find(".sidrena-cijena").length) {
-				var $lowest = $variationPrice.find(".lowest_price").first();
-				var $sizePrice = $variationPrice.children(".price").first();
-				if ($lowest.length) {
-					$lowest.before(variation.sidrena_cijena_html);
-				} else if ($sizePrice.length) {
-					$sizePrice.append(variation.sidrena_cijena_html);
+		var mode = "box";
+		if (size.sidrena_cijena_inplace) {
+			mode = "inplace";
+			if ($box.find(".price").length) {
+				if (parentPriceShown($f)) {
+					hideRepeatedPrice($box);
 				} else {
-					$variationPrice.append(variation.sidrena_cijena_html);
+					mode = "box-keep";
 				}
 			}
-
-			dedupeIn($variationPrice.get(0));
 		}
 
-		if ($variationPrice.find(".sidrena-cijena").length) {
-			scope($form).find(".sidrena-cijena--variable").hide();
+		if (mode === "inplace") {
+			$box.find(".sidrena-cijena").remove();
+			applyInPlace($f, size);
+		} else {
+			restoreInPlace($f);
 		}
-		if ($variationPrice.find(".bazna-najniza30").length) {
-			scope($form).find(".bazna-najniza30--variable").hide();
-		}
-		applyVariationN30($form, variation);
-		applyVariationUnit($form, variation);
 
-		ensureContrast($variationPrice.get(0));
-		tieCaptions(scope($form).get(0));
+		var boxed = mode !== "inplace" && $box.length > 0;
+		if (boxed && size.sidrena_cijena_html) {
+			if ($box.find(".sidrena-cijena").length === 0) {
+				var $at = $box.find(".lowest_price").first();
+				if ($at.length > 0) {
+					$at.before(size.sidrena_cijena_html);
+				} else {
+					$at = $box.children(".price").first();
+					($at.length > 0 ? $at : $box).append(size.sidrena_cijena_html);
+				}
+			}
+			keepFirstLine($box.get(0));
+		}
+
+		if (boxed && mode === "box") {
+			if ($box.find(".sidrena-cijena").length > 0) {
+				scope($f).find(".sidrena-cijena--variable").hide();
+			}
+			if ($box.find(".bazna-najniza30").length > 0) {
+				scope($f).find(".bazna-najniza30--variable").hide();
+			}
+		}
+
+		applyVariationN30($f, size);
+		applyVariationUnit($f, size);
+		if (boxed) {
+			ensureContrast($box.get(0));
+		}
+		if (boxed || mode === "inplace") {
+			tieCaptions(scope($f).get(0));
+		}
 	}
 
 	function clearBottomBars() {
@@ -633,13 +701,41 @@
 		link.style.marginBottom = cover > 0 ? Math.ceil(cover) + "px" : "";
 	}
 
+	function followStickyBar() {
+		var bar = document.querySelector(".sticky-add-to-cart");
+		if (!bar || typeof ResizeObserver === "undefined" || !bar.querySelector(".sticky-add-to-cart__product > .bazna-najniza30")) {
+			return;
+		}
+		var body = document.body;
+		var own = body.style.getPropertyValue("padding-bottom");
+		var ownPriority = body.style.getPropertyPriority("padding-bottom");
+		var set = false;
+		new ResizeObserver(function () {
+			if (set) {
+				body.style.setProperty("padding-bottom", own, ownPriority);
+				set = false;
+			}
+			if (!bar.classList.contains("sticky-add-to-cart--active")) {
+				return;
+			}
+			var need = Math.ceil(bar.getBoundingClientRect().height);
+			if (need > parseFloat(getComputedStyle(body).paddingBottom)) {
+				body.style.setProperty("padding-bottom", need + 2 + "px");
+				set = true;
+			}
+		}).observe(bar);
+	}
+
 	$(function () {
-		stripLegacyIcon();
+		dropOldIcon();
+
 		clearBottomBars();
 		$(window).on("load", clearBottomBars);
-		injectBuilderPrices();
+		followStickyBar();
+
+		addPageLines();
 		ensureContrast();
-		watchBuilderPrices();
+		watchPagePrices();
 		watchAddedLines();
 
 		if (document.fonts && document.fonts.ready) {
@@ -658,46 +754,44 @@
 			}, 200);
 		});
 
-		$(document.body).on(
-			"updated_wc_div wcpa_fields_updated wcpa_price_updated",
-			function () {
-				injectBuilderPrices();
-				ensureContrast();
-			}
-		);
+		$(document.body).on("updated_wc_div wcpa_fields_updated wcpa_price_updated", function () {
+			addPageLines();
+			ensureContrast();
+		});
 
-		$("form.variations_form").each(function () {
-			var $form = $(this);
-			var pending = null;
+		$("form.variations_form").each(function (n, form) {
+			var $f = $(form);
+			var timer = null;
 
-			function showForVariation(variation) {
-				window.clearTimeout(pending);
-				pending = null;
-				applyVariationSidrena($form, variation);
-				injectBuilderPrices();
+			function showSize(size) {
+				clearTimeout(timer);
+				timer = null;
+				applyVariationSidrena($f, size);
+				addPageLines();
 			}
 
-			$form.on("show_variation", function (event, variation) {
-				showForVariation(variation);
+			$f.on("show_variation", function (e, size) {
+				showSize(size);
 			});
 
-			$form.on("found_variation", function (event, variation) {
-				window.clearTimeout(pending);
-				pending = window.setTimeout(function () {
-					showForVariation(variation);
+			$f.on("found_variation", function (e, size) {
+				clearTimeout(timer);
+				timer = setTimeout(function () {
+					showSize(size);
 				}, 0);
 			});
 
-			$form.on("reset_data hide_variation", function () {
-				window.clearTimeout(pending);
-				pending = null;
-				restoreInPlace($form);
-				restoreUnit($form);
-				restoreN30($form);
-				scope($form).find(PARENT_LINES).show();
-				tieCaptions(scope($form).get(0));
-				$form.find(".woocommerce-variation-price .sidrena-cijena").remove();
-				injectBuilderPrices();
+			$f.on("reset_data hide_variation", function () {
+				clearTimeout(timer);
+				timer = null;
+				restoreInPlace($f);
+				restoreUnit($f);
+				restoreN30($f);
+				restoreRepeatedPrice($f);
+				scope($f).find(PARENT_LINES).show();
+				tieCaptions(scope($f).get(0));
+				$f.find(".woocommerce-variation-price .sidrena-cijena").remove();
+				addPageLines();
 			});
 		});
 	});

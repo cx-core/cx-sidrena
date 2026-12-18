@@ -277,6 +277,20 @@ KEY ref (ref)
 		self::$csv = false;
 	}
 
+	private static function in_csv_row() {
+		if ( ! self::$csv ) {
+			return false;
+		}
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) {
+			if ( isset( $frame['function'], $frame['class'] ) && 'process_item' === $frame['function'] && is_a( $frame['class'], 'WC_Product_Importer', true ) ) {
+				return true;
+			}
+		}
+		self::$csv = false;
+
+		return false;
+	}
+
 	private static function source() {
 		$context = self::context();
 		$note    = isset( $context['reason'] ) ? (string) $context['reason'] : '';
@@ -286,7 +300,7 @@ KEY ref (ref)
 			$source = self::CONTEXT_SOURCES[ $type ];
 		} elseif ( doing_action( 'woocommerce_scheduled_sales' ) || doing_action( 'wc_product_start_scheduled_sale' ) || doing_action( 'wc_product_end_scheduled_sale' ) ) {
 			$source = 'sale_schedule';
-		} elseif ( self::$csv ) {
+		} elseif ( self::in_csv_row() ) {
 			$source = 'wc_csv';
 		} elseif ( doing_action( 'woocommerce_product_bulk_and_quick_edit' ) ) {
 			$source = empty( $_REQUEST['woocommerce_quick_edit'] ) ? 'bulk_edit' : 'quick_edit';
@@ -454,11 +468,10 @@ KEY ref (ref)
 		}
 
 		try {
-			$type = get_post_type( $post_id );
-			if ( 'product' !== $type && 'product_variation' !== $type ) {
+			if ( ! self::is_product( $post_id ) ) {
 				return;
 			}
-			if ( 'product' === $type && self::is_parent( $post_id ) ) {
+			if ( 'product' === get_post_type( $post_id ) && self::is_parent( $post_id ) ) {
 				return;
 			}
 			$old = self::value( $old );
@@ -511,10 +524,10 @@ KEY ref (ref)
 			$now    = time();
 			$user   = get_current_user_id();
 			$lists  = CX_Sidrena_Catalog::instance()->history_lists();
-			$before = array();
+			$stored = array();
 			foreach ( $old as $row ) {
 				if ( is_array( $row ) && isset( $row['id'] ) && '' !== (string) $row['id'] ) {
-					$before[ (string) $row['id'] ] = $row;
+					$stored[ (string) $row['id'] ] = $row;
 				}
 			}
 
@@ -529,7 +542,7 @@ KEY ref (ref)
 
 				return $ok;
 			};
-			foreach ( $before as $id => $row ) {
+			foreach ( $stored as $id => $row ) {
 				if ( isset( $given[ $id ] ) ) {
 					continue;
 				}
@@ -549,7 +562,7 @@ KEY ref (ref)
 					continue;
 				}
 				$id  = (string) $row['id'];
-				$was = isset( $given[ $id ], $before[ $id ] ) ? $before[ $id ] : null;
+				$was = isset( $given[ $id ], $stored[ $id ] ) ? $stored[ $id ] : null;
 				foreach ( self::CATALOG_KEYS as $key => $field ) {
 					$o = null === $was ? null : self::value( isset( $was[ $field ] ) ? $was[ $field ] : null );
 					$n = self::value( isset( $row[ $field ] ) ? $row[ $field ] : null );
@@ -826,20 +839,20 @@ KEY ref (ref)
 			return array_merge( $empty, array_intersect_key( $stored, $empty ) );
 		}
 
-		$since   = self::mjdd_since();
+		$since   = self::taken_over_since();
 		$created = (int) get_post_time( 'U', true, $post_id );
-		$empty['type'] = ( $since > 0 && $created > 0 && $created < $since ) ? 'mjdd' : 'before';
+		$empty['type'] = ( $since > 0 && $created > 0 && $created < $since ) ? 'previous' : 'before';
 
 		return $empty;
 	}
 
-	public static function mjdd_since() {
+	public static function taken_over_since() {
 		$done = get_option( 'cx_sidrena_migrated', array() );
 		if ( ! is_array( $done ) ) {
 			return 0;
 		}
-		if ( ! empty( $done['mjdd_at'] ) ) {
-			return (int) $done['mjdd_at'];
+		if ( ! empty( $done[ CX_Sidrena_Migration::TAKEN_AT_KEY ] ) ) {
+			return (int) $done[ CX_Sidrena_Migration::TAKEN_AT_KEY ];
 		}
 		if ( empty( $done['fresh'] ) && ! empty( $done['fp'] ) && ! empty( $done['first'] ) ) {
 			return (int) $done['first'];
@@ -867,8 +880,8 @@ KEY ref (ref)
 				return sprintf( __( 'New product, first price on %s', 'cx-sidrena' ), $on );
 			case 'changed':
 				return self::changed_label( $izvor, $on );
-			case 'mjdd':
-				return __( 'Taken over from MJDD', 'cx-sidrena' );
+			case 'previous':
+				return __( 'Taken over from the previous plugin', 'cx-sidrena' );
 			case 'before':
 				return __( 'Set before history started', 'cx-sidrena' );
 		}
@@ -932,14 +945,15 @@ KEY ref (ref)
 	}
 
 	public static function parse_date( $date ) {
-		if ( ! preg_match( '/^\s*(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})\.?\s*$/', $date, $m ) ) {
+		$shape = '/^\s*(?<d>\d{1,2})\.\s*(?<m>\d{1,2})\.\s*(?<y>\d{4})\.?\s*$/';
+		if ( 1 !== preg_match( $shape, $date, $part ) ) {
 			return '';
 		}
-		if ( ! checkdate( (int) $m[2], (int) $m[1], (int) $m[3] ) ) {
-			return '';
-		}
+		$day   = (int) $part['d'];
+		$month = (int) $part['m'];
+		$year  = (int) $part['y'];
 
-		return sprintf( '%02d.%02d.%04d.', (int) $m[1], (int) $m[2], (int) $m[3] );
+		return checkdate( $month, $day, $year ) ? sprintf( '%02d.%02d.%04d.', $day, $month, $year ) : '';
 	}
 
 	public static function start_confirmation( array $c ) {
@@ -1056,7 +1070,8 @@ KEY ref (ref)
 		$in       = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
 		$table    = self::catalog_table();
 		$suppress = $wpdb->suppress_errors( true );
-		$max      = $wpdb->get_var( $wpdb->prepare( "SELECT item_id FROM {$table} WHERE meta_key IN ({$in}) ORDER BY item_id DESC LIMIT 1", $keys ) );
+		$args     = array_merge( $keys, array( CX_Sidrena_Catalog::HISTORY_ID_LIMIT ) );
+		$max      = $wpdb->get_var( $wpdb->prepare( "SELECT item_id FROM {$table} WHERE meta_key IN ({$in}) AND item_id <= %d ORDER BY item_id DESC LIMIT 1", $args ) );
 		$err      = (string) $wpdb->last_error;
 		$wpdb->suppress_errors( $suppress );
 		if ( '' !== $err || null === $max ) {

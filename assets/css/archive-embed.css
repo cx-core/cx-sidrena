@@ -1,10 +1,15 @@
-.sidrena-arhiva {
+
+.sidrena-arhiva,
+.sidrena-arhiva-empty {
 	margin: 0;
-	padding: 8px 16px;
-	list-style: none;
 	background: linear-gradient(135deg, #f8fafc 0%, #ecfeff 100%);
 	border: 1px solid #dbe7ee;
 	border-radius: 12px;
+}
+
+.sidrena-arhiva {
+	padding: 8px 16px;
+	list-style: none;
 }
 
 .sidrena-arhiva li {
@@ -30,12 +35,9 @@
 	flex: 0 0 auto;
 	color: #5b6b76;
 	font-size: 0.9rem;
+	font-size: max(0.9rem, 14.4px);
 }
 
 .sidrena-arhiva-empty {
-	margin: 0;
 	padding: 16px;
-	background: linear-gradient(135deg, #f8fafc 0%, #ecfeff 100%);
-	border: 1px solid #dbe7ee;
-	border-radius: 12px;
 }

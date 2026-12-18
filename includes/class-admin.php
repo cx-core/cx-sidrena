@@ -4,10 +4,18 @@ defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/admin/class-admin-status.php';
 require_once __DIR__ . '/admin/class-admin-products.php';
+require_once __DIR__ . '/admin/class-admin-quick-edit.php';
+require_once __DIR__ . '/admin/class-admin-settings.php';
+require_once __DIR__ . '/admin/class-admin-pricelist.php';
+require_once __DIR__ . '/admin/class-admin-bulk.php';
 
 class CX_Sidrena_Admin {
 
 	private static $instance = null;
+
+	private static $screens = array();
+
+	const FLASH = 'cx_sidrena_flash';
 
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -18,255 +26,196 @@ class CX_Sidrena_Admin {
 	}
 
 	public function admin_body_class( $classes ) {
-		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		if ( $screen && in_array( $screen->id, array( 'woocommerce_page_sidrena-cijena', 'toplevel_page_sidrena-cijena' ), true ) ) {
-			$classes .= ' sidrena-cijena-screen';
-		} elseif ( isset( $_GET['page'] ) && 'sidrena-cijena' === sanitize_key( wp_unslash( $_GET['page'] ) ) ) {
-			$classes .= ' sidrena-cijena-screen';
-		}
-
-		return $classes;
+		return $this->on_plugin_screen() ? $classes . ' sidrena-cijena-screen' : $classes;
 	}
 
 	public function hide_footer_thankyou() {
-		if ( ! $this->is_settings_screen() ) {
-			return;
+		if ( $this->on_plugin_screen() ) {
+			print( '<style id="sidrena-cijena-footer-thankyou">#footer-thankyou,#footer-left{display:none!important}</style>' );
 		}
-
-		echo '<style id="sidrena-cijena-footer-thankyou">#footer-thankyou,#footer-left{display:none!important}</style>';
 	}
 
 	public function filter_admin_footer_text( $text ) {
-		if ( $this->is_settings_screen() ) {
-			return '';
-		}
-
-		return $text;
+		return $this->on_plugin_screen() ? '' : $text;
 	}
 
-	private function is_settings_screen() {
-		if ( isset( $_GET['page'] ) && 'sidrena-cijena' === sanitize_key( wp_unslash( $_GET['page'] ) ) ) {
+	const SCREEN_IDS = array( 'woocommerce_page_sidrena-cijena', 'toplevel_page_sidrena-cijena' );
+
+	private static function arg( $name ) {
+		return array_key_exists( $name, $_GET ) && is_scalar( $_GET[ $name ] ) ? sanitize_key( wp_unslash( (string) $_GET[ $name ] ) ) : '';
+	}
+
+	private function on_plugin_screen() {
+		if ( 'sidrena-cijena' === self::arg( 'page' ) ) {
 			return true;
 		}
+		$current = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 
-		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-
-		return $screen && in_array( $screen->id, array( 'woocommerce_page_sidrena-cijena', 'toplevel_page_sidrena-cijena' ), true );
+		return is_object( $current ) && in_array( $current->id, self::SCREEN_IDS, true );
 	}
 
 	private function __construct() {
-		add_action( 'admin_menu', array( $this, 'register_menu' ), 60 );
-		add_action( 'admin_init', array( $this, 'redirect_old_urls' ), 1 );
-		add_action( 'admin_page_access_denied', array( $this, 'redirect_old_check_page' ) );
-		add_action( 'admin_init', array( $this, 'handle_settings_save' ) );
-		add_action( 'admin_init', array( CX_Sidrena_Admin_Save::instance(), 'handle_export_bazna' ) );
-		add_action( 'admin_init', array( $this, 'handle_poslovnice_save' ) );
-		add_action( 'admin_init', array( $this, 'handle_catalog_save' ) );
-		add_action( 'admin_init', array( CX_Sidrena_Admin_Save::instance(), 'handle_base_retry' ) );
-		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ), 20 );
-		add_filter( 'admin_body_class', array( $this, 'admin_body_class' ) );
-		add_filter( 'removable_query_args', array( $this, 'removable_query_args' ) );
-		add_action( 'admin_head', array( $this, 'hide_footer_thankyou' ) );
-		add_action( 'admin_footer', array( $this, 'hide_footer_thankyou' ), 999 );
-		add_filter( 'admin_footer_text', array( $this, 'filter_admin_footer_text' ), 999 );
-		add_action( 'admin_init', array( $this, 'handle_prefix_choice' ) );
-
-		if ( ! CX_Sidrena_Plugin::woocommerce_active() ) {
+		$save = CX_Sidrena_Admin_Save::instance();
+		$hook = static function ( $rows ) {
+			foreach ( $rows as $row ) {
+				add_filter( $row[0], $row[1], isset( $row[2] ) ? $row[2] : 10, isset( $row[3] ) ? $row[3] : 1 );
+			}
+		};
+		$hook(
+			array(
+				array( 'admin_menu', array( $this, 'register_menu' ), 60 ),
+				array( 'admin_init', array( $this, 'redirect_old_urls' ), 1 ),
+				array( 'admin_page_access_denied', array( $this, 'redirect_old_check_page' ) ),
+				array( 'admin_init', array( $this, 'handle_settings_save' ) ),
+				array( 'admin_init', array( $save, 'handle_export_bazna' ) ),
+				array( 'admin_init', array( $this, 'handle_poslovnice_save' ) ),
+				array( 'admin_init', array( $this, 'handle_catalog_save' ) ),
+				array( 'admin_init', array( $save, 'handle_base_retry' ) ),
+				array( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ), 20 ),
+				array( 'admin_body_class', array( $this, 'admin_body_class' ) ),
+				array( 'removable_query_args', array( $this, 'removable_query_args' ) ),
+				array( 'admin_head', array( $this, 'hide_footer_thankyou' ) ),
+				array( 'admin_footer', array( $this, 'hide_footer_thankyou' ), 999 ),
+				array( 'admin_footer_text', array( $this, 'filter_admin_footer_text' ), 999 ),
+				array( 'admin_init', array( $this, 'handle_prefix_choice' ) ),
+				array( 'admin_post_' . CX_Sidrena_Admin_Save::KEPT_MONTH, array( $save, 'handle_kept_month' ) ),
+			)
+		);
+		CX_Sidrena_Admin_Settings::register();
+		CX_Sidrena_Admin_Pricelist::register();
+		$woo_on = CX_Sidrena_Plugin::woocommerce_active();
+		if ( ! $woo_on ) {
 			return;
 		}
 
 		CX_Sidrena_Admin_Status::instance();
-
-		add_action( 'woocommerce_product_options_pricing', array( $this, 'render_simple_fields' ) );
-		add_action( 'woocommerce_variation_options_pricing', array( $this, 'render_variation_fields' ), 10, 3 );
-		add_action( 'woocommerce_admin_process_product_object', array( $this, 'save_simple_fields' ) );
-		add_action( 'woocommerce_save_product_variation', array( $this, 'save_variation_fields' ), 10, 2 );
-		$fields = CX_Sidrena_Product_Fields::instance();
-		add_filter( 'product_type_options', array( $fields, 'service_type_option' ) );
-		add_action( 'woocommerce_product_options_general_product_data', array( $fields, 'render_service_marker' ) );
-		add_action( 'woocommerce_admin_process_product_object', array( $fields, 'save_service_mark' ) );
-
+		$product = CX_Sidrena_Product_Fields::instance();
+		$hook(
+			array(
+				array( 'woocommerce_product_options_pricing', array( $product, 'render_block' ) ),
+				array( 'woocommerce_variation_options_pricing', array( $product, 'render_variation_block' ), 10, 3 ),
+				array( 'woocommerce_variation_options_pricing', array( $product, 'render_variation_history' ), 12, 3 ),
+				array( 'woocommerce_admin_process_product_object', array( 'CX_Sidrena_Fields', 'save_simple' ) ),
+				array( 'woocommerce_save_product_variation', array( 'CX_Sidrena_Fields', 'save_variation' ), 10, 2 ),
+				array( 'product_type_options', array( $product, 'service_type_option' ) ),
+				array( 'woocommerce_product_options_general_product_data', array( $product, 'render_service_marker' ) ),
+				array( 'woocommerce_admin_process_product_object', array( $product, 'save_service_mark' ) ),
+				array( 'woocommerce_product_options_general_product_data', array( $product, 'render_exclude_field' ) ),
+				array( 'woocommerce_admin_process_product_object', array( $product, 'save_exclude_mark' ) ),
+				array( 'woocommerce_variation_options_pricing', array( $product, 'render_variation_exclude' ), 11, 3 ),
+				array( 'woocommerce_save_product_variation', array( $product, 'save_variation_exclude' ), 10, 2 ),
+			)
+		);
 		CX_Sidrena_Admin_Products::instance();
+		CX_Sidrena_Admin_Quick_Edit::instance();
 	}
 
 	public function register_menu() {
-		$cap   = CX_Sidrena_Plugin::manage_capability();
-		$title = __( 'Bazna cijena', 'cx-sidrena' );
-
-		if ( CX_Sidrena_Plugin::woocommerce_active() ) {
-			add_submenu_page(
-				'woocommerce',
-				$title,
-				$title,
-				$cap,
-				'sidrena-cijena',
-				array( $this, 'render_settings_page' )
-			);
-			return;
-		}
-
-		add_menu_page(
-			$title,
-			$title,
-			$cap,
-			'sidrena-cijena',
-			array( $this, 'render_settings_page' ),
-			'dashicons-tag',
-			56
+		$name = 'Cx-sidrena';
+		$item   = array( $name, $name, CX_Sidrena_Plugin::manage_capability(), 'sidrena-cijena', array( $this, 'render_settings_page' ) );
+		$woo_on = CX_Sidrena_Plugin::woocommerce_active();
+		call_user_func_array(
+			$woo_on ? 'add_submenu_page' : 'add_menu_page',
+			$woo_on ? array_merge( array( 'woocommerce' ), $item ) : array_merge( $item, array( 'dashicons-tag', 56 ) )
 		);
 	}
 
 	public function render_settings_page() {
-		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+		$allowed = CX_Sidrena_Plugin::current_user_can_manage();
+		if ( ! $allowed ) {
 			return;
 		}
-
-		$tab      = $this->get_settings_tab();
-		$tabs     = $this->get_tabs();
-		$settings = CX_Sidrena_Settings::instance();
-		$export   = CX_Sidrena_Export::instance();
-		$saved_part = isset( $_GET['updated'] ) ? sanitize_key( wp_unslash( $_GET['updated'] ) ) : '';
-		$xml_ok    = isset( $_GET['sidrena_xml'] ) && '1' === $_GET['sidrena_xml'];
-		$xml_other = $xml_ok ? null : self::xml_notice();
-		$multi     = $settings->is_multi_poslovnica();
-		$xml_url   = $export->get_public_url();
-		?>
-		<div class="wrap sidrena-cijena-settings">
-			<div class="sidrena-cijena-hero">
-				<h1><?php echo esc_html__( 'Bazna cijena', 'cx-sidrena' ); ?></h1>
-			</div>
-
-			<nav class="sidrena-cijena-tabs" aria-label="<?php echo esc_attr__( 'Bazna cijena', 'cx-sidrena' ); ?>">
-				<?php foreach ( $tabs as $key => $item ) : ?>
-					<a
-						class="sidrena-cijena-tabs__item<?php echo $tab === $key ? ' is-active' : ''; ?>"
-						href="<?php echo esc_url( $this->get_settings_tab_url( $key ) ); ?>"
-					>
-						<span class="dashicons <?php echo esc_attr( $item['icon'] ); ?>" aria-hidden="true"></span>
-						<?php echo esc_html( $item['label'] ); ?>
-					</a>
-				<?php endforeach; ?>
-			</nav>
-			<?php
-			?>
-			<hr class="wp-header-end" />
-
-			<?php $dates_error = self::dates_error_notice(); ?>
-			<?php if ( null !== $dates_error ) : ?>
-				<div class="notice notice-error"><p><?php echo esc_html( $dates_error ); ?></p></div>
-			<?php endif; ?>
-
-			<?php
-			$oib_notice = self::oib_notice();
-			?>
-			<?php if ( null !== $oib_notice ) : ?>
-				<div class="notice notice-<?php echo esc_attr( $oib_notice[0] ); ?>"><p><?php echo esc_html( $oib_notice[1] ); ?></p></div>
-			<?php endif; ?>
-
-			<?php $items_refused = self::items_refused_notice(); ?>
-			<?php if ( null !== $items_refused ) : ?>
-				<div class="notice notice-error"><p><?php echo esc_html( $items_refused ); ?></p></div>
-			<?php endif; ?>
-
-			<?php
-			foreach ( self::saved_notices( $saved_part ) as $saved_notice ) :
-				?>
-				<div class="notice notice-<?php echo esc_attr( $saved_notice[0] ); ?> is-dismissible"><p><?php echo esc_html( $saved_notice[1] ); ?></p></div>
-			<?php endforeach; ?>
-
-			<?php if ( $xml_ok ) : ?>
-				<div class="notice notice-success is-dismissible"><p>
-					<?php
-					if ( $multi ) {
-						echo esc_html__( 'Public outlet price lists have been generated.', 'cx-sidrena' );
-					} else {
-						echo esc_html__( 'The public price list has been generated.', 'cx-sidrena' );
-						echo ' <a href="' . esc_url( $xml_url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $xml_url ) . '</a>';
-					}
-					echo esc_html( self::fallback_text() );
-					?>
-				</p></div>
-			<?php endif; ?>
-
-			<?php if ( null !== $xml_other ) : ?>
-				<div class="notice notice-<?php echo esc_attr( $xml_other[0] ); ?> is-dismissible"><p><?php echo esc_html( $xml_other[1] ); ?></p></div>
-			<?php endif; ?>
-
-			<?php
-			$base_view = self::base_step_view();
-			if ( null !== $base_view && ( 'settings' === $tab || 'success' === $base_view[0] ) ) {
-				if ( 'success' === $base_view[0] ) {
-					printf( '<div class="notice notice-success is-dismissible" id="cx-base-step"><p>%s</p></div>', esc_html( $base_view[1] ) );
-				} elseif ( 'info' === $base_view[0] ) {
-					printf( '<div class="notice notice-info" id="cx-base-step"><p>%s</p></div>', esc_html( $base_view[1] ) );
-				} else {
-					printf( '<div class="notice notice-warning" id="cx-base-step"><p>%1$s</p><p>%2$s</p>', esc_html( $base_view[1] ), self::base_retry_button( 'button' ) );
-					self::base_retry_form( $tab );
-					echo '</div>';
-				}
+		$tab = $this->current_tab();
+		echo '<div class="wrap sidrena-cijena-settings cx-ui">';
+		if ( 'setup' !== $tab || ! self::has_screen( 'setup' ) ) {
+			$this->render_header( $tab );
+		}
+		echo '<hr class="wp-header-end" />';
+		$note = self::flash( $tab );
+		if ( null !== $note && '' !== $note['text'] ) {
+			printf( '<p class="cx-flash cx-flash--%1$s" data-anchor="%2$s">%3$s</p>', esc_attr( $note['kind'] ), esc_attr( $note['anchor'] ), esc_html( $note['text'] ) );
+		}
+		foreach ( $this->old_notices( $tab ) as $box ) {
+			printf( '<div class="notice notice-%1$s%2$s"%3$s>%4$s</div>', esc_attr( $box[0] ), $box[1] ? ' is-dismissible' : '', '' !== $box[2] ? ' id="' . esc_attr( $box[2] ) . '"' : '', $box[3] );
+			if ( 'cx-base-step' === $box[2] && 'warning' === $box[0] ) {
+				self::base_retry_form( $tab );
 			}
-			?>
-
-			<?php do_action( 'sidrena_cijena_settings_notices', $tab ); ?>
-
-			<div class="sidrena-cijena-panels">
-				<?php
-				if ( 'status' === $tab ) {
-					CX_Sidrena_Admin_Status::instance()->render();
-				} elseif ( 'settings' === $tab ) {
-					include CX_SIDRENA_PATH . 'includes/admin/tab-settings.php';
-				} elseif ( 'import' === $tab ) {
-					include CX_SIDRENA_PATH . 'includes/admin/tab-import.php';
-				} else {
-					do_action( 'sidrena_cijena_render_settings_tab', $tab );
-				}
-				?>
-			</div>
-		</div>
-		<?php
+		}
+		do_action( 'sidrena_cijena_settings_notices', $tab );
+		echo '<div class="sidrena-cijena-panels">';
+		$this->render_screen( $tab );
+		echo '</div></div>';
 	}
 
-	private function get_tabs() {
-		$tabs = array();
-
-		if ( CX_Sidrena_Plugin::woocommerce_active() ) {
-			$tabs['status'] = array(
-				'label' => __( 'Status', 'cx-sidrena' ),
-				'icon'  => 'dashicons-yes-alt',
-			);
+	private function old_notices( $tab ) {
+		$p     = static function ( $text ) {
+			return '<p>' . esc_html( $text ) . '</p>';
+		};
+		$boxes = array();
+		$own   = 'settings' === $tab && self::has_screen( 'settings' );
+		$dates = $own ? null : self::dates_error_notice();
+		if ( null !== $dates ) {
+			$boxes[] = array( 'error', false, '', $p( $dates ) );
+		}
+		$number = $own ? null : self::oib_notice();
+		if ( null !== $number ) {
+			$boxes[] = array( $number[0], false, '', $p( $number[1] ) );
+		}
+		$refused = self::items_refused_notice();
+		if ( null !== $refused ) {
+			$boxes[] = array( 'error', false, '', $p( $refused ) );
+		}
+		foreach ( self::saved_notices( self::arg( 'updated' ) ) as $said ) {
+			$boxes[] = array( $said[0], true, '', $p( $said[1] ) );
+		}
+		$built = '1' === self::arg( 'sidrena_xml' ) && ! $own;
+		if ( $built ) {
+			$address = CX_Sidrena_Export::instance()->get_public_url();
+			$body    = CX_Sidrena_Settings::instance()->is_multi_poslovnica()
+				? esc_html__( 'The public price lists of the places of sale have been generated.', 'cx-sidrena' )
+				: esc_html__( 'The public price list has been built.', 'cx-sidrena' ) . sprintf( ' <a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a>', esc_url( $address ), esc_html( $address ) );
+			$boxes[] = array( 'success', true, '', '<p>' . $body . esc_html( self::fallback_text() ) . '</p>' );
+		} else {
+			$other = $own ? null : self::xml_notice();
+			if ( null !== $other ) {
+				$boxes[] = array( $other[0], true, '', $p( $other[1] ) );
+			}
+		}
+		$step = self::base_step_view();
+		if ( null !== $step && ( 'success' === $step[0] || in_array( $tab, array( 'settings', 'pricelist' ), true ) ) ) {
+			$body    = 'warning' === $step[0] ? $p( $step[1] ) . '<p>' . self::base_retry_button( 'button' ) . '</p>' : $p( $step[1] );
+			$boxes[] = array( $step[0], 'success' === $step[0], 'cx-base-step', $body );
 		}
 
+		return $boxes;
+	}
+
+	private function known_tabs() {
+		$known  = array();
+		$woo_on = CX_Sidrena_Plugin::woocommerce_active();
+		if ( $woo_on ) {
+			$known['status'] = array( 'label' => __( 'Status', 'cx-sidrena' ), 'icon' => 'dashicons-yes-alt' );
+		}
 		if ( apply_filters( 'cx_sidrena_import_available', false ) ) {
-			$tabs['import'] = array(
-				'label' => __( 'Import', 'cx-sidrena' ),
-				'icon'  => 'dashicons-upload',
-			);
+			$known['import'] = array( 'label' => __( 'Import', 'cx-sidrena' ), 'icon' => 'dashicons-upload' );
 		}
+		$known['settings'] = array( 'label' => __( 'Settings', 'cx-sidrena' ), 'icon' => 'dashicons-admin-generic' );
+		$all = apply_filters( 'sidrena_cijena_settings_tabs', $known );
 
-		$tabs['settings'] = array(
-			'label' => __( 'Settings', 'cx-sidrena' ),
-			'icon'  => 'dashicons-admin-generic',
-		);
-
-		$filtered = apply_filters( 'sidrena_cijena_settings_tabs', $tabs );
-
-		return is_array( $filtered ) ? $filtered : $tabs;
+		return is_array( $all ) ? $all : $known;
 	}
 
-	private function get_settings_tab() {
-		$tabs = $this->get_tabs();
-		$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
-
-		if ( isset( $tabs[ $tab ] ) ) {
-			return $tab;
+	private function current_tab() {
+		$asked = self::arg( 'tab' );
+		if ( in_array( $asked, array( 'pricelist', 'setup' ), true ) || ( '' !== $asked && array_key_exists( $asked, $this->known_tabs() ) ) ) {
+			return $asked;
 		}
-
-		if ( isset( $_GET['sidrena_xml'] ) ) {
+		if ( array_key_exists( 'sidrena_xml', $_GET ) ) {
 			return 'settings';
 		}
+		$first = array_keys( $this->segments() );
 
-		$keys = array_keys( $tabs );
-		return isset( $keys[0] ) ? $keys[0] : 'settings';
+		return (string) reset( $first );
 	}
 
 	const OLD_TABS = array(
@@ -276,6 +225,52 @@ class CX_Sidrena_Admin {
 		'poslovnice' => 'cx-outlets',
 		'uvoz-izvoz' => 'cx-outlets-import',
 	);
+
+	const OLD_ANCHORS = array(
+		'settings' => array(
+			'cx-label'          => array( 'settings', 'appearance', array() ),
+			'cx-badge'          => array( 'settings', 'appearance', array() ),
+			'cx-n30'            => array( 'settings', 'appearance', array() ),
+			'cx-dates'          => array( 'settings', 'basic', array() ),
+			'cx-oib-row'        => array( 'settings', 'basic', array() ),
+			'cx-public'         => array( 'pricelist', '', array() ),
+			'cx-kept'           => array( 'pricelist', '', array() ),
+			'cx-outlets'        => array( 'pricelist', '', array() ),
+			'cx-isti-cjenik'    => array( 'pricelist', '', array() ),
+			'cx-items'          => array( 'pricelist', 'items', array( 'outlet' => 'webshop' ) ),
+			'cx-upit'           => array( 'pricelist', 'items', array( 'outlet' => 'webshop' ) ),
+			'cx-outlets-import' => array( 'import', '', array( 'mode' => 'cjenik' ) ),
+			'cx-options'        => array( 'settings', 'advanced', array() ),
+			'cx-advanced'       => array( 'settings', 'advanced', array() ),
+		),
+		'status'   => array(
+			'cx-attention' => array( 'status', '', array() ),
+		),
+	);
+
+	private function anchor_map() {
+		$here = $this->current_tab();
+		$out  = array();
+		if ( ! isset( self::OLD_ANCHORS[ $here ] ) ) {
+			return $out;
+		}
+		$moved = 'settings' === $here && self::has_screen( 'settings' );
+		foreach ( self::OLD_ANCHORS[ $here ] as $id => $to ) {
+			if ( ! self::has_screen( $to[0], $to[1] ) && ! self::has_screen( $to[0] ) ) {
+				if ( $moved && in_array( $to[0], array( 'pricelist', 'import' ), true ) ) {
+					$out[ $id ] = add_query_arg( 'tab', 'pricelist', remove_query_arg( 'section' ) ) . '#' . $id;
+				}
+				continue;
+			}
+			$args = $to[2];
+			if ( '' !== $to[1] ) {
+				$args = array_merge( array( 'section' => $to[1] ), $args );
+			}
+			$out[ $id ] = self::url( $to[0], $args );
+		}
+
+		return $out;
+	}
 
 	public function redirect_old_urls() {
 		if ( ! isset( $_GET['page'], $_GET['tab'] ) || 'sidrena-cijena' !== $_GET['page'] || 'GET' !== ( isset( $_SERVER['REQUEST_METHOD'] ) ? $_SERVER['REQUEST_METHOD'] : 'GET' ) ) {
@@ -312,65 +307,197 @@ class CX_Sidrena_Admin {
 			$tab    = 'settings';
 		}
 
-		return add_query_arg(
-			array_merge(
-				array(
-					'page' => 'sidrena-cijena',
-					'tab'  => $tab,
-				),
-				$args
-			),
-			admin_url( 'admin.php' )
-		) . $anchor;
+		return self::url( $tab, $args ) . $anchor;
 	}
 
-	private function catalog_outlet_choices() {
-		$out = array();
-		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $outlet ) {
-			$label = '' !== $outlet['naziv'] ? $outlet['naziv'] : $outlet['oznaka'];
-			$out[] = array(
-				'oznaka' => $outlet['oznaka'],
-				'naziv'  => $label,
+	public static function register_screen( $tab, $section, $callback ) {
+		self::$screens[ sanitize_key( $tab ) ][ sanitize_key( $section ) ] = $callback;
+	}
+
+	public static function has_screen( $tab, $section = '' ) {
+		return isset( self::$screens[ $tab ][ $section ] );
+	}
+
+	public static function url( $tab, $args = array() ) {
+		$base = array( 'page' => 'sidrena-cijena', 'tab' => $tab );
+
+		return add_query_arg( array_merge( $base, $args ), admin_url( 'admin.php' ) );
+	}
+
+	public static function back( $tab, $args = array(), $flash = null ) {
+		$user = get_current_user_id();
+		if ( $user > 0 && is_array( $flash ) && isset( $flash[1] ) && '' !== (string) $flash[1] ) {
+			$kind = isset( $flash[0] ) ? (string) $flash[0] : '';
+			$near = isset( $flash[2] ) ? (string) $flash[2] : '';
+			$note = array(
+				'kind'   => in_array( $kind, array( 'ok', 'warn', 'bad' ), true ) ? $kind : 'ok',
+				'text'   => (string) $flash[1],
+				'anchor' => 1 === preg_match( '/^[a-z0-9-]{1,64}$/', $near ) ? $near : '',
+				'tab'    => (string) $tab,
+				'time'   => time(),
 			);
+			update_user_meta( $user, self::FLASH, $note );
+		}
+		$query = array();
+		foreach ( (array) $args as $name => $value ) {
+			$query[ $name ] = rawurlencode( (string) $value );
+		}
+		wp_safe_redirect( self::url( $tab, $query ), 302 );
+		exit;
+	}
+
+	public static function flash( $tab ) {
+		$user = get_current_user_id();
+		$note = $user > 0 ? get_user_meta( $user, self::FLASH, true ) : '';
+		if ( ! is_array( $note ) ) {
+			return null;
+		}
+		$fresh = isset( $note['time'] ) && time() - (int) $note['time'] <= 10 * MINUTE_IN_SECONDS;
+		$mine  = isset( $note['tab'] ) && ( (string) $tab === (string) $note['tab'] || '' === (string) $note['tab'] );
+		if ( $fresh && ! $mine ) {
+			return null;
+		}
+		delete_user_meta( $user, self::FLASH );
+		if ( ! $fresh ) {
+			return null;
 		}
 
-		return $out;
+		return array(
+			'kind'   => isset( $note['kind'] ) ? (string) $note['kind'] : 'ok',
+			'text'   => isset( $note['text'] ) ? (string) $note['text'] : '',
+			'anchor' => isset( $note['anchor'] ) ? (string) $note['anchor'] : '',
+		);
 	}
 
-	private function render_tab_poslovnice() {
-		include CX_SIDRENA_PATH . 'includes/admin/tab-poslovnice.php';
+	private function segments() {
+		$segs              = CX_Sidrena_Plugin::woocommerce_active() ? array( 'status' => __( 'Status', 'cx-sidrena' ) ) : array();
+		$segs['pricelist'] = __( 'Price list', 'cx-sidrena' );
+		$segs['settings']  = __( 'Settings', 'cx-sidrena' );
+		foreach ( $this->known_tabs() as $key => $item ) {
+			if ( ! in_array( $key, array( 'status', 'import', 'settings' ), true ) ) {
+				$segs[ $key ] = is_array( $item ) && isset( $item['label'] ) ? (string) $item['label'] : (string) $key;
+			}
+		}
+
+		return $segs;
 	}
 
-	public function handle_poslovnice_save() {
-		CX_Sidrena_Admin_Save::instance()->handle_poslovnice_save();
+	private function active_segment( $tab ) {
+		$segs = $this->segments();
+		if ( array_key_exists( $tab, $segs ) ) {
+			return (string) $tab;
+		}
+		if ( 'import' === $tab ) {
+			$mode = isset( $_GET['mode'] ) ? sanitize_key( wp_unslash( $_GET['mode'] ) ) : '';
+			$uvoz = isset( $_GET['uvoz'] ) ? sanitize_key( wp_unslash( $_GET['uvoz'] ) ) : '';
+			if ( 'cjenik' !== $mode && 'cjenik' !== $uvoz && isset( $segs['status'] ) ) {
+				return 'status';
+			}
+		}
+
+		return isset( $segs['status'] ) && 'import' !== $tab ? 'status' : 'pricelist';
 	}
 
-	public function render_toggle( $name, $id, $checked, $label, $class = '' ) {
+	public static function pill( $now = null ) {
+		if ( ! CX_Sidrena_Plugin::woocommerce_active() || CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+			return null;
+		}
+		$publisher = CX_Sidrena_Export::instance();
+		if ( $publisher->waiting_for_legal_id() ) {
+			return array( 'bad', __( 'The price list is not being published', 'cx-sidrena' ) );
+		}
+		$status = CX_Sidrena_Admin_Status::instance();
+		if ( null !== $status->red_reason( $now ) ) {
+			return array( 'bad', __( "Today's price list was not updated", 'cx-sidrena' ) );
+		}
+		$saved = CX_Sidrena_Monitor::state();
+		$worst = null !== $saved && isset( $saved['worst'] ) ? (string) $saved['worst'] : '';
+		if ( in_array( $worst, CX_Sidrena_Monitor::RED, true ) ) {
+			return array( 'bad', 'stale' === $worst ? __( 'Customers see an old price list', 'cx-sidrena' ) : __( "Customers can't open the price list", 'cx-sidrena' ) );
+		}
+		if ( null !== CX_Sidrena_Monitor::late( $now, 8 ) ) {
+			return array( 'warn', __( "Today's price list has not been built yet", 'cx-sidrena' ) );
+		}
+		$ts        = $now instanceof DateTimeImmutable ? $now->getTimestamp() : null;
+		$meta      = $publisher->get_public_meta();
+		$generated = isset( $meta['generated'] ) ? (int) $meta['generated'] : 0;
+		if ( $generated > 0 && ! $publisher->live_published() && $status->first_build_time( $ts ) < 1 ) {
+			return array( 'warn', _x( 'The public price list is not published', 'status pill', 'cx-sidrena' ) );
+		}
+		if ( $generated < 1 ) {
+			if ( $status->first_build_time( $ts ) > 0 ) {
+				return array( 'off', __( 'The first price list is being built…', 'cx-sidrena' ) );
+			}
+			return array( 'off', __( 'The price list is not published yet', 'cx-sidrena' ) );
+		}
+		$today = CX_Sidrena_Archive::legal_date( 'Y-m-d', $generated ) === CX_Sidrena_Archive::legal_date( 'Y-m-d', $ts );
+
+		return array( $today ? 'ok' : 'off', sprintf( __( 'Price list published %s', 'cx-sidrena' ), CX_Sidrena_Archive::legal_when( $generated, $ts ) ) );
+	}
+
+	private function render_header( $tab ) {
+		$active = $this->active_segment( $tab );
+		$pill   = self::pill();
+		$import = isset( $this->known_tabs()['import'] ) && ! self::has_screen( 'status' ) && ! self::has_screen( 'pricelist' );
 		?>
-		<label class="sidrena-cijena-toggle" for="<?php echo esc_attr( $id ); ?>">
-			<input
-				type="checkbox"
-				name="<?php echo esc_attr( $name ); ?>"
-				id="<?php echo esc_attr( $id ); ?>"
-				value="yes"
-				class="<?php echo esc_attr( trim( $class ) ); ?>"
-				<?php checked( $checked ); ?>
-			/>
-			<span class="sidrena-cijena-toggle__track" aria-hidden="true"></span>
-			<span class="sidrena-cijena-toggle__label"><?php echo esc_html( $label ); ?></span>
-		</label>
+		<div class="cx-head">
+			<h1 class="cx-head__title"><img class="cx-head__logo" src="<?php echo esc_url( CX_SIDRENA_URL . 'assets/images/cx-sidrena-logo.svg' ); ?>" alt="Cx-sidrena" width="175" height="46" /></h1>
+			<span class="cx-head__ver">
+				<?php
+				echo esc_html( sprintf( __( 'Bazna cijena and price list · %s', 'cx-sidrena' ), CX_SIDRENA_VERSION ) );
+				?>
+			</span>
+			<nav class="cx-seg cx-head__seg" aria-label="Cx-sidrena">
+				<?php foreach ( $this->segments() as $key => $label ) : ?>
+					<a class="cx-seg__item<?php echo $active === $key ? ' is-on' : ''; ?>" href="<?php echo esc_url( self::url( $key ) ); ?>"<?php echo $active === $key ? ' aria-current="page"' : ''; ?>><?php echo esc_html( $label ); ?></a>
+				<?php endforeach; ?>
+				<?php if ( $import ) : ?>
+					<a class="cx-seg__item cx-seg__item--extra" href="<?php echo esc_url( self::url( 'import' ) ); ?>"><?php echo esc_html__( 'Import', 'cx-sidrena' ); ?></a>
+				<?php endif; ?>
+			</nav>
+			<?php if ( null !== $pill ) : ?>
+				<span class="cx-pill cx-pill--<?php echo esc_attr( $pill[0] ); ?> cx-head__pill"><span class="cx-dot" aria-hidden="true"></span><?php echo esc_html( $pill[1] ); ?></span>
+			<?php endif; ?>
+		</div>
 		<?php
 	}
 
-	public function save_icon_html() {
-		return '<span class="sidrena-cijena-save-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20.5 5.8 18.2 3.5c-.4-.4-.9-.6-1.4-.6H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V7.2c0-.5-.2-1-.5-1.4zM12 19c-1.7 0-3-1.3-3-3s1.3-3 3-3 3 1.3 3 3-1.3 3-3 3zm3-10H6V5h9v4z"/></svg></span>';
+	private function render_screen( $tab ) {
+		$section = isset( $_GET['section'] ) ? sanitize_key( wp_unslash( $_GET['section'] ) ) : '';
+		$screen  = null;
+		if ( isset( self::$screens[ $tab ][ $section ] ) ) {
+			$screen = self::$screens[ $tab ][ $section ];
+		} elseif ( isset( self::$screens[ $tab ][''] ) ) {
+			$screen = self::$screens[ $tab ][''];
+		}
+		if ( null !== $screen ) {
+			call_user_func( $screen, $section );
+			return;
+		}
+
+		$with_woo = CX_Sidrena_Plugin::woocommerce_active();
+		if ( 'status' === $tab || ( 'setup' === $tab && $with_woo ) ) {
+			CX_Sidrena_Admin_Status::instance()->render();
+		} elseif ( 'import' === $tab ) {
+			include CX_SIDRENA_PATH . 'includes/admin/tab-import.php';
+		} else {
+			do_action( 'sidrena_cijena_render_settings_tab', $tab );
+		}
 	}
 
-	public function render_save_button( $label ) {
-		echo '<p class="submit"><button type="submit" class="button button-primary">';
-		echo $this->save_icon_html();
-		echo esc_html( $label );
-		echo '</button></p>';
+	public function handle_poslovnice_save() {
+		CX_Sidrena_Admin_Save::instance()->save_places();
+	}
+
+	public function render_toggle( $name, $id, $checked, $label, $class = '' ) {
+		printf(
+			'<label class="sidrena-cijena-toggle" for="%1$s"><input type="checkbox" name="%2$s" id="%1$s" value="yes" class="%3$s"%4$s /><span class="sidrena-cijena-toggle__track" aria-hidden="true"></span><span class="sidrena-cijena-toggle__label">%5$s</span></label>',
+			esc_attr( $id ),
+			esc_attr( $name ),
+			esc_attr( trim( $class ) ),
+			checked( $checked, true, false ),
+			esc_html( $label )
+		);
 	}
 
 	public static function saved_notices( $part ) {
@@ -384,13 +511,18 @@ class CX_Sidrena_Admin {
 			return array( array( 'success', $refused ? __( 'Other settings saved.', 'cx-sidrena' ) : __( 'Settings saved.', 'cx-sidrena' ) ) );
 		}
 		if ( 'outlets' === $part ) {
-			return array( array( 'success', __( 'Outlets saved.', 'cx-sidrena' ) ) );
+			return array( array( 'success', __( 'Places of sale saved.', 'cx-sidrena' ) ) );
 		}
 		if ( 'items' !== $part ) {
 			return array();
 		}
 		$unpub = isset( $_GET['cx_unpub'] ) ? absint( wp_unslash( $_GET['cx_unpub'] ) ) : 0;
 		$nobazna = isset( $_GET['cx_nobazna'] ) ? absint( wp_unslash( $_GET['cx_nobazna'] ) ) : 0;
+
+		return self::items_saved( $unpub, $nobazna );
+	}
+
+	public static function items_saved( $unpub, $nobazna ) {
 		if ( 0 === $unpub && 0 === $nobazna ) {
 			return array(
 				array(
@@ -422,18 +554,14 @@ class CX_Sidrena_Admin {
 			case 'refused_oib':
 				return array( 'error', sprintf( __( 'The OIB %s was not saved: its check digit does not match. Check the number.', 'cx-sidrena' ), $typed ) );
 			case 'refused_digits':
-				return array( 'error', __( 'The OIB, MBO or MIBPG was not saved: enter digits only.', 'cx-sidrena' ) );
+				return array( 'error', __( 'The OIB or registration number was not saved: enter digits only.', 'cx-sidrena' ) );
+			case 'refused_fizicka':
+				return array( 'error', __( 'This is an OIB. For a trader who is a natural person, the Pravilnik requires the registration number, not the OIB.', 'cx-sidrena' ) );
 			case 'warn':
-				return array( 'warning', sprintf( __( 'The number %s was saved, but check it: it does not look like an OIB, MBO or MIBPG.', 'cx-sidrena' ), $typed ) );
+				return array( 'warning', sprintf( __( 'The number %s was saved, but check it: it does not look like an OIB or a registration number.', 'cx-sidrena' ), $typed ) );
 		}
 
 		return null;
-	}
-
-	public static function json_attr( $value ) {
-		$json = wp_json_encode( $value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
-
-		return esc_attr( is_string( $json ) ? $json : '[]' );
 	}
 
 	public static function dates_error_notice() {
@@ -448,7 +576,11 @@ class CX_Sidrena_Admin {
 		if ( ! isset( $_GET['cx_items_error'] ) ) {
 			return null;
 		}
-		$error = (string) wp_unslash( $_GET['cx_items_error'] );
+
+		return self::items_refused_text( (string) wp_unslash( $_GET['cx_items_error'] ) );
+	}
+
+	public static function items_refused_text( $error ) {
 		if ( 0 === strpos( $error, 'isti:' ) ) {
 			return CX_Sidrena_Settings::isti_cjenik_refusal( CX_Sidrena_Settings::instance()->normalize_oznaka( substr( $error, 5 ) ) );
 		}
@@ -470,6 +602,7 @@ class CX_Sidrena_Admin {
 		$args[] = 'cx_updated';
 		$args[] = 'cx_dates_error';
 		$args[] = CX_Sidrena_Export::FRONT_FALLBACK;
+		$args[] = 'cx_tell';
 
 		return $args;
 	}
@@ -504,7 +637,7 @@ class CX_Sidrena_Admin {
 	private static function base_step_text( $state, $table ) {
 		$new = CX_Sidrena_Money::customer_date( (string) $state['date'] );
 		$old = rtrim( CX_Sidrena_Money::customer_date( (string) $state['shown'] ), '.' );
-		$src = 'dates' === $state['from'] ? __( '“Other goods” in Dates', 'cx-sidrena' ) : __( '“Default reference date” in Settings', 'cx-sidrena' );
+		$src = 'dates' === $state['from'] ? __( '“Other goods” in Dates', 'cx-sidrena' ) : __( '“Date for items outside WooCommerce without a date” in Settings', 'cx-sidrena' );
 		$mb  = static function ( $bytes ) {
 			return (int) round( max( 0, (int) $bytes ) / 1048576 );
 		};
@@ -552,11 +685,11 @@ class CX_Sidrena_Admin {
 				return array(
 					'success',
 					( CX_Sidrena_Settings::instance()->is_multi_poslovnica()
-						? __( 'Public outlet price lists have been generated.', 'cx-sidrena' )
-						: __( 'The public price list has been generated.', 'cx-sidrena' ) ) . self::fallback_text(),
+						? __( 'The public price lists of the places of sale have been generated.', 'cx-sidrena' )
+						: __( 'The public price list has been built.', 'cx-sidrena' ) ) . self::fallback_text(),
 				);
 			case '2':
-				return array( 'warning', __( 'No additional outlet has products. Below, open Show advanced settings and, in Outlets, choose All published webshop products or at least one product for each outlet.', 'cx-sidrena' ) );
+				return array( 'warning', __( 'No additional place of sale has products. Below, open Show advanced settings and, in Places of sale, choose All published webshop products or at least one product for each place.', 'cx-sidrena' ) );
 			case 'b2b':
 				return array( 'info', CX_Sidrena_Export::b2b_message() );
 			case 'nobazna':
@@ -566,7 +699,7 @@ class CX_Sidrena_Admin {
 			case 'busy':
 				return array( 'info', __( 'The price list is being generated right now. As soon as that is done, it will be generated once more, with what you just saved.', 'cx-sidrena' ) );
 			case '0':
-				return array( 'error', __( 'The public price list could not be generated. Check uploads folder permissions.', 'cx-sidrena' ) . ' ' . self::retry_text() );
+				return array( 'error', __( 'The public price list was not built: a file could not be written. Check that WordPress may write to the uploads folder.', 'cx-sidrena' ) . ' ' . self::retry_text() );
 			case 'fail':
 				return array( 'error', __( 'The public price list was not generated.', 'cx-sidrena' ) . ' ' . self::retry_text() );
 		}
@@ -581,77 +714,30 @@ class CX_Sidrena_Admin {
 		return function_exists( 'mb_substr' ) ? mb_substr( $raw, 0, 40, 'UTF-8' ) : substr( $raw, 0, 40 );
 	}
 
-	public function render_url_box( $label, $value, $open_url = '', $open_label = '', $open_class = 'button button-primary', $open_icon = 'dashicons-external', $code_id = '' ) {
-		?>
-		<div class="sidrena-cijena-urlbox">
-			<span class="sidrena-cijena-urlbox__label"><?php echo esc_html( $label ); ?></span>
-			<code<?php echo '' !== $code_id ? ' id="' . esc_attr( $code_id ) . '"' : ''; ?>><?php echo esc_html( $value ); ?></code>
-			<div class="sidrena-cijena-urlbox__actions">
-				<button type="button" class="button button-secondary sidrena-cijena-copy" data-copy="<?php echo esc_attr( $value ); ?>">
-					<span class="dashicons dashicons-clipboard" aria-hidden="true"></span>
-					<?php echo esc_html__( 'Copy', 'cx-sidrena' ); ?>
-				</button>
-				<?php if ( '' !== $open_url && '' !== $open_label ) : ?>
-					<a class="<?php echo esc_attr( $open_class ); ?>" href="<?php echo esc_url( $open_url ); ?>" target="_blank" rel="noopener noreferrer">
-						<span class="dashicons <?php echo esc_attr( $open_icon ); ?>" aria-hidden="true"></span>
-						<?php echo esc_html( $open_label ); ?>
-					</a>
-				<?php endif; ?>
-			</div>
-		</div>
-		<?php
-	}
-
-	private function render_tab_proizvodi() {
-		include CX_SIDRENA_PATH . 'includes/admin/tab-proizvodi.php';
-	}
-
-	private function render_tab_uvoz_izvoz() {
-		include CX_SIDRENA_PATH . 'includes/admin/tab-uvoz-izvoz.php';
-	}
-
-	private function render_archive_shortcode_docs() {
-		$settings = CX_Sidrena_Settings::instance();
-		$code     = '[sidrena-arhiva]';
-		$this->render_url_box( __( 'Archive shortcode', 'cx-sidrena' ), $code );
-		if ( ! $settings->is_multi_poslovnica() ) {
-			return;
-		}
-
-		$web = CX_Sidrena_Feed_Routes::instance()->webshop_oznaka();
-		$this->render_url_box( $web, '[sidrena-arhiva oznaka="' . $web . '"]' );
-		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $outlet ) {
-			$outlet_code = '[sidrena-arhiva oznaka="' . $outlet['oznaka'] . '"]';
-			$outlet_name = '' !== $outlet['naziv'] ? $outlet['naziv'] : $outlet['oznaka'];
-			$this->render_url_box( $outlet_name, $outlet_code );
-		}
-	}
-
-	private function render_cjenik_shortcode_docs( $settings ) {
-		$code = '[sidrena-cjenik]';
-		$this->render_url_box( __( 'Table shortcode', 'cx-sidrena' ), $code );
-		if ( $settings->is_multi_poslovnica() ) {
-			foreach ( CX_Sidrena_Poslovnice::instance()->all() as $outlet ) {
-				$outlet_code = '[sidrena-cjenik oznaka="' . $outlet['oznaka'] . '"]';
-				$outlet_name = '' !== $outlet['naziv'] ? $outlet['naziv'] : $outlet['oznaka'];
-				$this->render_url_box( $outlet_name, $outlet_code );
-			}
-		}
-	}
-
 	public function handle_settings_save() {
 		CX_Sidrena_Admin_Save::instance()->handle_main_settings_save();
 	}
 
 	public function handle_catalog_save() {
-		CX_Sidrena_Admin_Save::instance()->handle_catalog_save();
+		CX_Sidrena_Admin_Save::instance()->save_items();
+	}
+
+	private const PREFIX_LINKS = array( 'sidrena_cijena_use_bazna', 'sidrena_cijena_dismiss_prefix' );
+
+	private static function current_label() {
+		return trim( (string) CX_Sidrena_Settings::instance()->get( 'prefix' ) );
 	}
 
 	public function handle_prefix_choice() {
-		$use     = isset( $_GET['sidrena_cijena_use_bazna'] );
-		$dismiss = isset( $_GET['sidrena_cijena_dismiss_prefix'] );
-
-		if ( ! $use && ! $dismiss ) {
+		$clicked = array_values(
+			array_filter(
+				self::PREFIX_LINKS,
+				static function ( $link ) {
+					return isset( $_GET[ $link ] );
+				}
+			)
+		);
+		if ( array() === $clicked ) {
 			return;
 		}
 
@@ -659,50 +745,59 @@ class CX_Sidrena_Admin {
 			return;
 		}
 
-		if ( $use ) {
-			check_admin_referer( 'sidrena_cijena_use_bazna' );
-			CX_Sidrena_Settings::instance()->apply_bazna_prefix();
-			delete_option( CX_Sidrena_Settings::PREFIX_CHOICE_OPTION );
+		check_admin_referer( $clicked[0] );
+		$use = self::PREFIX_LINKS[0] === $clicked[0];
+		if ( ! $use ) {
+			update_option( CX_Sidrena_Settings::PREFIX_CHOICE_OPTION, self::current_label(), false );
 		} else {
-			check_admin_referer( 'sidrena_cijena_dismiss_prefix' );
-			$prefix = trim( (string) CX_Sidrena_Settings::instance()->get( 'prefix' ) );
-			update_option( CX_Sidrena_Settings::PREFIX_CHOICE_OPTION, $prefix, false );
+			$shop = CX_Sidrena_Settings::instance();
+			$shop->apply_bazna_prefix();
+			delete_option( CX_Sidrena_Settings::PREFIX_CHOICE_OPTION );
 		}
 
+		if ( self::has_screen( 'settings' ) && 'settings' === self::arg( 'tab' ) ) {
+			$said = $use
+				? sprintf( __( 'Saved. The label is now “%s”.', 'cx-sidrena' ), (string) CX_Sidrena_Settings::instance()->get( 'prefix' ) )
+				: __( 'Saved. The current label stays.', 'cx-sidrena' );
+			self::back( 'settings', array( 'section' => 'appearance' ), array( 'ok', $said, 'cx-set-prefix-row' ) );
+		}
 		wp_safe_redirect( remove_query_arg( array( 'sidrena_cijena_use_bazna', 'sidrena_cijena_dismiss_prefix', '_wpnonce' ) ) );
 		exit;
 	}
 
 	public function prefix_advice() {
-		$prefix = trim( (string) CX_Sidrena_Settings::instance()->get( 'prefix' ) );
-		if ( ! CX_Sidrena_Settings::is_generic_prefix( $prefix ) ) {
+		$label = self::current_label();
+		if ( ! CX_Sidrena_Settings::is_generic_prefix( $label ) || (string) get_option( CX_Sidrena_Settings::PREFIX_CHOICE_OPTION, '' ) === $label ) {
 			return;
 		}
 
-		if ( (string) get_option( CX_Sidrena_Settings::PREFIX_CHOICE_OPTION, '' ) === $prefix ) {
-			return;
-		}
-
-		$replacement = CX_Sidrena_Settings::bazna_replacement( $prefix );
-		$here     = remove_query_arg( array_merge( wp_removable_query_args(), array( 'cx_outlet_error' ) ) );
-		$use_url  = wp_nonce_url( add_query_arg( 'sidrena_cijena_use_bazna', '1', $here ), 'sidrena_cijena_use_bazna' );
-		$keep_url = wp_nonce_url( add_query_arg( 'sidrena_cijena_dismiss_prefix', '1', $here ), 'sidrena_cijena_dismiss_prefix' );
-
-		echo '<p class="description cx-settings__advice">';
-		echo esc_html(
-			sprintf(
-				__( 'The label next to the price is “%1$s”. Customers may confuse it with the price they pay. The legal name is bazna cijena. Suggested label: %2$s.', 'cx-sidrena' ),
-				$prefix,
-				$replacement
-			)
+		$offer = CX_Sidrena_Settings::bazna_replacement( $label );
+		$here  = remove_query_arg( array_merge( wp_removable_query_args(), array( 'cx_outlet_error' ) ) );
+		$words = array(
+			sprintf(  __( 'Set “%s”', 'cx-sidrena' ), $offer ),
+			__( 'Keep current label', 'cx-sidrena' ),
 		);
-		echo ' <a href="' . esc_url( $use_url ) . '">' . esc_html( sprintf(  __( 'Set “%s”', 'cx-sidrena' ), $replacement ) ) . '</a>';
-		echo ' · <a href="' . esc_url( $keep_url ) . '">' . esc_html__( 'Keep current label', 'cx-sidrena' ) . '</a>';
-		echo '</p>';
+		$links = array();
+		foreach ( self::PREFIX_LINKS as $i => $link ) {
+			$to      = wp_nonce_url( add_query_arg( $link, '1', $here ), $link );
+			$links[] = sprintf( '<a href="%s">%s</a>', esc_url( $to ), esc_html( $words[ $i ] ) );
+		}
+		$advice = sprintf(
+			__( 'The label next to the price is “%1$s”. Customers may confuse it with the price they pay. The legal name is bazna cijena. Suggested label: %2$s.', 'cx-sidrena' ),
+			$label,
+			$offer
+		);
+		echo '<p class="description cx-settings__advice">' . esc_html( $advice ) . ' ' . implode( ' · ', $links ) . '</p>';
 	}
 
 	private function enqueue_bazna_screens() {
-		wp_enqueue_script( 'cx-sidrena-admin-bazna', CX_SIDRENA_URL . 'assets/js/admin-bazna.js', array(), CX_SIDRENA_VERSION, true );
+		$deps = array();
+		if ( 'status' === $this->current_tab() && class_exists( 'CX_Sidrena_Preview' ) ) {
+			CX_Sidrena_Preview::enqueue();
+			$deps[] = 'cx-sidrena-admin-preview';
+		}
+		wp_enqueue_script( 'cx-sidrena-admin-bazna', CX_SIDRENA_URL . 'assets/js/admin-bazna.js', $deps, CX_SIDRENA_VERSION, true );
+		wp_enqueue_style( 'cx-sidrena-admin-status', CX_SIDRENA_URL . 'assets/css/admin-status.css', array( 'cx-sidrena-admin-ui' ), CX_SIDRENA_VERSION );
 		wp_localize_script(
 			'cx-sidrena-admin-bazna',
 			'cxBazna',
@@ -710,6 +805,8 @@ class CX_Sidrena_Admin {
 				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
 				'statusNonce' => wp_create_nonce( 'cx_sidrena_status' ),
 				'importNonce' => wp_create_nonce( 'cx_sidrena_import' ),
+				'fix'         => CX_Sidrena_Admin_Status::fix_texts(),
+				'outside'     => array( 'checking' => __( 'Opening the public price list as a customer…', 'cx-sidrena' ) ),
 				't'           => array(
 					'error'        => __( 'An error occurred. Please try again.', 'cx-sidrena' ),
 					'noName'       => __( 'Enter the name of who confirmed.', 'cx-sidrena' ),
@@ -773,222 +870,105 @@ class CX_Sidrena_Admin {
 	}
 
 	public function enqueue_assets( $hook ) {
-		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		$is_product  = $screen && 'product' === $screen->id;
-		$is_settings = in_array( $hook, array( 'woocommerce_page_sidrena-cijena', 'toplevel_page_sidrena-cijena' ), true );
-		$is_list = $screen && 'edit-product' === $screen->id;
-
-		if ( ! $is_product && ! $is_settings && ! $is_list ) {
+		$current = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		$id      = is_object( $current ) ? (string) $current->id : '';
+		$ours    = in_array( $hook, self::SCREEN_IDS, true );
+		if ( ! $ours && ! in_array( $id, array( 'product', 'edit-product' ), true ) ) {
 			return;
 		}
-
-		wp_enqueue_style(
-			'sidrena-cijena-admin',
-			CX_SIDRENA_URL . 'assets/css/admin.css',
-			array(),
-			CX_SIDRENA_VERSION
-		);
-
-		if ( $is_list ) {
+		wp_enqueue_style( 'sidrena-cijena-admin', CX_SIDRENA_URL . 'assets/css/admin.css', array(), CX_SIDRENA_VERSION );
+		if ( in_array( $id, array( 'product', 'edit-product' ), true ) ) {
+			wp_enqueue_style( 'cx-sidrena-admin-product', CX_SIDRENA_URL . 'assets/css/admin-product.css', array( 'sidrena-cijena-admin' ), CX_SIDRENA_VERSION );
+		}
+		if ( 'edit-product' === $id ) {
+			$this->enqueue_list_script();
+		}
+		if ( 'edit-product' === $id && ! $ours ) {
 			return;
 		}
-
-		$script_deps = array( 'jquery' );
-		if ( $is_settings && CX_Sidrena_Plugin::woocommerce_active() ) {
-			if ( wp_style_is( 'woocommerce_admin_styles', 'registered' ) ) {
+		$woo_on = CX_Sidrena_Plugin::woocommerce_active();
+		$needs  = array( 'jquery' );
+		if ( $ours ) {
+			wp_enqueue_style( 'cx-sidrena-admin-ui', CX_SIDRENA_URL . 'assets/css/admin-ui.css', array( 'sidrena-cijena-admin' ), CX_SIDRENA_VERSION );
+			wp_enqueue_script( 'cx-sidrena-admin-ui', CX_SIDRENA_URL . 'assets/js/admin-ui.js', array(), CX_SIDRENA_VERSION, true );
+			$ui = array(
+				'copied'  => __( 'Copied', 'cx-sidrena' ),
+				'anchors' => (object) $this->anchor_map(),
+				'tell'    => CX_Sidrena_Admin_Status::report_sheet(),
+				'open'    => in_array( self::arg( 'cx_tell' ), array( 'bug', 'feature', 'mail' ), true ) ? self::arg( 'cx_tell' ) : '',
+			);
+			wp_localize_script( 'cx-sidrena-admin-ui', 'cxUi', $ui );
+		}
+		if ( $ours && $woo_on ) {
+			$has_css = wp_style_is( 'woocommerce_admin_styles', 'registered' );
+			$has_box = wp_script_is( 'selectWoo', 'registered' );
+			if ( $has_css ) {
 				wp_enqueue_style( 'woocommerce_admin_styles' );
 			}
-			if ( wp_script_is( 'selectWoo', 'registered' ) ) {
+			if ( $has_box ) {
 				wp_enqueue_script( 'selectWoo' );
-				$script_deps[] = 'selectWoo';
+				$needs[] = 'selectWoo';
 			}
 			wp_enqueue_script( 'wc-enhanced-select' );
 		}
-
-		wp_enqueue_script(
-			'sidrena-cijena-admin',
-			CX_SIDRENA_URL . 'assets/js/admin.js',
-			$script_deps,
-			CX_SIDRENA_VERSION,
-			true
-		);
-
-		if ( $is_product ) {
-			wp_enqueue_script(
-				'cx-sidrena-admin-product',
-				CX_SIDRENA_URL . 'assets/js/admin-product.js',
-				array( 'jquery', 'jquery-ui-datepicker' ),
-				CX_SIDRENA_VERSION,
-				true
-			);
+		wp_enqueue_script( 'sidrena-cijena-admin', CX_SIDRENA_URL . 'assets/js/admin.js', $needs, CX_SIDRENA_VERSION, true );
+		if ( 'product' === $id ) {
+			$this->enqueue_product_script();
 		}
-
-		if ( $is_settings ) {
-			$catalog_choices = array();
-			if ( ! CX_Sidrena_Plugin::woocommerce_active() ) {
-				foreach ( CX_Sidrena_Catalog::instance()->all() as $row ) {
-					$label = $row['naziv'];
-					if ( '' !== $row['sku'] ) {
-						$label .= ' (' . $row['sku'] . ')';
-					}
-					$catalog_choices[] = array(
-						'id'    => $row['id'],
-						'label' => $label,
-					);
-				}
+		if ( ! $ours ) {
+			return;
+		}
+		$this->enqueue_pricelist_screen();
+		if ( $woo_on ) {
+			$this->enqueue_bazna_screens();
+			if ( 'import' === $this->current_tab() ) {
+				$this->enqueue_import_screen();
 			}
+		}
+	}
 
-			wp_localize_script(
-				'sidrena-cijena-admin',
-				'sidrenaCijenaAdmin',
-				array(
-					'ajaxUrl'            => admin_url( 'admin-ajax.php' ),
-					'importNonce'        => wp_create_nonce( 'sidrena_cijena_import' ),
-					'importUrl'          => $this->get_settings_tab_url( 'import', array( 'uvoz' => 'cjenik' ) ),
-					'productSearchNonce' => wp_create_nonce( 'search-products' ),
-					'standalone'         => ! CX_Sidrena_Plugin::woocommerce_active(),
-					'istiCjenik'         => CX_Sidrena_Settings::instance()->is_isti_cjenik(),
-					'catalogIdPrefix'    => 'd',
-					'cjmEnabled'         => CX_Sidrena_Settings::instance()->is_cjm_enabled(),
-					'multiPoslovnica'    => CX_Sidrena_Settings::instance()->is_multi_poslovnica(),
-					'defaultDate'        => (string) CX_Sidrena_Settings::instance()->get( 'default_date' ),
-					'defaultPrefix'      => __( 'Bazna cijena', 'cx-sidrena' ),
-					'unsavedConfirm'     => __( 'Your changes in Settings are not saved yet. This button saves only its own section, and those changes will be lost. Continue?', 'cx-sidrena' ),
-					'outlets'            => $this->catalog_outlet_choices(),
-					'catalogChoices'     => $catalog_choices,
-					'productLabels'      => CX_Sidrena_Poslovnice::instance()->product_labels(),
-					'i18n'               => array(
-						'error'        => __( 'An error occurred. Please try again.', 'cx-sidrena' ),
-						'copied'       => __( 'Copied', 'cx-sidrena' ),
-						'noFile'       => __( 'Select a CSV or XML file.', 'cx-sidrena' ),
-						'analyzing'    => __( 'Reading file…', 'cx-sidrena' ),
-						'skuRequired'     => __( 'Select the column/node that contains SKU.', 'cx-sidrena' ),
-						'skuOrIdRequired' => __( 'Select the column for SKU or ID.', 'cx-sidrena' ),
-						'pageStatus'      => __( 'Page %1$d of %2$d', 'cx-sidrena' ),
-						'noImport'     => __( 'Do not import', 'cx-sidrena' ),
-						'chooseSku'    => __( 'Select SKU field', 'cx-sidrena' ),
-						'importing'    => __( 'Import in progress…', 'cx-sidrena' ),
-						'importDone'   => __( 'Import complete.', 'cx-sidrena' ),
-						'rowsLabel'    => __( 'rows', 'cx-sidrena' ),
-						'updated'      => __( 'updated', 'cx-sidrena' ),
-						'skipped'      => __( 'skipped', 'cx-sidrena' ),
-						'missing'      => __( 'SKU not found', 'cx-sidrena' ),
-						'created'      => __( 'added', 'cx-sidrena' ),
-						'importUnpub'  => __( "Services imported but not in the price list yet, because the file has no date or bazna cijena for them: %d. Today's price would be wrong for a service you already offer. Fill in what is missing in the table above; a service goes into the price list when you save.", 'cx-sidrena' ),
-						'special'      => __( 'not imported: the retail price is a special form of sale, and the file has no name of that form (column naziv_posebnog_oblika), so it is not known which price it is. Import the price list downloaded from this page.', 'cx-sidrena' ),
-						'other'        => __( 'not imported: these rows belong to another price list (another outlet or the webshop) and were left as they were. To change them, import the file into that outlet.', 'cx-sidrena' ),
-						'unclear'      => __( 'not imported: a price in the row cannot be read for sure (1.234 can be one thousand two hundred and thirty-four or one point two three four). Nothing in these rows was changed. Write the price with its decimals, e.g. 1234,00 or 1,23, and import the file again.', 'cx-sidrena' ),
-						'unclearRow'   => __( 'Row %d', 'cx-sidrena' ),
-						'unclearItem'  => __( 'Item %d', 'cx-sidrena' ),
-						'addProduct'    => __( 'Add product', 'cx-sidrena' ),
-						'duplicate'     => __( 'Duplicate', 'cx-sidrena' ),
-						'remove'        => __( 'Remove', 'cx-sidrena' ),
-						'addRow'        => __( 'Add row', 'cx-sidrena' ),
-						'copyShortcode' => __( 'Copy shortcode', 'cx-sidrena' ),
-						'saveForCode'   => __( 'Save price list for shortcode', 'cx-sidrena' ),
-						'dostupno'      => __( 'In stock', 'cx-sidrena' ),
-						'nedostupno'    => __( 'Out of stock', 'cx-sidrena' ),
-						'cjm'           => __( 'CJM', 'cx-sidrena' ),
-						'cjmPlaceholder' => __( 'per kg/l', 'cx-sidrena' ),
-						'oblikPlaceholder' => 'akcija',
-						'jedinicaPlaceholder' => 'kg',
-						'datePlaceholder'  => CX_Sidrena_Catalog::instance()->base_date(),
-						'todayValue'       => CX_Sidrena_Archive::legal_date( 'd.m.Y.' ),
-						'datumHelpRoba'    => sprintf( __( 'If you already offer this product, enter the day you started offering it (for an earlier day, %s). Its bazna cijena is its price on that day.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::instance()->base_date() ) ),
-						'vrstaProizvod'    => __( 'Product', 'cx-sidrena' ),
-						'vrstaUsluga'      => __( 'Service', 'cx-sidrena' ),
-						'upitProductWarn'  => __( 'A product must have a displayed price (ZZP art. 7(1)). Enter it with its price, like your other products.', 'cx-sidrena' ),
-						'datumHelpUsluga'  => sprintf( __( 'If you already offer this service, enter the day you started offering it (for an earlier day, %s) and, as the bazna cijena, its price on that day. Without it, the service is not in the price list.', 'cx-sidrena' ), CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::SERVICE_FROM ) ),
-						'unpubRow'         => __( 'Not in the price list: no date or bazna cijena.', 'cx-sidrena' ),
-						'badDate'          => __( 'This is not a real date, but it can be saved. Correct it, e.g. 10.9.2026.', 'cx-sidrena' ),
-						'noBaznaRow'       => __( 'No bazna cijena.', 'cx-sidrena' ),
-						'todayDate'        => CX_Sidrena_Money::customer_date( CX_Sidrena_Archive::legal_date( 'd.m.Y.' ) ),
-						'serviceFrom'      => CX_Sidrena_Money::customer_date( CX_Sidrena_Catalog::SERVICE_FROM ),
-						'regularPrice'     => __( 'Regular price', 'cx-sidrena' ),
-						'webshop'          => __( 'Webshop', 'cx-sidrena' ),
-						'rowCount'       => CX_Sidrena_Plugin::woocommerce_active() ? __( '%d items', 'cx-sidrena' ) : __( '%d products', 'cx-sidrena' ),
-						'outletName'     => __( 'Name', 'cx-sidrena' ),
-						'outletNameHelp' => __( 'Customers see it on this outlet\'s price list page and in the archive. Not included in the file name.', 'cx-sidrena' ),
-						'outletOblik'    => __( 'Outlet type', 'cx-sidrena' ),
-						'outletOblikHelp' => __( 'Goes into the file name exactly as written, e.g. prodavaonica.', 'cx-sidrena' ),
-						'outletAddress'  => __( 'Outlet address', 'cx-sidrena' ),
-						'outletAddressHelp' => __( 'Street, number and town, e.g. Ilica 150 Zagreb. Goes into the file name.', 'cx-sidrena' ),
-						'outletCode'     => __( 'Outlet label', 'cx-sidrena' ),
-						'outletCodeHelp' => __( 'E.g. P-01 or 002: letters without diacritics, digits and hyphens. Goes into the price list address (/sidrena-cijena-P-01.xml) and the file name. Once the outlet publishes its first price list, the label no longer changes.', 'cx-sidrena' ),
-						'outletCodeEmpty' => __( 'Next free number', 'cx-sidrena' ),
-						'outletCodeLocked' => __( 'This outlet has already published a price list, so its label no longer changes: the address of its price list must stay the same.', 'cx-sidrena' ),
-						'outletSeq'      => __( 'Next storage number', 'cx-sidrena' ),
-						'outletSeqHelp'  => __( 'Goes up by one with each new price list file. You can raise it, but not lower it.', 'cx-sidrena' ),
-						'outletProducts' => __( 'Products', 'cx-sidrena' ),
-						'outletAll'      => __( 'All published webshop products', 'cx-sidrena' ),
-						'outletPicked'   => __( 'Selected products', 'cx-sidrena' ),
-						'outletSearchHelp' => __( 'Search by name or SKU.', 'cx-sidrena' ),
-						'outletProductsHelp' => __( 'Checked products move from the webshop\'s price list to this outlet\'s.', 'cx-sidrena' ),
-						'outletPrices'   => __( 'This outlet\'s price list uses the webshop\'s prices. If prices at this outlet are different, the price list does not show them correctly.', 'cx-sidrena' ),
-						'outletNone'       => __( 'No webshop products', 'cx-sidrena' ),
-						'outletNoneHelp'   => __( 'Its price list is only its own items: imported from a file or entered under Additional items.', 'cx-sidrena' ),
-						'outletNoneLocked' => __( 'Available once this place has its own price list. Import it first: after the import the place shows only its own items.', 'cx-sidrena' ),
-						'outletNoneNew'    => __( 'Available once this place has its own price list. Save the place, then import its price list on the Import tab.', 'cx-sidrena' ),
-						'outletPricesWeb'  => __( 'This place\'s price list uses the webshop\'s prices. If prices here are different, import this place\'s price list from a file.', 'cx-sidrena' ),
-						'outletPricesImported' => __( 'This place\'s price list was imported from a file on %1$s (items: %2$d). The webshop\'s prices are not used for it.', 'cx-sidrena' ),
-						'outletImportLink' => __( 'Import this place\'s price list', 'cx-sidrena' ),
-						'outletNoAddress' => __( 'Enter the address. It goes into the official name of this outlet\'s price list file.', 'cx-sidrena' ),
-						'outletNoOblik'  => __( 'Enter the type, e.g. prodavaonica. It goes into the official name of this outlet\'s price list file.', 'cx-sidrena' ),
-						'outletCodeWebshop' =>  __( 'The webshop already has the label %s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
-						'outletCodeTaken' =>  __( 'The outlet %2$s already has the label %1$s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
-						'outletCodeOther' =>  __( 'Another outlet already has the label %s. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
-						'outletCodeArchive' =>  __( 'Old price lists in the archive have the label %s, so this outlet would show them in its archive. Enter another one, or leave the field empty for the next free number.', 'cx-sidrena' ),
-						'outletNoProducts' => __( 'Choose at least one product, or All published webshop products.', 'cx-sidrena' ),
-						'outletsRefused' => __( 'The outlets are not saved. The reason is next to the outlet below.', 'cx-sidrena' ),
-						'outletsRefusedStored' =>  __( 'The outlets are not saved, so you see the state before your changes. Reason: %s', 'cx-sidrena' ),
-						'outletsWhyAddress' => __( 'An outlet without an address can\'t be saved, because the address goes into the official name of its price list file.', 'cx-sidrena' ),
-						'outletsWhyOblik'   => __( 'An outlet without a type can\'t be saved, because the type goes into the official name of its price list file.', 'cx-sidrena' ),
-						'outletsWhyCode'    => __( 'The webshop, another outlet or old price lists in the archive already have the label you entered, or the outlet has published a price list in the meantime, so its label no longer changes.', 'cx-sidrena' ),
-						'outletWebCodeTaken' =>  __( 'The outlet %2$s already has the label %1$s. Enter another label for the webshop: the address of the webshop\'s price list has no label, so it stays the same.', 'cx-sidrena' ),
-						'outletWebCodeOther' =>  __( 'Another outlet already has the label %s. Enter another label for the webshop: the address of the webshop\'s price list has no label, so it stays the same.', 'cx-sidrena' ),
-						'outletWebCodeEmpty' => __( 'An empty field means the label 001.', 'cx-sidrena' ),
-						'outletsRefusedFields' => __( 'The outlets are not saved. The reason is next to the marked fields below.', 'cx-sidrena' ),
-						'outletsWhyWebCode' => __( 'The label you entered for the webshop is already the label of an outlet.', 'cx-sidrena' ),
-						'outletsUnconfirmed' => __( 'The outlets are not saved, because the page did not confirm that it had loaded all outlets, and saving could have deleted the ones it did not show. Your saved outlets have not changed. Refresh the page and make your changes again.', 'cx-sidrena' ),
-						'istiRefused'    => __( 'Not saved: %s has its own price list, so the same price list for all places of sale can\'t be turned on. Turn it off and save again.', 'cx-sidrena' ),
-						'outletsBusy'    => __( 'The outlets are not saved, because they were also being saved somewhere else at the same moment, for example in another browser tab. Your changes are still here. Click Save outlets again.', 'cx-sidrena' ),
-						'searchProducts' => __( 'Search product…', 'cx-sidrena' ),
-						'noCatalog'      => __( 'First add products on the Products tab.', 'cx-sidrena' ),
-						'chooseOutlet'   => __( 'Select the outlet to import into.', 'cx-sidrena' ),
-						'removeOutlet'   => __( 'Remove outlet', 'cx-sidrena' ),
-					),
-				)
-			);
+	private function enqueue_list_script() {
+		wp_enqueue_script( 'cx-sidrena-admin-product-list', CX_SIDRENA_URL . 'assets/js/admin-product-list.js', array( 'jquery' ), CX_SIDRENA_VERSION, true );
+		wp_localize_script(
+			'cx-sidrena-admin-product-list',
+			'cxProductList',
+			array(
+				'ours'   => array( CX_Sidrena_Admin_Products::EXCLUDE_OUT, CX_Sidrena_Admin_Products::EXCLUDE_IN ),
+				'tick'   => __( 'First tick the products in the list (the box on the left).', 'cx-sidrena' ),
+				'choose' => __( 'Choose what to do with the ticked products.', 'cx-sidrena' ),
+			)
+		);
+	}
 
-			wp_enqueue_script(
-				'sidrena-cijena-admin-catalog',
-				CX_SIDRENA_URL . 'assets/js/admin-catalog.js',
-				array( 'sidrena-cijena-admin' ),
-				CX_SIDRENA_VERSION,
-				true
-			);
-			if ( ! CX_Sidrena_Plugin::woocommerce_active() ) {
-				wp_enqueue_script(
-					'sidrena-cijena-admin-import',
-					CX_SIDRENA_URL . 'assets/js/admin-import.js',
-					array( 'sidrena-cijena-admin' ),
-					CX_SIDRENA_VERSION,
-					true
-				);
-			}
-			wp_enqueue_script(
-				'sidrena-cijena-admin-outlets',
-				CX_SIDRENA_URL . 'assets/js/admin-outlets.js',
-				array( 'sidrena-cijena-admin' ),
-				CX_SIDRENA_VERSION,
-				true
-			);
-			if ( CX_Sidrena_Plugin::woocommerce_active() ) {
-				$this->enqueue_bazna_screens();
-				if ( 'import' === $this->get_settings_tab() ) {
-					$this->enqueue_import_screen();
-				}
-			}
+	private function enqueue_product_script() {
+		$src = CX_SIDRENA_URL . 'assets/js/admin-product.js';
+		wp_enqueue_script( 'cx-sidrena-admin-product', $src, array( 'jquery', 'jquery-ui-datepicker' ), CX_SIDRENA_VERSION, true );
+		wp_localize_script(
+			'cx-sidrena-admin-product',
+			'cxProduct',
+			array(
+				'ajax'   => admin_url( 'admin-ajax.php' ),
+				'action' => CX_Sidrena_Product_Fields::HISTORY_ACTION,
+				'all'    => __( 'Show all (%d)', 'cx-sidrena' ),
+				'less'   => __( 'Show less', 'cx-sidrena' ),
+				'failed' => __( 'The price history could not be loaded. Reload the page and try again.', 'cx-sidrena' ),
+			)
+		);
+	}
+
+	private function enqueue_pricelist_screen() {
+		wp_localize_script(
+			'sidrena-cijena-admin',
+			'sidrenaCijenaAdmin',
+			array(
+				'ajaxUrl'        => admin_url( 'admin-ajax.php' ),
+				'defaultPrefix'  => __( 'Bazna cijena', 'cx-sidrena' ),
+				'unsavedConfirm' => __( 'Your changes in Settings are not saved yet. This button saves only its own section, and those changes will be lost. Continue?', 'cx-sidrena' ),
+			)
+		);
+		$section = isset( $_GET['section'] ) ? sanitize_key( wp_unslash( $_GET['section'] ) ) : '';
+		if ( ! CX_Sidrena_Plugin::woocommerce_active() && 'pricelist' === $this->current_tab() && '' === $section ) {
+			CX_Sidrena_Admin_Bulk::enqueue();
 		}
 	}
 
@@ -1022,6 +1002,8 @@ class CX_Sidrena_Admin {
 				'targets'     => $has_targets ? self::targets_for_screen( $bulk->targets() ) : null,
 				'za'          => $za,
 				'today'       => wp_date( 'Y-m-d' ),
+				'who'         => CX_Sidrena_Fill::clicked_by(),
+				'day'         => CX_Sidrena_Archive::legal_date( 'j.n.Y.' ),
 				'outletsUrl'  => $this->get_settings_tab_url( 'settings' ) . '#cx-outlets',
 				'templateUrl' => add_query_arg(
 					array(
@@ -1039,8 +1021,8 @@ class CX_Sidrena_Admin {
 					'noName'      => __( 'Enter the name of who confirmed.', 'cx-sidrena' ),
 					'noConsent'   => __( 'Tick the confirmation.', 'cx-sidrena' ),
 					'noDate'      => __( 'Enter the date of the confirmation.', 'cx-sidrena' ),
-					'selectFile'  => __( 'Select CSV or XML', 'cx-sidrena' ),
-					'orDrop'      => __( 'or drop the file here', 'cx-sidrena' ),
+					'selectFile'  => __( 'Choose a CSV or XML file', 'cx-sidrena' ),
+					'orDrop'      => __( 'or drag a file here', 'cx-sidrena' ),
 					'upload'      => __( 'Upload', 'cx-sidrena' ),
 					'template'    => __( 'Download template', 'cx-sidrena' ),
 					'reading'     => __( 'Reading the file…', 'cx-sidrena' ),
@@ -1054,6 +1036,8 @@ class CX_Sidrena_Admin {
 					'confirmedBy' => __( 'Confirmed by', 'cx-sidrena' ),
 					'noHistory'   => __( 'No imports yet.', 'cx-sidrena' ),
 					'inProgress'  => __( 'In progress', 'cx-sidrena' ),
+					'histNew'     => __( 'new or changed %d', 'cx-sidrena' ),
+					'histRemoved' => __( 'removed %d', 'cx-sidrena' ),
 					'page'        => __( 'Page %1$d of %2$d', 'cx-sidrena' ),
 					'prev'        => __( 'Previous', 'cx-sidrena' ),
 					'next'        => __( 'Next', 'cx-sidrena' ),
@@ -1091,9 +1075,9 @@ class CX_Sidrena_Admin {
 					'T14'         => __( 'Columns', 'cx-sidrena' ),
 					'T15'         => __( 'Preview', 'cx-sidrena' ),
 					'T16'         => __( 'Confirm', 'cx-sidrena' ),
-					'T17'         => __( 'You have no place of sale yet. For a shop\'s price list, add one in Settings, under Places of sale.', 'cx-sidrena' ),
+					'T17'         => __( 'You have no place of sale yet. For a shop\'s price list, add one in Price list → Places of sale.', 'cx-sidrena' ),
 					'T18'         => __( 'Open Places of sale', 'cx-sidrena' ),
-					'T19'         => __( 'The same price list for all places of sale is turned on, so no place has its own price list. If this place has its own prices, turn it off in Settings, under Places of sale.', 'cx-sidrena' ),
+					'T19'         => __( 'The same price list for all places of sale is turned on, so no place has its own price list. If a place has its own prices, turn off the same price list in Price list → Places of sale.', 'cx-sidrena' ),
 					'T22'         => __( 'There are no rows in the file.', 'cx-sidrena' ),
 					'T23'         => __( 'Letters such as č, ć and ž can\'t be read in this file. Save it as CSV UTF-8 and upload it again.', 'cx-sidrena' ),
 					'T104'        => $bulk ? CX_Sidrena_Bulk_Import::too_many_rows_message() : '',
@@ -1139,9 +1123,9 @@ class CX_Sidrena_Admin {
 					'T52c'        => __( 'The import could not be saved, so nothing was written. Upload the file again. If it happens again, tell us.', 'cx-sidrena' ),
 					'T53'         => __( 'Imported into the price list of %1$s: %2$d (goods %3$d, services %4$d).', 'cx-sidrena' ),
 					'T53b'        => __( 'Removed from the price list: %d.', 'cx-sidrena' ),
-					'T53c'        => __( '%s now shows only the items from the file. You can give it the webshop\'s products back in Settings, under Places of sale.', 'cx-sidrena' ),
+					'T53c'        => __( '%s now shows only the items from the file. You can give it the webshop\'s products back in Price list → Places of sale.', 'cx-sidrena' ),
 					'T54'         => __( 'Imported into the webshop\'s price list of services: %d.', 'cx-sidrena' ),
-					'T55'         => __( 'Services waiting for a date or bazna cijena: %d. They are not in the price list until they have both: import a file with them, or enter them in Settings, under Additional items.', 'cx-sidrena' ),
+					'T55'         => __( 'Services waiting for a date or bazna cijena: %d. They are not in the price list until they have both: import a file with them, or enter them in Price list.', 'cx-sidrena' ),
 					'T56'         => __( 'The price list is published within a few minutes.', 'cx-sidrena' ),
 					'T57'         => __( '%1$d of %2$d rows', 'cx-sidrena' ),
 					'T59'         => __( 'Keep this page open while the file is read. Nothing has been written yet.', 'cx-sidrena' ),
@@ -1149,10 +1133,10 @@ class CX_Sidrena_Admin {
 					'T62a'        => __( 'Price list: %s', 'cx-sidrena' ),
 					'T62b'        => __( 'Services (webshop)', 'cx-sidrena' ),
 					'T80'         => __( '%1$s shows the webshop\'s products (%2$d).', 'cx-sidrena' ),
-					'T80p'        => __( 'This place shows %d webshop products today. After the import it will show only the items from this file. You can give it the webshop\'s products back in Settings, under Places of sale.', 'cx-sidrena' ),
+					'T80p'        => __( 'This place shows %d webshop products today. After the import it will show only the items from this file. You can give it the webshop\'s products back in Price list → Places of sale.', 'cx-sidrena' ),
 					'T80c'        => __( 'When you confirm, %1$s stops showing the webshop\'s products (%2$d) and shows only the items from this file.', 'cx-sidrena' ),
 					'T80n'        => __( '%s is set to show the webshop\'s products.', 'cx-sidrena' ),
-					'T80pn'       => __( 'This place is set to show the webshop\'s products. After the import it will show only the items from this file. You can give it the webshop\'s products back in Settings, under Places of sale.', 'cx-sidrena' ),
+					'T80pn'       => __( 'This place is set to show the webshop\'s products. After the import it will show only the items from this file. You can give it the webshop\'s products back in Price list → Places of sale.', 'cx-sidrena' ),
 					'T80cn'       => __( 'When you confirm, %s stops showing the webshop\'s products and shows only the items from this file.', 'cx-sidrena' ),
 					'T20a'        => __( 'Select Excel, CSV or XML', 'cx-sidrena' ),
 					'T20n'        => __( 'Upload the export from your till as it is: Excel, CSV or XML. You choose the columns in the next step.', 'cx-sidrena' ),
@@ -1181,6 +1165,13 @@ class CX_Sidrena_Admin {
 					'T97'         => __( 'Without a date column, services wait for their date, and goods take the default date from Settings: %s.', 'cx-sidrena' ),
 					'T97d'        => __( 'Without a date column, services wait for their date, and goods take the date of “Other goods” from Dates in Settings: %s.', 'cx-sidrena' ),
 					'T97b'        => __( 'Without a date column, new items are dated today.', 'cx-sidrena' ),
+					'T97s'        => __( 'Without a date column, services wait for their date.', 'cx-sidrena' ),
+					'razLegend'   => __( 'Goods without a date in this file are:', 'cx-sidrena' ),
+					'razOther'    => __( 'Other goods (from 10.9.2026.)', 'cx-sidrena' ),
+					'razFood'     => __( 'Food, drinks, cosmetics, cleaning products, toiletries, household products (from 2.5.2025.)', 'cx-sidrena' ),
+					'razFrom'     => __( 'Offered from', 'cx-sidrena' ),
+					'razNote'     => __( 'Goods without a date in the file get this date. If an item is offered from another day, write that day in its Date column, but not earlier than 2.5.2025. for food, drinks, cosmetics, cleaning products, toiletries and household products, nor earlier than 10.9.2026. for other goods.', 'cx-sidrena' ),
+					'W4'          => __( 'Items with a bazna cijena date earlier than the earliest date of their group: %1$d (rows in the file: %2$s). They will be imported with the file’s date. The earliest date is 2.5.2025 for food, drinks, cosmetics, cleaning products, toiletries and household products, and 10.9.2026 for other goods and services. If a date is wrong, correct it in the file before you confirm.', 'cx-sidrena' ),
 					'T93'         => __( 'Group headings (%1$d) are not items and are not imported: %2$s.', 'cx-sidrena' ),
 					'T88'         => __( 'New, dated today', 'cx-sidrena' ),
 					'T88a'        => __( 'This place has never had these items, and the file has no date for their bazna cijena. Their date is today, %s, and their bazna cijena is the one in the file or, if it has none, the price.', 'cx-sidrena' ),
@@ -1188,31 +1179,22 @@ class CX_Sidrena_Admin {
 					'T89d'        => __( '%s (today)', 'cx-sidrena' ),
 					'T89a'        => __( 'Back in the price list: %d. They keep their earlier bazna cijena and its date.', 'cx-sidrena' ),
 					'T95'         => __( 'Like an existing SKU', 'cx-sidrena' ),
-					'T95a'        => __( 'The same as the existing SKU %s, apart from a dot, leading zeros, spaces or letter case. To import it as an item of its own, add its bazna cijena and date to the file.', 'cx-sidrena' ),
+					'T95a'        => __( 'The same as the existing SKU %s, apart from a dot, leading zeros, spaces or letter case.', 'cx-sidrena' ),
+					'T95n'        => __( 'To import one of them as an item of its own, add its bazna cijena and date to the file.', 'cx-sidrena' ),
 					'T95b'        => __( 'SKUs that match existing ones apart from a dot, leading zeros or spaces: %d. These are not imported. If they are the same items, their SKUs were probably changed when the file was saved again in Excel (12.050 → 12050, 0345 → 345): upload the file as your till gave it. If they are different items, add their bazna cijena and date to the file.', 'cx-sidrena' ),
 					'W2'          => __( '%s (not a real date)', 'cx-sidrena' ),
 					'W3'          => __( 'Items whose date is not a real date (%1$d) will be imported with that date as it is. Their lines in the file: %2$s. You can correct the date there, e.g. 10.9.2026., and upload the file again.', 'cx-sidrena' ),
 					'T88b'        => __( 'New items dated today: %1$d. Their bazna cijena is dated %2$s, the day they were first offered. If any of them was offered before, add its bazna cijena and date to the file and upload it again.', 'cx-sidrena' ),
 					'T88c'        => __( 'New, dated today: %d.', 'cx-sidrena' ),
 					'T95c'        => __( 'SKUs like existing ones are not imported: %d. If they are the same items under a changed SKU, their old SKUs are under Will be removed, and confirming removes them from the price list.', 'cx-sidrena' ),
+					'G1'          => __( '%1$s %% of the items would leave the price list (%2$s of %3$s).', 'cx-sidrena' ),
+					'G2'          => __( 'That usually happens when the wrong export from the till is chosen. Check the “Will be removed” list. If the file is right, confirm below.', 'cx-sidrena' ),
+					'G3'          => __( 'new %1$s · price changed %2$s · removed %3$s · unchanged %4$s', 'cx-sidrena' ),
+					'G4'          => __( 'Saved with the import: %1$s, %2$s.', 'cx-sidrena' ),
+					'G5'          => __( 'The file and its fingerprint are kept in the Import history.', 'cx-sidrena' ),
+					'another'     => __( 'Choose another file', 'cx-sidrena' ),
 				),
 			)
 		);
-	}
-
-	public function render_simple_fields() {
-		CX_Sidrena_Product_Fields::instance()->render_simple_fields();
-	}
-
-	public function render_variation_fields( $loop, $variation_data, $variation ) {
-		CX_Sidrena_Product_Fields::instance()->render_variation_fields( $loop, $variation_data, $variation );
-	}
-
-	public function save_simple_fields( $product ) {
-		CX_Sidrena_Fields::save_simple( $product );
-	}
-
-	public function save_variation_fields( $variation_id, $i ) {
-		CX_Sidrena_Fields::save_variation( $variation_id, $i );
 	}
 }

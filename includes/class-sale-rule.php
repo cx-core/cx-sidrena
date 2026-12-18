@@ -34,7 +34,7 @@ final class CX_Sidrena_Sale_Rule {
 		if ( $ids ) {
 			_prime_post_caches( $ids, false, true );
 		}
-		$out = array();
+		$offers = array();
 		foreach ( $ids as $id ) {
 			$p = wc_get_product( $id );
 			if ( ! $p || ! $p->is_on_sale() ) {
@@ -51,8 +51,8 @@ final class CX_Sidrena_Sale_Rule {
 			} elseif ( 'lowest_30' === $rule && function_exists( 'cx_sidrena_n30_prior' ) ) {
 				$bazna = (string) cx_sidrena_n30_prior( $p );
 			}
-			$post  = get_post( $id );
-			$out[] = array(
+			$post     = get_post( $id );
+			$offers[] = array(
 				'id'      => (int) $id,
 				'sku'     => (string) $p->get_sku( 'edit' ),
 				'name'    => CX_Sidrena_Import::export_name(
@@ -72,7 +72,7 @@ final class CX_Sidrena_Sale_Rule {
 			);
 		}
 
-		return $out;
+		return $offers;
 	}
 
 	public static function csv( array $rows ) {

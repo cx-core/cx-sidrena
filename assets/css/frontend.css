@@ -1,13 +1,10 @@
-.sidrena-cijena {
-	display: block;
-	position: relative;
-	margin-top: 0.35em;
-	font-size: 0.8em !important;
-	font-weight: 400 !important;
-	line-height: 1.4;
-	text-decoration: none !important;
-}
 
+.sidrena-cijena,
+.cx-sidrena-jm,
+p.price .cx-sidrena-jm,
+.price .cx-sidrena-jm,
+span.price .cx-sidrena-jm,
+.bazna-najniza30,
 p.price .sidrena-cijena,
 .price .sidrena-cijena,
 span.price .sidrena-cijena,
@@ -18,21 +15,54 @@ span.price .sidrena-cijena,
 .wd-single-price .sidrena-cijena,
 .fusion-tb-woo-price .sidrena-cijena,
 .jet-single-price .sidrena-cijena,
-.wc-block-components-product-price .sidrena-cijena {
+.wc-block-components-product-price .sidrena-cijena,
+.price .lowest_price,
+p.price .lowest_price,
+span.price .lowest_price {
 	display: block;
+}
+
+.sidrena-cijena,
+.cx-sidrena-jm,
+p.price .cx-sidrena-jm,
+.price .cx-sidrena-jm,
+span.price .cx-sidrena-jm,
+p.price .sidrena-cijena,
+.price .sidrena-cijena,
+span.price .sidrena-cijena,
+.elementor-widget-woocommerce-product-price .sidrena-cijena,
+.et_pb_wc_price .sidrena-cijena,
+.brxe-product-price .sidrena-cijena,
+.oxy-product-price .sidrena-cijena,
+.wd-single-price .sidrena-cijena,
+.fusion-tb-woo-price .sidrena-cijena,
+.jet-single-price .sidrena-cijena,
+.wc-block-components-product-price .sidrena-cijena,
+.price .lowest_price,
+p.price .lowest_price,
+span.price .lowest_price,
+.sidrena-cijena + br,
+.sidrena-cijena + .lowest_price {
 	margin-top: 0.35em;
 }
 
+.sidrena-cijena,
 .cx-sidrena-jm,
 p.price .cx-sidrena-jm,
 .price .cx-sidrena-jm,
 span.price .cx-sidrena-jm {
-	display: block;
 	position: relative;
-	margin-top: 0.35em;
 	font-size: 0.8em !important;
-	font-weight: 400 !important;
 	line-height: 1.4;
+}
+
+.sidrena-cijena,
+.cx-sidrena-jm,
+p.price .cx-sidrena-jm,
+.price .cx-sidrena-jm,
+span.price .cx-sidrena-jm,
+.bazna-najniza30 {
+	font-weight: 400 !important;
 	text-decoration: none !important;
 }
 
@@ -50,38 +80,59 @@ span.price .cx-sidrena-jm {
 }
 
 .bazna-najniza30 {
-	display: block;
 	margin-top: 2px;
 	font-size: 0.75em !important;
-	font-weight: 400 !important;
 	line-height: 1.35;
-	text-decoration: none !important;
 }
 
 .cx-sidrena-own-row {
 	flex-basis: 100%;
 }
 
-.price .lowest_price,
-p.price .lowest_price,
-span.price .lowest_price {
-	display: block;
-	margin-top: 0.35em;
-}
-
-.sidrena-cijena + br,
-.sidrena-cijena + .lowest_price {
-	margin-top: 0.35em;
-}
-
-.sidrena-cijena__text {
-	display: inline;
-}
-
+.sidrena-cijena__text,
 .sidrena-cijena__prefix,
 .sidrena-cijena__sep,
-.sidrena-cijena__amount {
+.sidrena-cijena__amount,
+.sidrena-cijena-item {
 	display: inline;
+}
+
+li.product .sidrena-cijena__amount,
+.wc-block-product .sidrena-cijena__amount,
+.wc-block-grid__product .sidrena-cijena__amount,
+.wp-block-woocommerce-product-template li .sidrena-cijena__amount,
+.related .sidrena-cijena__amount,
+.upsells .sidrena-cijena__amount,
+.cross-sells .sidrena-cijena__amount,
+.product-small .sidrena-cijena__amount,
+.product-grid-item .sidrena-cijena__amount,
+div.product-item.product .sidrena-cijena__amount {
+	display: block;
+}
+
+.sticky-add-to-cart__product .sidrena-cijena {
+	display: none !important;
+}
+
+.sticky-add-to-cart__product .bazna-najniza30 {
+	font-size: 12px !important;
+	font-size: max(0.75em, 12px) !important;
+}
+
+.sticky-add-to-cart--active .sticky-add-to-cart__product:has(> .bazna-najniza30) {
+	flex-wrap: wrap;
+	justify-content: center;
+}
+
+.sticky-add-to-cart__product:has(> .bazna-najniza30) > .bazna-najniza30 {
+	order: 1;
+	flex-basis: 100%;
+	margin: 2px 0 0 !important;
+	text-align: center;
+}
+
+body.has-sticky-product-cart:has(.sticky-add-to-cart__product > .bazna-najniza30) {
+	padding-bottom: 78px;
 }
 
 .sidrena-cijena .sidrena-cijena__text,
@@ -93,15 +144,16 @@ span.price .lowest_price {
 .sidrena-cijena bdi,
 p.price .sidrena-cijena .woocommerce-Price-amount.amount,
 .elementor-widget-woocommerce-product-price .sidrena-cijena .woocommerce-Price-amount,
-.cx-sidrena-jm .woocommerce-Price-amount,
-.cx-sidrena-jm .amount,
 .bazna-najniza30 .woocommerce-Price-amount,
 .bazna-najniza30 .amount,
 .bazna-najniza30 bdi,
+.cx-sidrena-jm .woocommerce-Price-amount,
+.cx-sidrena-jm .amount,
 .cx-sidrena-jm bdi,
 p.price .cx-sidrena-jm .woocommerce-Price-amount.amount {
 	font-size: inherit !important;
 	font-weight: inherit !important;
+	font-style: inherit !important;
 	color: inherit !important;
 	text-decoration: none !important;
 }
@@ -152,6 +204,14 @@ p.price .cx-sidrena-jm .woocommerce-Price-amount.amount {
 	color: inherit;
 }
 
+body:has(.absolute-footer.dark) > .cx-sidrena-cjenik-link--on-footer a {
+	color: rgba(255, 255, 255, 0.8);
+}
+
+body:has(.absolute-footer.dark) > .cx-sidrena-cjenik-link--on-footer a:hover {
+	color: #fff;
+}
+
 .sidrena-cijena--has-tooltip {
 	cursor: help;
 }
@@ -172,15 +232,16 @@ p.price .cx-sidrena-jm .woocommerce-Price-amount.amount {
 	background: #1d2327;
 	color: #fff;
 	font-size: 0.82rem;
+	font-size: max(0.82rem, 13.12px);
 	font-weight: 400;
 	line-height: 1.45;
 	text-align: left;
 	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-	transform: translateY(4px);
-	opacity: 0;
-	visibility: hidden;
 	pointer-events: none;
-	transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+}
+
+.sidrena-cijena__tooltip:not(#cx-sidrena-none) {
+	display: none !important;
 }
 
 .sidrena-cijena__tooltip::after {
@@ -192,12 +253,31 @@ p.price .cx-sidrena-jm .woocommerce-Price-amount.amount {
 	border-top-color: #1d2327;
 }
 
-.sidrena-cijena:hover .sidrena-cijena__tooltip,
-.sidrena-cijena:focus .sidrena-cijena__tooltip,
-.sidrena-cijena:focus-within .sidrena-cijena__tooltip {
-	opacity: 1;
-	visibility: visible;
-	transform: translateY(0);
+.sidrena-cijena:hover .sidrena-cijena__tooltip:not(#cx-sidrena-none),
+.sidrena-cijena:focus .sidrena-cijena__tooltip:not(#cx-sidrena-none),
+.sidrena-cijena:focus-within .sidrena-cijena__tooltip:not(#cx-sidrena-none) {
+	display: block !important;
+	animation: cx-sidrena-tooltip-in 0.15s ease;
+}
+
+@media (hover: none) {
+	a[href] .sidrena-cijena:hover .sidrena-cijena__tooltip:not(#cx-sidrena-none),
+	a[href] .sidrena-cijena:focus .sidrena-cijena__tooltip:not(#cx-sidrena-none),
+	a[href] .sidrena-cijena:focus-within .sidrena-cijena__tooltip:not(#cx-sidrena-none) {
+		display: none !important;
+	}
+}
+
+@keyframes cx-sidrena-tooltip-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
 }
 
 .sidrena-cijena:focus {
@@ -207,10 +287,6 @@ p.price .cx-sidrena-jm .woocommerce-Price-amount.amount {
 .sidrena-cijena:focus-visible {
 	outline: 2px solid currentColor;
 	outline-offset: 3px;
-}
-
-.sidrena-cijena-item {
-	display: inline;
 }
 
 .sidrena-cijena-item__price {

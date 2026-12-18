@@ -117,7 +117,7 @@ final class CX_Sidrena_Cron_Ping {
 				$ran = self::run_ours();
 			}
 		} finally {
-			while ( ob_get_level() > 0 ) {
+			while ( 0 < ob_get_level() ) {
 				ob_end_clean();
 			}
 		}
@@ -329,8 +329,9 @@ final class CX_Sidrena_Cron_Ping {
 			self::$mine = $mine;
 			return true;
 		}
-		$held = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK ) );
-		if ( ! is_string( $held ) || (int) $held > time() - self::LOCK_STALE ) {
+		$row  = $wpdb->get_row( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::LOCK ) );
+		$held = is_object( $row ) ? (string) $row->option_value : null;
+		if ( null === $held || (int) $held > time() - self::LOCK_STALE ) {
 			return false;
 		}
 		$took = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s", $mine, self::LOCK, $held ) );
@@ -470,7 +471,8 @@ final class CX_Sidrena_Cron_Ping {
 		}
 		$dir = dirname( $path );
 		if ( ! is_dir( $dir ) ) {
-			if ( ! wp_mkdir_p( $dir ) ) {
+			$made = wp_mkdir_p( $dir );
+			if ( ! $made ) {
 				return;
 			}
 			@file_put_contents( $dir . '/index.php', "<?php\n// Silence.\n" );
@@ -493,7 +495,7 @@ final class CX_Sidrena_Cron_Ping {
 		if ( '' === $path ) {
 			return;
 		}
-		foreach ( array_merge( array( $path ), glob( dirname( $path ) . '/.cron.tmp-*' ) ?: array() ) as $file ) {
+		foreach ( array_merge( array( $path ), cx_sidrena_dir_list( dirname( $path ), array( '.cron.tmp-*' ) ) ) as $file ) {
 			if ( is_file( $file ) ) {
 				wp_delete_file( $file );
 			}
@@ -621,8 +623,9 @@ final class CX_Sidrena_Cron_Ping {
 		if ( 1 === (int) $ins ) {
 			return true;
 		}
-		$old = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::TURN ) );
-		if ( ! is_string( $old ) || $old === $first ) {
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::TURN ) );
+		$old = is_object( $row ) ? (string) $row->option_value : null;
+		if ( null === $old || $old === $first ) {
 			return false;
 		}
 

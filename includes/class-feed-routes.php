@@ -66,7 +66,7 @@ class CX_Sidrena_Feed_Routes {
 			if ( 0 !== strpos( $path, $home . '/' ) ) {
 				return false;
 			}
-			$path = substr( $path, strlen( $home ) );
+			$path = '/' . substr( $path, strlen( $home ) + 1 );
 		}
 		$stem = preg_quote( CX_Sidrena_Export::PUBLIC_STEM, '#' );
 		$page = preg_quote( CX_Sidrena_Export::CJENIK_SLUG, '#' );
@@ -84,61 +84,57 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	public function register_rewrite() {
-		add_rewrite_rule( '^' . CX_Sidrena_Export::PUBLIC_STEM . '\\.(xml|csv)$', 'index.php?sidrena_cijena_xml=1&sidrena_cijena_ext=$matches[1]', 'top' );
-		add_rewrite_rule(
-			'^' . CX_Sidrena_Export::PUBLIC_STEM . '-usluge(?:-([A-Za-z0-9-]+))?\\.(xml|csv)$',
-			'index.php?sidrena_cijena_xml=1&sidrena_cijena_vrsta=usluga&sidrena_cijena_oznaka=$matches[1]&sidrena_cijena_ext=$matches[2]',
-			'top'
+		$code  = '([A-Za-z0-9-]+)';
+		$ext   = '\\.(xml|csv)';
+		$file  = CX_Sidrena_Export::PUBLIC_STEM;
+		$arch  = CX_Sidrena_Export::ARCHIVE_SLUG;
+		$page  = CX_Sidrena_Export::CJENIK_SLUG;
+		$query = static function ( array $args ) {
+			$pairs = array();
+			foreach ( $args as $var => $value ) {
+				$pairs[] = 'sidrena_cijena_' . $var . '=' . $value;
+			}
+			return 'index.php?' . implode( '&', $pairs );
+		};
+		$rules = array(
+			array( $file . $ext . '$', array( 'xml' => '1', 'ext' => '$matches[1]' ) ),
+			array( $file . '-usluge(?:-' . $code . ')?' . $ext . '$', array( 'xml' => '1', 'vrsta' => 'usluga', 'oznaka' => '$matches[1]', 'ext' => '$matches[2]' ) ),
+			array( $file . '-' . $code . $ext . '$', array( 'xml' => '1', 'oznaka' => '$matches[1]', 'ext' => '$matches[2]' ) ),
+			array( $arch . '/?$', array( 'arhiva' => '1' ) ),
+			array( $arch . '/(.+' . $ext . ')$', array( 'arhiva_name' => '$matches[1]', 'ext' => '$matches[2]' ) ),
+			array( $page . '/' . $code . '/?$', array( 'cjenik' => '1', 'oznaka' => '$matches[1]' ) ),
+			array( $page . '/?$', array( 'cjenik' => '1' ) ),
 		);
-		add_rewrite_rule(
-			'^' . CX_Sidrena_Export::PUBLIC_STEM . '-([A-Za-z0-9-]+)\\.(xml|csv)$',
-			'index.php?sidrena_cijena_xml=1&sidrena_cijena_oznaka=$matches[1]&sidrena_cijena_ext=$matches[2]',
-			'top'
-		);
-		add_rewrite_rule( '^' . CX_Sidrena_Export::ARCHIVE_SLUG . '/?$', 'index.php?sidrena_cijena_arhiva=1', 'top' );
-		add_rewrite_rule(
-			'^' . CX_Sidrena_Export::ARCHIVE_SLUG . '/(.+\\.(xml|csv))$',
-			'index.php?sidrena_cijena_arhiva_name=$matches[1]&sidrena_cijena_ext=$matches[2]',
-			'top'
-		);
-
-		add_rewrite_rule(
-			'^' . CX_Sidrena_Export::CJENIK_SLUG . '/([A-Za-z0-9-]+)/?$',
-			'index.php?sidrena_cijena_cjenik=1&sidrena_cijena_oznaka=$matches[1]',
-			'top'
-		);
-		add_rewrite_rule( '^' . CX_Sidrena_Export::CJENIK_SLUG . '/?$', 'index.php?sidrena_cijena_cjenik=1', 'top' );
+		foreach ( $rules as $rule ) {
+			add_rewrite_rule( '^' . $rule[0], $query( $rule[1] ), 'top' );
+		}
 	}
 
 	public static function rewrite_fingerprint() {
-		$mode = CX_Sidrena_Plugin::woocommerce_active() ? 'woo' : 'solo';
-		$page = CX_Sidrena_Settings::instance()->is_public_cjenik_enabled() ? 'page' : 'nopage';
-		return CX_Sidrena_Export::REWRITE_VERSION . '-' . $mode . '-' . $page;
+		return implode(
+			'-',
+			array(
+				CX_Sidrena_Export::REWRITE_VERSION,
+				CX_Sidrena_Plugin::woocommerce_active() ? 'woo' : 'solo',
+				CX_Sidrena_Settings::instance()->is_public_cjenik_enabled() ? 'page' : 'nopage',
+			)
+		);
 	}
 
 	public function maybe_flush_rewrites() {
-		if ( (string) get_option( CX_Sidrena_Export::REWRITE_OPTION, '' ) === self::rewrite_fingerprint() ) {
-			return;
+		$stored = (string) get_option( CX_Sidrena_Export::REWRITE_OPTION, '' );
+		$wanted = self::rewrite_fingerprint();
+		if ( $stored !== $wanted && ! wp_doing_ajax() && ! $this->is_api_request() ) {
+			$this->register_rewrite();
+			flush_rewrite_rules( false );
+			update_option( CX_Sidrena_Export::REWRITE_OPTION, $wanted, false );
 		}
-
-		if ( wp_doing_ajax() || $this->is_api_request() ) {
-			return;
-		}
-
-		$this->register_rewrite();
-		flush_rewrite_rules( false );
-		update_option( CX_Sidrena_Export::REWRITE_OPTION, self::rewrite_fingerprint(), false );
 	}
 
 	public function register_query_var( $vars ) {
-		$vars[] = 'sidrena_cijena_xml';
-		$vars[] = 'sidrena_cijena_oznaka';
-		$vars[] = 'sidrena_cijena_vrsta';
-		$vars[] = 'sidrena_cijena_ext';
-		$vars[] = 'sidrena_cijena_arhiva';
-		$vars[] = 'sidrena_cijena_arhiva_file';
-		$vars[] = 'sidrena_cijena_arhiva_name';
-		$vars[] = 'sidrena_cijena_cjenik';
+		foreach ( array( 'xml', 'oznaka', 'vrsta', 'ext', 'arhiva', 'arhiva_file', 'arhiva_name', 'cjenik' ) as $var ) {
+			$vars[] = 'sidrena_cijena_' . $var;
+		}
 		return $vars;
 	}
 
@@ -146,75 +142,52 @@ class CX_Sidrena_Feed_Routes {
 		if ( $this->is_api_request() ) {
 			return;
 		}
-
 		$this->schedule_rebuild_if_old_layout();
-
-		if ( is_admin() ) {
-			return;
+		if ( ! is_admin() && $this->is_public_xml_request() ) {
+			$this->schedule_public_rebuild_if_missing();
 		}
-
-		if ( ! $this->is_public_xml_request() ) {
-			return;
-		}
-
-		$this->schedule_public_rebuild_if_missing();
 	}
 
 	public function schedule_public_rebuild_if_missing() {
-		$ext = $this->requested_live_ext();
-		if ( $ext !== CX_Sidrena_Feed_Files::instance()->export_format() ) {
+		$format = $this->requested_live_ext();
+		if ( CX_Sidrena_Feed_Files::instance()->export_format() !== $format ) {
 			return;
 		}
-
-		$oznaka = '';
-		if ( CX_Sidrena_Settings::instance()->is_multi_poslovnica() ) {
-			$oznaka = $this->served_oznaka( $this->requested_oznaka() );
-		}
-
-		if ( file_exists( CX_Sidrena_Feed_Files::instance()->get_public_path( $ext, $oznaka, $this->requested_vrsta() ) ) ) {
+		$place = CX_Sidrena_Settings::instance()->is_multi_poslovnica() ? $this->served_oznaka( $this->requested_oznaka() ) : '';
+		if ( file_exists( CX_Sidrena_Feed_Files::instance()->get_public_path( $format, $place, $this->requested_vrsta() ) ) ) {
 			return;
 		}
-
-		if ( '' !== $oznaka && $this->outlet_has_nothing( $oznaka ) ) {
-			return;
+		$none_coming = ( '' !== $place && $this->outlet_has_nothing( $place ) ) || $this->has_no_services( $place, $this->requested_vrsta() );
+		if ( ! $none_coming ) {
+			$this->schedule_public_rebuild();
 		}
-
-		if ( $this->has_no_services( $oznaka, $this->requested_vrsta() ) ) {
-			return;
-		}
-
-		$this->schedule_public_rebuild();
 	}
 
 	public function schedule_rebuild_if_old_layout() {
-		$meta = CX_Sidrena_Export::instance()->get_public_meta();
-		if ( empty( $meta['generated'] ) ) {
-			return;
+		$published = CX_Sidrena_Export::instance()->get_public_meta();
+		$built     = ! empty( $published['generated'] );
+		$current   = isset( $published['layout'] ) && CX_Sidrena_Export::FEED_LAYOUT === $published['layout'];
+		if ( $built && ! $current ) {
+			$this->schedule_public_rebuild();
 		}
-
-		if ( isset( $meta['layout'] ) && CX_Sidrena_Export::FEED_LAYOUT === $meta['layout'] ) {
-			return;
-		}
-
-		$this->schedule_public_rebuild();
 	}
 
 	public function schedule_public_rebuild() {
 		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
 			return;
 		}
+		$build = CX_Sidrena_Export::instance();
 
-		if ( CX_Sidrena_Export::instance()->awaiting_bazna() || CX_Sidrena_Export::instance()->waiting_for_legal_id() ) {
+		if ( $build->awaiting_bazna() || $build->waiting_for_legal_id() ) {
 			return;
 		}
 
 		$held = $this->row_value( self::COOLDOWN_ROW );
-		if ( $this->row_holds( $held, self::COOLDOWN ) || CX_Sidrena_Export::instance()->rebuild_running() ) {
+		if ( $this->row_holds( $held, self::COOLDOWN ) || $build->rebuild_running() ) {
 			return;
 		}
-
 		if ( '' !== $this->take_row( self::COOLDOWN_ROW, $held ) ) {
-			CX_Sidrena_Export::instance()->queue_public_xml();
+			$build->queue_public_xml();
 		}
 	}
 
@@ -251,8 +224,8 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	public function freshen_for_reader() {
-		$export = CX_Sidrena_Export::instance();
-		if ( CX_Sidrena_Settings::instance()->is_b2b_only() || $export->waiting_for_legal_id() ) {
+		$build = CX_Sidrena_Export::instance();
+		if ( CX_Sidrena_Settings::instance()->is_b2b_only() || $build->waiting_for_legal_id() ) {
 			return false;
 		}
 
@@ -297,11 +270,11 @@ class CX_Sidrena_Feed_Routes {
 		if ( null === $raw ) {
 			return false;
 		}
-		$export = CX_Sidrena_Export::instance();
-		if ( maybe_unserialize( $raw ) === $export->get_public_meta() ) {
+		$build = CX_Sidrena_Export::instance();
+		if ( maybe_unserialize( $raw ) === $build->get_public_meta() ) {
 			return false;
 		}
-		$export->forget_cached_meta();
+		$build->forget_cached_meta();
 
 		return true;
 	}
@@ -343,7 +316,8 @@ class CX_Sidrena_Feed_Routes {
 		if ( null !== $st['first'] || (int) $st['fails'] > 0 ) {
 			return true;
 		}
-		if ( 'yes' !== CX_Sidrena_Settings::instance()->get( 'daily_xml' ) ) {
+		$every_morning = 'yes' === CX_Sidrena_Settings::instance()->get( 'daily_xml' );
+		if ( ! $every_morning ) {
 			return false;
 		}
 		$run = ( new DateTimeImmutable( 'now', CX_Sidrena_Archive::legal_timezone() ) )
@@ -352,9 +326,10 @@ class CX_Sidrena_Feed_Routes {
 		if ( time() < $run + self::DAILY_GRACE ) {
 			return false;
 		}
-		$meta = CX_Sidrena_Export::instance()->get_public_meta();
+		$published = CX_Sidrena_Export::instance()->get_public_meta();
+		$built_at  = isset( $published['generated'] ) ? (int) $published['generated'] : 0;
 
-		return ( isset( $meta['generated'] ) ? (int) $meta['generated'] : 0 ) < $run;
+		return $built_at < $run;
 	}
 
 	private function reader_may_build( $st ) {
@@ -391,102 +366,78 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	public function is_api_request() {
-		if ( wp_doing_ajax() || wp_doing_cron() ) {
+		$api = wp_doing_ajax() || wp_doing_cron()
+			|| ( function_exists( 'wp_is_serving_rest_request' ) && wp_is_serving_rest_request() )
+			|| ( defined( 'REST_REQUEST' ) && REST_REQUEST )
+			|| ( function_exists( 'wp_is_json_request' ) && wp_is_json_request() )
+			|| isset( $_GET['rest_route'] );
+		if ( $api ) {
 			return true;
 		}
 
-		if ( function_exists( 'wp_is_serving_rest_request' ) && wp_is_serving_rest_request() ) {
-			return true;
+		$uri = '';
+		if ( isset( $_SERVER['REQUEST_URI'] ) ) {
+			$uri = sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) );
 		}
-
-		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
-			return true;
-		}
-
-		if ( function_exists( 'wp_is_json_request' ) && wp_is_json_request() ) {
-			return true;
-		}
-
-		if ( isset( $_GET['rest_route'] ) ) {
-			return true;
-		}
-
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-		return is_string( $uri ) && false !== strpos( $uri, '/wp-json/' );
+		return is_string( $uri ) && is_int( strpos( $uri, '/wp-json/' ) );
 	}
 
 	public function maybe_serve_public_xml() {
-		if ( is_admin() || wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+		$not_a_visit = is_admin() || wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+		if ( $not_a_visit ) {
 			return;
 		}
 
-		if ( $this->is_cjenik_request() ) {
-			if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
+		$shop     = CX_Sidrena_Settings::instance();
+		$b2b_stop = function () use ( $shop ) {
+			if ( $shop->is_b2b_only() ) {
 				$this->serve_b2b_not_published();
 			}
-			$this->serve_cjenik_page();
+		};
+
+		$list_page = $this->is_cjenik_request();
+		if ( $list_page ) {
+			$b2b_stop();
+			return $this->serve_cjenik_page();
+		}
+		$wanted = $this->get_requested_archive_file();
+		if ( is_array( $wanted ) ) {
+			$this->serve_archive_file( $wanted['name'] );
 			return;
 		}
-
-		$archive = $this->get_requested_archive_file();
-		if ( null !== $archive ) {
-			$this->serve_archive_file( $archive['name'] );
-			return;
+		$archive_page = $this->is_archive_request();
+		if ( $archive_page ) {
+			return $this->serve_archive_page();
 		}
+		if ( $this->is_public_xml_request() ) {
+			$b2b_stop();
+			$format = $this->requested_live_ext();
+			$code   = $this->served_oznaka( $this->requested_oznaka() );
+			$kind   = $this->requested_vrsta();
+			$places = $shop->is_multi_poslovnica();
+			if ( '' !== $code && ! $places ) {
+				status_header( 404 );
+				nocache_headers();
+				CX_Sidrena_Page_Cache::no_cache();
+				header( 'Content-Type: text/plain; charset=utf-8' );
+				echo esc_html__( 'The price list of this place of sale is not turned on.', 'cx-sidrena' );
+				exit;
+			}
 
-		if ( $this->is_archive_request() ) {
-			$this->serve_archive_page();
-			return;
-		}
-
-		if ( ! $this->is_public_xml_request() ) {
-			return;
-		}
-
-		if ( CX_Sidrena_Settings::instance()->is_b2b_only() ) {
-			$this->serve_b2b_not_published();
-		}
-
-		$ext    = $this->requested_live_ext();
-		$oznaka = $this->served_oznaka( $this->requested_oznaka() );
-		$vrsta  = $this->requested_vrsta();
-		$multi  = CX_Sidrena_Settings::instance()->is_multi_poslovnica();
-
-		if ( $multi ) {
-			$this->redirect_old_format( $ext, $oznaka, $vrsta );
-			if ( '' === $oznaka ) {
-				$path = CX_Sidrena_Feed_Files::instance()->get_public_path( $ext, '', $vrsta );
-				if ( ! file_exists( $path ) ) {
-					$this->serve_no_services( '', $vrsta );
-					$this->serve_missing_public_feed( $ext );
-				}
-				$this->freshen_live( $ext );
-				$this->serve_live_file( $path, '', $vrsta, $ext );
+			$this->redirect_old_format( $format, $code, $kind );
+			if ( '' !== $code ) {
+				$this->serve_outlet_feed( $code, $format, $kind );
 				return;
 			}
-			$this->serve_outlet_feed( $oznaka, $ext, $vrsta );
-			return;
+
+			$live = CX_Sidrena_Feed_Files::instance()->get_public_path( $format, '', $kind );
+			if ( ! file_exists( $live ) ) {
+				$this->serve_no_services( '', $kind );
+				$this->serve_missing_public_feed( $format );
+			}
+			$this->freshen_live( $format );
+			$this->serve_live_file( $live, '', $kind, $format );
 		}
-
-		if ( '' !== $oznaka ) {
-			status_header( 404 );
-			CX_Sidrena_Page_Cache::no_cache();
-			header( 'Content-Type: text/plain; charset=utf-8' );
-			echo esc_html__( 'The outlet price list is not enabled.', 'cx-sidrena' );
-			exit;
-		}
-
-		$this->redirect_old_format( $ext, '', $vrsta );
-
-		$path = CX_Sidrena_Feed_Files::instance()->get_public_path( $ext, '', $vrsta );
-
-		if ( ! file_exists( $path ) ) {
-			$this->serve_no_services( '', $vrsta );
-			$this->serve_missing_public_feed( $ext );
-		}
-
-		$this->freshen_live( $ext );
-		$this->serve_live_file( $path, '', $vrsta, $ext );
 	}
 
 	private function freshen_live( $ext ) {
@@ -504,12 +455,11 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	public function scope_meta( $oznaka ) {
-		if ( '' !== $oznaka ) {
-			return CX_Sidrena_Archive::instance()->get_outlet_meta( $oznaka );
-		}
-		$meta = CX_Sidrena_Export::instance()->get_public_meta();
+		$place = '' !== $oznaka;
+		$built = $place ? CX_Sidrena_Archive::instance()->get_outlet_meta( $oznaka ) : CX_Sidrena_Export::instance()->get_public_meta();
+		$own   = ! $place && isset( $built['webshop'] ) && is_array( $built['webshop'] );
 
-		return isset( $meta['webshop'] ) && is_array( $meta['webshop'] ) ? $meta['webshop'] : $meta;
+		return $own ? $built['webshop'] : $built;
 	}
 
 	public function current_file_name( $oznaka, $vrsta, $ext, $sha = '' ) {
@@ -542,7 +492,7 @@ class CX_Sidrena_Feed_Routes {
 
 		$body = @file_get_contents( $path );
 		if ( false === $body ) {
-			$this->serve_missing_public_feed( $ext );
+			return $this->serve_missing_public_feed( $ext );
 		}
 
 		$name = $this->live_download_name( $oznaka, $vrsta, $ext, hash( 'sha256', $body ), $outlet );
@@ -581,38 +531,43 @@ class CX_Sidrena_Feed_Routes {
 
 	public function redirect_to_file( $oznaka, $vrsta, $ext ) {
 		$name = $this->current_file_name( $oznaka, $vrsta, $ext );
-		if ( '' === $name ) {
-			return;
+		if ( '' !== $name ) {
+			$pretty = CX_Sidrena_Archive::instance()->archive_name_allows_pretty_path( $name )
+				&& '' !== (string) get_option( 'permalink_structure' );
+			$target = $pretty
+				? home_url( sprintf( '/%s/%s', CX_Sidrena_Export::ARCHIVE_SLUG, rawurlencode( $name ) ) )
+				: home_url( '/' ) . '?sidrena_cijena_arhiva_name=' . rawurlencode( $name );
+			nocache_headers();
+			wp_safe_redirect( $target, 302, 'Cx-sidrena' );
+			exit;
 		}
-
-		$arch = CX_Sidrena_Archive::instance();
-		$to   = $arch->archive_name_allows_pretty_path( $name ) && '' !== (string) get_option( 'permalink_structure' )
-			? home_url( '/' . CX_Sidrena_Export::ARCHIVE_SLUG . '/' . rawurlencode( $name ) )
-			: home_url( '/' ) . '?sidrena_cijena_arhiva_name=' . rawurlencode( $name );
-		nocache_headers();
-		wp_safe_redirect( $to, 302, 'CX Sidrena' );
-		exit;
 	}
 
 	public function redirect_old_format( $ext, $oznaka, $vrsta = 'proizvod' ) {
-		$ff      = CX_Sidrena_Feed_Files::instance();
-		$current = $ff->export_format();
-		$other   = 'csv' === $current ? 'xml' : 'csv';
-		if ( $ext !== $current ) {
-			if ( file_exists( $ff->get_public_path( $current, $oznaka, $vrsta ) ) ) {
-				$this->redirect_to_file( $oznaka, $vrsta, $current );
-				wp_safe_redirect( $ff->get_public_url( $current, $oznaka, $vrsta ), 302, 'CX Sidrena' );
-				exit;
+		$feeds  = CX_Sidrena_Feed_Files::instance();
+		$now    = $feeds->export_format();
+		$exists = static function ( $format ) use ( $feeds, $oznaka, $vrsta ) {
+			return file_exists( $feeds->get_public_path( $format, $oznaka, $vrsta ) );
+		};
+
+		$lead_to = '';
+		if ( $ext !== $now ) {
+			$lead_to = $exists( $now ) ? $now : '';
+		} else {
+			$before = 'csv' === $now ? 'xml' : 'csv';
+			if ( ! $exists( $now ) && $exists( $before ) ) {
+				$lead_to = $before;
+				$this->schedule_public_rebuild();
 			}
+		}
+		if ( '' === $lead_to ) {
 			return;
 		}
 
-		if ( ! file_exists( $ff->get_public_path( $current, $oznaka, $vrsta ) ) && file_exists( $ff->get_public_path( $other, $oznaka, $vrsta ) ) ) {
-			$this->schedule_public_rebuild();
-			$this->redirect_to_file( $oznaka, $vrsta, $other );
-			wp_safe_redirect( $ff->get_public_url( $other, $oznaka, $vrsta ), 302, 'CX Sidrena' );
-			exit;
-		}
+		$this->redirect_to_file( $oznaka, $vrsta, $lead_to );
+		nocache_headers();
+		wp_safe_redirect( $feeds->get_public_url( $lead_to, $oznaka, $vrsta ), 302, 'Cx-sidrena' );
+		exit;
 	}
 
 	public function serve_b2b_not_published() {
@@ -625,12 +580,12 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	public function has_no_services( $oznaka, $vrsta ) {
-		if ( 'usluga' !== $vrsta ) {
-			return false;
+		if ( 'usluga' === $vrsta ) {
+			$built = $this->scope_meta( $oznaka );
+			$kinds = isset( $built['vrste'] ) ? $built['vrste'] : null;
+			return is_array( $kinds ) && ! isset( $kinds['usluga'] );
 		}
-		$meta = $this->scope_meta( $oznaka );
-
-		return isset( $meta['vrste'] ) && is_array( $meta['vrste'] ) && ! isset( $meta['vrste']['usluga'] );
+		return false;
 	}
 
 	public function serve_no_services( $oznaka, $vrsta ) {
@@ -648,55 +603,44 @@ class CX_Sidrena_Feed_Routes {
 
 	public function serve_missing_public_feed( $ext ) {
 		CX_Sidrena_Page_Cache::no_cache();
-		if ( CX_Sidrena_Export::instance()->awaiting_bazna() || CX_Sidrena_Export::instance()->waiting_for_legal_id() ) {
-			status_header( 404 );
-			nocache_headers();
-			header( 'Content-Type: text/plain; charset=utf-8' );
-			echo esc_html( CX_Sidrena_Export::not_published_message() );
-			exit;
-		}
-
-		if ( $ext === CX_Sidrena_Feed_Files::instance()->export_format() ) {
+		$no_list = CX_Sidrena_Export::instance()->awaiting_bazna() || CX_Sidrena_Export::instance()->waiting_for_legal_id();
+		if ( ! $no_list && CX_Sidrena_Feed_Files::instance()->export_format() === $ext ) {
 			$this->schedule_public_rebuild();
 		}
-
-		status_header( 503 );
+		status_header( $no_list ? 404 : 503 );
+		if ( $no_list ) {
+			nocache_headers();
+		}
 		header( 'Content-Type: text/plain; charset=utf-8' );
-		header( 'Retry-After: 120' );
-		echo esc_html__( 'The public price list has not been generated yet.', 'cx-sidrena' );
+		if ( $no_list ) {
+			echo esc_html( CX_Sidrena_Export::not_published_message() );
+		} else {
+			header( 'Retry-After: ' . 2 * MINUTE_IN_SECONDS );
+			echo esc_html__( 'The price list is being prepared. Check back in a few minutes.', 'cx-sidrena' );
+		}
 		exit;
 	}
 
 	public function is_public_xml_request() {
-		if ( isset( $_GET['sidrena_cijena_xml'] ) ) {
+		if ( isset( $_GET['sidrena_cijena_xml'] ) || ( function_exists( 'get_query_var' ) && get_query_var( 'sidrena_cijena_xml' ) ) ) {
 			return true;
 		}
-
-		if ( function_exists( 'get_query_var' ) && get_query_var( 'sidrena_cijena_xml' ) ) {
-			return true;
-		}
-
-		$path = $this->get_request_path();
-
-		return (bool) preg_match( '#^/' . preg_quote( CX_Sidrena_Export::PUBLIC_STEM, '#' ) . '(?:-[A-Za-z0-9-]+)?\\.(xml|csv)$#', $path );
+		$live = '#^/' . preg_quote( CX_Sidrena_Export::PUBLIC_STEM, '#' ) . '(?:-[A-Za-z0-9-]+)?\\.(xml|csv)$#';
+		return 1 === preg_match( $live, $this->get_request_path() );
 	}
 
 	public function requested_live_ext() {
-		$from_query = $this->ext_from_request();
-		if ( '' !== $from_query ) {
-			return $from_query;
+		$named = $this->ext_from_request();
+		if ( '' !== $named ) {
+			return $named;
 		}
-
-		$path = $this->get_request_path();
-		if ( preg_match( '#^/' . preg_quote( CX_Sidrena_Export::PUBLIC_STEM, '#' ) . '(?:-[A-Za-z0-9-]+)?\\.(xml|csv)$#', $path, $match ) ) {
-			return $match[1];
-		}
-
-		return CX_Sidrena_Feed_Files::instance()->export_format();
+		$live = '#^/' . preg_quote( CX_Sidrena_Export::PUBLIC_STEM, '#' ) . '(?:-[A-Za-z0-9-]+)?\\.(xml|csv)$#';
+		return preg_match( $live, $this->get_request_path(), $hit ) ? $hit[1] : CX_Sidrena_Feed_Files::instance()->export_format();
 	}
 
 	public function requested_oznaka() {
-		return $this->requested_feed()['oznaka'];
+		$feed = $this->requested_feed();
+		return $feed['oznaka'];
 	}
 
 	public function requested_vrsta() {
@@ -704,70 +648,75 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	public function requested_feed() {
-		$settings = CX_Sidrena_Settings::instance();
-		$path     = $this->get_request_path();
-		$stem     = preg_quote( CX_Sidrena_Export::PUBLIC_STEM, '#' );
-		if ( preg_match( '#^/' . $stem . '-usluge(?:-([A-Za-z0-9-]+))?\\.(xml|csv)$#', $path, $match ) ) {
-			$suffix = isset( $match[1] ) ? (string) $match[1] : '';
-			$outlet = 'usluge' . ( '' !== $suffix ? '-' . $suffix : '' );
-			if ( $settings->is_multi_poslovnica() && is_array( CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $outlet ) ) ) {
-				return array( 'oznaka' => $settings->normalize_oznaka( $outlet ), 'vrsta' => 'proizvod' );
-			}
-			return array( 'oznaka' => $settings->normalize_oznaka( $suffix ), 'vrsta' => 'usluga' );
+		$shop   = CX_Sidrena_Settings::instance();
+		$asked  = $this->get_request_path();
+		$start  = '#^/' . preg_quote( CX_Sidrena_Export::PUBLIC_STEM, '#' );
+
+		if ( preg_match( $start . '-usluge(?:-([A-Za-z0-9-]+))?\\.(xml|csv)$#', $asked, $hit ) ) {
+			$code     = (string) ( $hit[1] ?? '' );
+			$place    = '' === $code ? 'usluge' : 'usluge-' . $code;
+			$is_place = $shop->is_multi_poslovnica() && is_array( CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $place ) );
+			return array(
+				'oznaka' => $shop->normalize_oznaka( $is_place ? $place : $code ),
+				'vrsta'  => $is_place ? 'proizvod' : 'usluga',
+			);
 		}
-		if ( preg_match( '#^/' . $stem . '-([A-Za-z0-9-]+)\\.(xml|csv)$#', $path, $match ) ) {
-			return array( 'oznaka' => $settings->normalize_oznaka( $match[1] ), 'vrsta' => 'proizvod' );
+		if ( preg_match( $start . '-([A-Za-z0-9-]+)\\.(xml|csv)$#', $asked, $hit ) ) {
+			return array( 'oznaka' => $shop->normalize_oznaka( $hit[1] ), 'vrsta' => 'proizvod' );
 		}
 
-		$raw   = '';
-		$vrsta = '';
-		if ( isset( $_GET['sidrena_cijena_oznaka'] ) ) {
-			$raw = wp_unslash( $_GET['sidrena_cijena_oznaka'] );
-		} elseif ( function_exists( 'get_query_var' ) ) {
-			$raw = get_query_var( 'sidrena_cijena_oznaka' );
-		}
-		if ( isset( $_GET['sidrena_cijena_vrsta'] ) ) {
-			$vrsta = sanitize_key( wp_unslash( $_GET['sidrena_cijena_vrsta'] ) );
-		} elseif ( function_exists( 'get_query_var' ) ) {
-			$vrsta = sanitize_key( (string) get_query_var( 'sidrena_cijena_vrsta' ) );
-		}
+		$arg  = static function ( $var, $as_text ) {
+			if ( isset( $_GET[ $var ] ) ) {
+				return wp_unslash( $_GET[ $var ] );
+			}
+			if ( ! function_exists( 'get_query_var' ) ) {
+				return null;
+			}
+			$value = get_query_var( $var );
+			return $as_text ? (string) $value : $value;
+		};
+		$code = $arg( 'sidrena_cijena_oznaka', false );
+		$kind = $arg( 'sidrena_cijena_vrsta', true );
+		$kind = null === $kind ? '' : sanitize_key( $kind );
 
 		return array(
-			'oznaka' => $settings->normalize_oznaka( is_string( $raw ) ? $raw : '' ),
-			'vrsta'  => 'usluga' === $vrsta ? 'usluga' : 'proizvod',
+			'oznaka' => $shop->normalize_oznaka( is_string( $code ) ? $code : '' ),
+			'vrsta'  => 'usluga' === $kind ? 'usluga' : 'proizvod',
 		);
 	}
 
 	public function serve_poslovnice_directory() {
 		status_header( 404 );
 		header( 'Content-Type: text/plain; charset=utf-8' );
-		echo esc_html__( 'The price list is published per outlet.', 'cx-sidrena' ) . "\n";
-		foreach ( CX_Sidrena_Poslovnice::instance()->with_products() as $outlet ) {
-			$name = '' !== $outlet['naziv'] ? $outlet['naziv'] : $outlet['oznaka'];
-			echo esc_html( $name . ' ' . CX_Sidrena_Feed_Files::instance()->get_public_url( '', $outlet['oznaka'] ) ) . "\n";
+		echo esc_html__( 'The price list is published separately for each place of sale.', 'cx-sidrena' ) . "\n";
+		$places = CX_Sidrena_Poslovnice::instance()->with_products();
+		foreach ( $places as $place ) {
+			$label = '' === $place['naziv'] ? $place['oznaka'] : $place['naziv'];
+			printf( "%s\n", esc_html( sprintf( '%s %s', $label, CX_Sidrena_Feed_Files::instance()->get_public_url( '', $place['oznaka'] ) ) ) );
 		}
 		exit;
 	}
 
 	public function serve_outlet_feed( $oznaka, $ext, $vrsta = 'proizvod' ) {
-		$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
-		if ( ! is_array( $outlet ) ) {
-			status_header( 404 );
-			CX_Sidrena_Page_Cache::no_cache();
-			header( 'Content-Type: text/plain; charset=utf-8' );
-			echo esc_html__( 'The outlet has no published price list.', 'cx-sidrena' );
-			exit;
+		$place = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
+		if ( is_array( $place ) ) {
+			$live = CX_Sidrena_Feed_Files::instance()->get_public_path( $ext, $oznaka, $vrsta );
+			if ( ! file_exists( $live ) ) {
+				$this->serve_outlet_nothing( $place );
+				$this->serve_no_services( $oznaka, $vrsta );
+				return $this->serve_missing_public_feed( $ext );
+			}
+			$this->freshen_live( $ext );
+			$this->serve_live_file( $live, $oznaka, $vrsta, $ext, $place );
+			return;
 		}
 
-		$path = CX_Sidrena_Feed_Files::instance()->get_public_path( $ext, $oznaka, $vrsta );
-		if ( ! file_exists( $path ) ) {
-			$this->serve_outlet_nothing( $outlet );
-			$this->serve_no_services( $oznaka, $vrsta );
-			$this->serve_missing_public_feed( $ext );
-		}
-
-		$this->freshen_live( $ext );
-		$this->serve_live_file( $path, $oznaka, $vrsta, $ext, $outlet );
+		status_header( 404 );
+		nocache_headers();
+		CX_Sidrena_Page_Cache::no_cache();
+		header( 'Content-Type: text/plain; charset=utf-8' );
+		echo esc_html__( 'The place of sale has no published price list.', 'cx-sidrena' );
+		exit;
 	}
 
 	public function outlet_has_nothing( $oznaka ) {
@@ -791,268 +740,248 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	public function outlet_download_name( $outlet, $ext ) {
-		$meta = CX_Sidrena_Archive::instance()->get_outlet_meta( $outlet['oznaka'] );
-		if ( ! empty( $meta['filename'] ) && is_string( $meta['filename'] ) ) {
-			$name = CX_Sidrena_Archive::instance()->sanitize_archive_name( $meta['filename'] );
-			if ( '' !== $name ) {
-				return $name;
-			}
+		$arch  = CX_Sidrena_Archive::instance();
+		$last  = $arch->get_outlet_meta( $outlet['oznaka'] );
+		$file  = isset( $last['filename'] ) ? $last['filename'] : null;
+		$named = is_string( $file ) && ! in_array( $file, array( '', '0' ), true ) ? $arch->sanitize_archive_name( $file ) : '';
+		if ( '' !== $named ) {
+			return $named;
 		}
+		$when = empty( $last['generated'] ) ? 0 : (int) $last['generated'];
 
-		$stamp = ! empty( $meta['generated'] ) ? (int) $meta['generated'] : 0;
-		return CX_Sidrena_Archive::instance()->legal_filename( $ext, $stamp, 0, $outlet );
+		return $arch->legal_filename( $ext, $when, 0, $outlet );
 	}
 
 	public function ext_from_request() {
-		if ( isset( $_GET['sidrena_cijena_ext'] ) ) {
-			$raw = sanitize_key( wp_unslash( $_GET['sidrena_cijena_ext'] ) );
-			if ( in_array( $raw, array( 'xml', 'csv' ), true ) ) {
-				return $raw;
-			}
+		$format = static function ( $value ) {
+			$value = sanitize_key( $value );
+			return ( 'xml' === $value || 'csv' === $value ) ? $value : '';
+		};
+		$ext    = isset( $_GET['sidrena_cijena_ext'] ) ? $format( wp_unslash( $_GET['sidrena_cijena_ext'] ) ) : '';
+		if ( '' === $ext && function_exists( 'get_query_var' ) ) {
+			$ext = $format( (string) get_query_var( 'sidrena_cijena_ext' ) );
 		}
-
-		if ( function_exists( 'get_query_var' ) ) {
-			$raw = sanitize_key( (string) get_query_var( 'sidrena_cijena_ext' ) );
-			if ( in_array( $raw, array( 'xml', 'csv' ), true ) ) {
-				return $raw;
-			}
-		}
-
-		return '';
+		return $ext;
 	}
 
 	public function is_archive_request() {
-		if ( isset( $_GET['sidrena_cijena_arhiva'] ) ) {
-			return true;
-		}
-
-		if ( function_exists( 'get_query_var' ) && get_query_var( 'sidrena_cijena_arhiva' ) ) {
-			return true;
-		}
-
-		return '/' . CX_Sidrena_Export::ARCHIVE_SLUG === $this->get_request_path();
+		return isset( $_GET['sidrena_cijena_arhiva'] )
+			|| ( function_exists( 'get_query_var' ) && get_query_var( 'sidrena_cijena_arhiva' ) )
+			|| $this->get_request_path() === '/' . CX_Sidrena_Export::ARCHIVE_SLUG;
 	}
 
 	public function is_cjenik_request() {
-		if ( isset( $_GET['sidrena_cijena_cjenik'] ) ) {
+		if ( isset( $_GET['sidrena_cijena_cjenik'] ) || ( function_exists( 'get_query_var' ) && get_query_var( 'sidrena_cijena_cjenik' ) ) ) {
 			return true;
 		}
-
-		if ( function_exists( 'get_query_var' ) && get_query_var( 'sidrena_cijena_cjenik' ) ) {
-			return true;
-		}
-
-		$path = $this->get_request_path();
-		$slug = '/' . CX_Sidrena_Export::CJENIK_SLUG;
-		if ( $path === $slug ) {
-			return true;
-		}
-
-		return (bool) preg_match( '#^' . preg_quote( $slug, '#' ) . '/[A-Za-z0-9-]+$#', $path );
+		$page = '#^/' . preg_quote( CX_Sidrena_Export::CJENIK_SLUG, '#' ) . '(?:\z|/[A-Za-z0-9-]+$)#';
+		return 1 === preg_match( $page, $this->get_request_path() );
 	}
 
 	public function get_requested_archive_file() {
-		$name = '';
-		$path = $this->get_raw_request_path();
-		if ( preg_match( '#^/' . preg_quote( CX_Sidrena_Export::ARCHIVE_SLUG, '#' ) . '/(.+\\.(xml|csv))$#', $path, $match ) ) {
-			$name = CX_Sidrena_Archive::instance()->sanitize_archive_name( $match[1] );
+		$archives = CX_Sidrena_Archive::instance();
+		$file     = '';
+		$address = '#^/' . preg_quote( CX_Sidrena_Export::ARCHIVE_SLUG, '#' ) . '/(.+\\.(xml|csv))$#';
+		if ( preg_match( $address, $this->get_raw_request_path(), $hit ) ) {
+			$file = $archives->sanitize_archive_name( $hit[1] );
 		}
 
-		if ( '' === $name && isset( $_GET['sidrena_cijena_arhiva_name'] ) ) {
-			$name = CX_Sidrena_Archive::instance()->sanitize_archive_name( wp_unslash( $_GET['sidrena_cijena_arhiva_name'] ) );
-		} elseif ( '' === $name && function_exists( 'get_query_var' ) ) {
-			$name = CX_Sidrena_Archive::instance()->sanitize_archive_name( (string) get_query_var( 'sidrena_cijena_arhiva_name' ) );
+		$by_name = '' === $file;
+		if ( $by_name && isset( $_GET['sidrena_cijena_arhiva_name'] ) ) {
+			$file = $archives->sanitize_archive_name( wp_unslash( $_GET['sidrena_cijena_arhiva_name'] ) );
+		} elseif ( $by_name && function_exists( 'get_query_var' ) ) {
+			$file = $archives->sanitize_archive_name( (string) get_query_var( 'sidrena_cijena_arhiva_name' ) );
 		}
 
-		if ( '' === $name ) {
-			$date = '';
+		if ( '' === $file ) {
 			if ( isset( $_GET['sidrena_cijena_arhiva_file'] ) ) {
-				$date = CX_Sidrena_Archive::instance()->sanitize_archive_date( sanitize_text_field( wp_unslash( $_GET['sidrena_cijena_arhiva_file'] ) ) );
-			} elseif ( function_exists( 'get_query_var' ) ) {
-				$date = CX_Sidrena_Archive::instance()->sanitize_archive_date( (string) get_query_var( 'sidrena_cijena_arhiva_file' ) );
+				$day = sanitize_text_field( wp_unslash( $_GET['sidrena_cijena_arhiva_file'] ) );
+			} else {
+				$day = function_exists( 'get_query_var' ) ? (string) get_query_var( 'sidrena_cijena_arhiva_file' ) : null;
 			}
-
-			$ext = $this->ext_from_request();
-			if ( '' !== $date ) {
-				$name = CX_Sidrena_Archive::instance()->sanitize_archive_name( CX_Sidrena_Export::PUBLIC_STEM . '_' . $date . '.' . ( '' !== $ext ? $ext : 'xml' ) );
+			$day = null === $day ? '' : $archives->sanitize_archive_date( $day );
+			$format = $this->ext_from_request();
+			if ( '' !== $day ) {
+				$file = $archives->sanitize_archive_name( sprintf( '%s_%s.%s', CX_Sidrena_Export::PUBLIC_STEM, $day, '' === $format ? 'xml' : $format ) );
 			}
 		}
 
-		if ( '' === $name ) {
-			return null;
-		}
-
-		return array(
-			'name' => $name,
-		);
+		return '' === $file ? null : array( 'name' => $file );
 	}
 
 	public function get_raw_request_path() {
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
-		if ( ! is_string( $uri ) ) {
-			return '/';
+		$path = '';
+		$uri  = wp_unslash( $_SERVER['REQUEST_URI'] ?? '' );
+		if ( is_string( $uri ) ) {
+			$path = untrailingslashit( rawurldecode( (string) wp_parse_url( str_replace( "\0", '', $uri ), PHP_URL_PATH ) ) );
+			$site = untrailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+			$path = preg_replace( '#^' . preg_quote( $site, '#' ) . '#', '', $path );
 		}
-
-		$uri  = str_replace( "\0", '', $uri );
-		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
-		$path = rawurldecode( $path );
-		$path = untrailingslashit( $path );
-		$home = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
-		$home = untrailingslashit( $home );
-
-		if ( '' !== $home && 0 === strpos( $path, $home ) ) {
-			$path = substr( $path, strlen( $home ) );
-		}
-
-		return '' === $path ? '/' : $path;
+		return '' !== $path ? $path : '/';
 	}
 
 	public function get_request_path() {
-		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-		$path = (string) wp_parse_url( $uri, PHP_URL_PATH );
-		$path = untrailingslashit( $path );
-		$home = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
-		$home = untrailingslashit( $home );
-
-		if ( '' !== $home && 0 === strpos( $path, $home ) ) {
-			$path = substr( $path, strlen( $home ) );
+		$uri = '';
+		if ( isset( $_SERVER['REQUEST_URI'] ) ) {
+			$uri = sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) );
 		}
-
-		return '' === $path ? '/' : $path;
+		$path = untrailingslashit( (string) wp_parse_url( $uri, PHP_URL_PATH ) );
+		$site = untrailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+		$path = preg_replace( '#^' . preg_quote( $site, '#' ) . '#', '', $path );
+		return '' !== $path ? $path : '/';
 	}
 
 	public function serve_archive_file( $name ) {
-		$name = CX_Sidrena_Archive::instance()->sanitize_archive_name( $name );
-		$path = '' !== $name ? trailingslashit( CX_Sidrena_Archive::instance()->get_archive_dir() ) . $name : '';
-		$ext  = '' !== $name ? strtolower( (string) pathinfo( $name, PATHINFO_EXTENSION ) ) : 'xml';
-
-		if ( '' === $name || ! file_exists( $path ) || ! CX_Sidrena_Archive::instance()->is_public( $name ) ) {
-			status_header( 404 );
-			CX_Sidrena_Page_Cache::no_cache();
-			header( 'Content-Type: text/plain; charset=utf-8' );
-			echo esc_html__( 'Archive price list not found.', 'cx-sidrena' );
-			exit;
+		$archives = CX_Sidrena_Archive::instance();
+		$file     = $archives->sanitize_archive_name( $name );
+		if ( '' !== $file ) {
+			$path = trailingslashit( $archives->get_archive_dir() ) . $file;
+			if ( file_exists( $path ) && $archives->is_public( $file ) ) {
+				CX_Sidrena_Feed_Files::instance()->send_public_file( $path, $file, strtolower( (string) pathinfo( $file, PATHINFO_EXTENSION ) ) );
+				return;
+			}
 		}
 
-		CX_Sidrena_Feed_Files::instance()->send_public_file( $path, $name, $ext );
+		status_header( 404 );
+		CX_Sidrena_Page_Cache::no_cache();
+		header( 'Content-Type: text/plain; charset=utf-8' );
+		echo esc_html__( 'The requested price list is not in the archive.', 'cx-sidrena' );
+		exit;
 	}
 
 	public function serve_archive_page() {
-		$files = CX_Sidrena_Archive::instance()->public_files();
-		$shop  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
-		$title = __( 'Sidrena cijena archive', 'cx-sidrena' );
+		$rows      = CX_Sidrena_Archive::instance()->public_files();
+		$shop_name = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$title     = __( 'Price list archive', 'cx-sidrena' );
 
-		if ( function_exists( 'nocache_headers' ) ) {
+		$can_nocache = function_exists( 'nocache_headers' );
+		if ( $can_nocache ) {
 			nocache_headers();
 		}
 		CX_Sidrena_Page_Cache::no_cache();
+		foreach ( array( 'Content-Type: text/html; charset=utf-8', 'X-Robots-Tag: noindex, follow' ) as $field ) {
+			header( $field );
+		}
 
-		header( 'Content-Type: text/html; charset=utf-8' );
-		header( 'X-Robots-Tag: noindex, follow' );
-
-		echo '<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" />';
-		echo '<meta name="viewport" content="width=device-width, initial-scale=1" />';
-		echo '<title>' . esc_html( $title ) . '</title>';
+		printf(
+			'<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>%s</title>',
+			esc_html( $title )
+		);
 		wp_register_style(
-			'mjdd-sidrena-cijena-archive',
+			'cx-sidrena-arhiva',
 			CX_SIDRENA_URL . 'assets/css/archive.css',
 			array(),
 			CX_SIDRENA_VERSION
 		);
-		wp_print_styles( 'mjdd-sidrena-cijena-archive' );
-		echo '</head><body><main>';
+		wp_print_styles( 'cx-sidrena-arhiva' );
+		$up = '';
 		if ( ! CX_Sidrena_Settings::instance()->is_b2b_only() ) {
-			echo '<p class="archive-kicker"><a href="' . esc_url( CX_Sidrena_Feed_Files::instance()->get_cjenik_url() ) . '"><span aria-hidden="true">&larr; </span>' . esc_html__( 'Price list', 'cx-sidrena' ) . '</a></p>';
+			$up = sprintf(
+				'<p class="archive-kicker"><a href="%1$s"><span aria-hidden="true">&larr; </span>%2$s</a></p>',
+				esc_url( CX_Sidrena_Feed_Files::instance()->get_cjenik_url() ),
+				esc_html__( 'Price list', 'cx-sidrena' )
+			);
 		}
-		echo '<h1>' . esc_html( $title ) . '</h1>';
-		echo '<p>' . esc_html( $shop ) . ' - ' . esc_html(
-			CX_Sidrena_Settings::instance()->is_multi_poslovnica() && ! CX_Sidrena_Settings::instance()->is_isti_cjenik()
-				? __( 'Current price lists, and those a newer one replaced in the last 15 days. A new file is made at each price change and every morning, for each outlet separately.', 'cx-sidrena' )
-				: __( 'Current price lists, and those a newer one replaced in the last 15 days. A new file is made at each price change and every morning.', 'cx-sidrena' )
-		) . '</p>';
-
-		if ( empty( $files ) && ( CX_Sidrena_Export::instance()->awaiting_bazna() || CX_Sidrena_Export::instance()->waiting_for_legal_id() ) ) {
-			echo '<p class="empty">' . esc_html( __( 'The archive is empty.', 'cx-sidrena' ) . ' ' . CX_Sidrena_Export::not_published_message() ) . '</p>';
-		} elseif ( empty( $files ) ) {
-			echo '<p class="empty">' . esc_html__( 'The archive is still empty. The first price list will appear here the next morning or at the first price change.', 'cx-sidrena' ) . '</p>';
-		} elseif ( CX_Sidrena_Settings::instance()->is_multi_poslovnica() || $this->has_services_files( $files ) ) {
-			$this->render_archive_groups( $files );
+		echo '</head><body><main>' . $up . '<h1>' . esc_html( $title ) . '</h1>';
+		$daily = 'yes' === CX_Sidrena_Settings::instance()->get( 'daily_xml' );
+		$each  = CX_Sidrena_Settings::instance()->is_multi_poslovnica() && ! CX_Sidrena_Settings::instance()->is_isti_cjenik();
+		if ( $daily && $each ) {
+			$intro = __( 'Current price lists, and those a newer one replaced in the last 15 days. A new file is made at each price change and every day after midnight, for each place of sale separately.', 'cx-sidrena' );
+		} elseif ( $daily ) {
+			$intro = __( 'Current price lists, and those a newer one replaced in the last 15 days. A new file is made at each price change and every day after midnight.', 'cx-sidrena' );
+		} elseif ( $each ) {
+			$intro = __( 'Current price lists, and those a newer one replaced in the last 15 days. A new file is made at each price change, for each place of sale separately.', 'cx-sidrena' );
 		} else {
-			echo '<ol>';
-			$this->render_archive_file_items( $files );
-			echo '</ol>';
+			$intro = __( 'Current price lists, and those a newer one replaced in the last 15 days. A new file is made at each price change.', 'cx-sidrena' );
+		}
+		echo '<p>' . esc_html( $shop_name ) . ' - ' . esc_html( $intro ) . '</p>';
+
+		if ( empty( $rows ) && ( CX_Sidrena_Export::instance()->awaiting_bazna() || CX_Sidrena_Export::instance()->waiting_for_legal_id() ) ) {
+			echo '<p class="empty">' . esc_html( __( 'The archive has no price lists yet.', 'cx-sidrena' ) . ' ' . CX_Sidrena_Export::not_published_message() ) . '</p>';
+		} elseif ( empty( $rows ) ) {
+			echo '<p class="empty">' . esc_html(
+				$daily
+					? __( 'The archive is still empty. The first price list will appear here after midnight or at the first price change.', 'cx-sidrena' )
+					: __( 'The archive is still empty. The first price list will appear here at the first price change.', 'cx-sidrena' )
+			) . '</p>';
+		} elseif ( CX_Sidrena_Settings::instance()->is_multi_poslovnica() || $this->has_services_files( $rows ) ) {
+			$this->render_archive_groups( $rows );
+		} else {
+			$this->render_archive_file_items( $rows );
 		}
 
-		echo '<p class="back"><a href="' . esc_url( home_url( '/' ) ) . '">';
-		echo esc_html(
-			sprintf(
-				__( 'Back to %s', 'cx-sidrena' ),
-				$shop
-			)
+		printf(
+			'<p class="back"><a href="%1$s">%2$s</a></p>%3$s</main></body></html>',
+			esc_url( home_url( '/' ) ),
+			esc_html(
+				sprintf(
+					__( 'Back to %s', 'cx-sidrena' ),
+					$shop_name
+				)
+			),
+			$this->brand_html()
 		);
-		echo '</a></p>';
-
-		echo '</main></body></html>';
 		exit;
 	}
 
 	public function cjenik_requested_oznaka() {
-		$path = $this->get_request_path();
-		$slug = '/' . CX_Sidrena_Export::CJENIK_SLUG;
-		if ( preg_match( '#^' . preg_quote( $slug, '#' ) . '/([A-Za-z0-9-]+)$#', $path, $match ) ) {
-			return CX_Sidrena_Settings::instance()->normalize_oznaka( $match[1] );
-		}
+		$own = preg_match( '#^/' . preg_quote( CX_Sidrena_Export::CJENIK_SLUG, '#' ) . '/([A-Za-z0-9-]+)$#', $this->get_request_path(), $part );
 
-		return $this->requested_oznaka();
+		return $own ? CX_Sidrena_Settings::instance()->normalize_oznaka( $part[1] ) : $this->requested_oznaka();
 	}
 
 	public function webshop_oznaka() {
-		$settings = CX_Sidrena_Settings::instance();
-		$oznaka   = $settings->normalize_oznaka( $settings->get( 'file_oznaka', '001' ) );
+		$opts = CX_Sidrena_Settings::instance();
+		$code = $opts->normalize_oznaka( $opts->get( 'file_oznaka', '001' ) );
+		if ( '' === $code ) {
+			$code = '001';
+		}
 
-		return '' !== $oznaka ? $oznaka : '001';
+		return $code;
 	}
 
 	public function webshop_label() {
 		return __( 'Online shop', 'cx-sidrena' );
 	}
 
-	private function render_archive_file_items( $files ) {
-		foreach ( $files as $file ) {
-			$stamp = isset( $file['stamp'] ) ? (int) $file['stamp'] : CX_Sidrena_Archive::instance()->archive_date_timestamp( isset( $file['date'] ) ? $file['date'] : '' );
-			$label = $stamp ? CX_Sidrena_Archive::legal_date( 'd.m.Y. H:i', $stamp ) : ( isset( $file['date'] ) ? (string) $file['date'] : '' );
-			$name  = isset( $file['name'] ) ? (string) $file['name'] : '';
-			$url   = isset( $file['url'] ) ? (string) $file['url'] : '';
-			echo '<li><a href="' . esc_url( $url ) . '">' . esc_html( $name ) . '</a>';
-			echo '<span>' . esc_html( $label ) . '</span></li>';
+	private function render_archive_file_items( $rows ) {
+		$list = '';
+		foreach ( $rows as $row ) {
+			$dated = isset( $row['date'] ) ? $row['date'] : '';
+			$made  = isset( $row['stamp'] ) ? (int) $row['stamp'] : CX_Sidrena_Archive::instance()->archive_date_timestamp( $dated );
+			$when  = $made ? CX_Sidrena_Archive::legal_date( 'd.m.Y. H:i', $made ) : (string) $dated;
+			$list .= sprintf(
+				'<li><a href="%2$s">%1$s</a><span>%3$s</span></li>',
+				esc_html( isset( $row['name'] ) ? (string) $row['name'] : '' ),
+				esc_url( isset( $row['url'] ) ? (string) $row['url'] : '' ),
+				esc_html( $when )
+			);
 		}
+		echo '<ol>' . $list . '</ol>';
 	}
 
-	private function render_archive_groups( $files ) {
-		$archive = CX_Sidrena_Archive::instance();
-		$ctx     = $archive->owner_context();
-		$buckets = array();
-		$usluge  = array();
-		foreach ( $files as $file ) {
-			$o     = $archive->file_owner( isset( $file['name'] ) ? (string) $file['name'] : '', $ctx );
+	private function render_archive_groups( $rows ) {
+		$store  = CX_Sidrena_Archive::instance();
+		$ctx    = $store->owner_context();
+		$groups = array();
+		$usluge = array();
+		foreach ( $rows as $row ) {
+			$o     = $store->file_owner( isset( $row['name'] ) ? (string) $row['name'] : '', $ctx );
 			$owner = 'legacy' === $o['owner'] || 'webshop' === $o['owner'] ? $o['owner'] : $o['owner'] . ':' . $o['code'];
 			$key   = $owner;
 			if ( 'legacy' !== $owner && 'usluga' === $o['vrsta'] ) {
 				$usluge[ $owner ] = true;
 				$key             .= '|usluga';
 			}
-			if ( ! isset( $buckets[ $key ] ) ) {
-				$buckets[ $key ] = array();
-			}
-			$buckets[ $key ][] = $file;
+			$groups[ $key ][] = $row;
 		}
 
 		$order = array( 'all:' . CX_Sidrena_Archive::ALL_PLACES, 'webshop' );
-		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $outlet ) {
-			$order[] = 'place:' . $outlet['oznaka'];
+		foreach ( CX_Sidrena_Poslovnice::instance()->all() as $place ) {
+			$order[] = 'place:' . $place['oznaka'];
 		}
 		$owners = array();
-		foreach ( array_keys( $buckets ) as $key ) {
+		foreach ( array_keys( $groups ) as $key ) {
 			$owner = explode( '|', (string) $key, 2 )[0];
 			if ( 'legacy' !== $owner ) {
 				$owners[ $owner ] = true;
@@ -1061,7 +990,7 @@ class CX_Sidrena_Feed_Routes {
 				$order[] = $owner;
 			}
 		}
-		$order[] = 'legacy';
+		array_push( $order, 'legacy' );
 		$one_place = ! CX_Sidrena_Settings::instance()->is_multi_poslovnica() && count( $owners ) <= 1;
 		$seen = array(
 			'collision' => is_array( CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $this->webshop_oznaka() ) ),
@@ -1075,7 +1004,7 @@ class CX_Sidrena_Feed_Routes {
 
 		foreach ( $order as $owner ) {
 			foreach ( array( $owner, $owner . '|usluga' ) as $key ) {
-				if ( empty( $buckets[ $key ] ) ) {
+				if ( empty( $groups[ $key ] ) ) {
 					continue;
 				}
 				$heading = $this->archive_group_heading( $owner, $seen );
@@ -1085,18 +1014,16 @@ class CX_Sidrena_Feed_Routes {
 					$heading = sprintf( $key === $owner ? __( '%s - goods', 'cx-sidrena' ) : __( '%s - services', 'cx-sidrena' ), $heading );
 				}
 				echo '<h2>' . CX_Sidrena_Feed_Files::instance()->text_html( $heading, true ) . '</h2>';
-				echo '<ol>';
-				$this->render_archive_file_items( $buckets[ $key ] );
-				echo '</ol>';
+				$this->render_archive_file_items( $groups[ $key ] );
 			}
 		}
 	}
 
-	private function has_services_files( $files ) {
-		$archive = CX_Sidrena_Archive::instance();
-		foreach ( $files as $file ) {
-			$p = $archive->parse_name( isset( $file['name'] ) ? (string) $file['name'] : '' );
-			if ( null !== $p && 'usluga' === $p['vrsta'] ) {
+	private function has_services_files( $rows ) {
+		$store = CX_Sidrena_Archive::instance();
+		foreach ( $rows as $row ) {
+			$parts = $store->parse_name( isset( $row['name'] ) ? (string) $row['name'] : '' );
+			if ( null !== $parts && 'usluga' === $parts['vrsta'] ) {
 				return true;
 			}
 		}
@@ -1111,31 +1038,28 @@ class CX_Sidrena_Feed_Routes {
 		if ( 0 === strpos( $owner, 'all:' ) ) {
 			return __( 'The same price list for all places of sale', 'cx-sidrena' );
 		}
-		$web = $this->webshop_oznaka();
-		if ( 'webshop' === $owner && $seen['collision'] ) {
-			return sprintf( __( '%s (webshop)', 'cx-sidrena' ), $web );
-		}
+		$own = $this->webshop_oznaka();
 		if ( 'webshop' === $owner ) {
-			return $web;
+			return $seen['collision'] ? sprintf(  __( '%s (webshop)', 'cx-sidrena' ), $own ) : $own;
 		}
 
 		list( $kind, $code ) = explode( ':', $owner, 2 );
-		$outlet              = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $code );
-		if ( ! is_array( $outlet ) ) {
+		$place               = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $code );
+		if ( ! is_array( $place ) ) {
 			return $code;
 		}
-		$name = isset( $outlet['naziv'] ) ? trim( (string) $outlet['naziv'] ) : '';
+		$name = trim( (string) ( $place['naziv'] ?? '' ) );
 		if ( 'oznaka' === $kind && '' !== $name ) {
 			return sprintf( __( '%1$s (webshop or %2$s)', 'cx-sidrena' ), $code, $name );
 		}
 		if ( 'oznaka' === $kind ) {
-			return sprintf( __( '%s (webshop or outlet)', 'cx-sidrena' ), $code );
+			return sprintf( __( '%s (webshop or place of sale)', 'cx-sidrena' ), $code );
 		}
-		if ( '' === $name && ( $code === $web || isset( $seen['neutral'][ $code ] ) ) ) {
-			return sprintf( __( '%s (outlet)', 'cx-sidrena' ), $code );
+		if ( '' === $name && ( $code === $own || isset( $seen['neutral'][ $code ] ) ) ) {
+			return sprintf( __( '%s (place of sale)', 'cx-sidrena' ), $code );
 		}
 
-		return $this->outlet_label( $outlet );
+		return $this->outlet_label( $place );
 	}
 
 	private function cjenik_page_written( $oznaka ) {
@@ -1145,98 +1069,95 @@ class CX_Sidrena_Feed_Routes {
 	}
 
 	public function serve_cjenik_page() {
-		$settings = CX_Sidrena_Settings::instance();
-		$oznaka   = $this->served_oznaka( $this->cjenik_requested_oznaka() );
-		$outlet   = null;
-		$isti     = $settings->is_isti_cjenik();
+		$opts  = CX_Sidrena_Settings::instance();
+		$code  = $this->served_oznaka( $this->cjenik_requested_oznaka() );
+		$one   = $opts->is_isti_cjenik();
+		$place = '' === $code ? null : CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $code );
 
-		if ( '' !== $oznaka ) {
-			$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
-			if ( ! is_array( $outlet ) ) {
-				$this->serve_cjenik_empty_page();
-				return;
-			}
-			if ( ! CX_Sidrena_Poslovnice::instance()->has_offer( $outlet ) ) {
-				status_header( 404 );
-				$this->serve_cjenik_empty_page( __( 'This place of sale has no products in its price list yet.', 'cx-sidrena' ), true );
-				return;
-			}
+		if ( '' !== $code && ! is_array( $place ) ) {
+			$this->serve_cjenik_empty_page();
+			return;
+		}
+		if ( is_array( $place ) && ! CX_Sidrena_Poslovnice::instance()->has_offer( $place ) ) {
+			status_header( 404 );
+			$this->serve_cjenik_empty_page( __( 'This place of sale has no products in its price list yet.', 'cx-sidrena' ) );
+			return;
 		}
 
-		$snapshot = null;
-		if ( $this->cjenik_page_written( $oznaka ) ) {
+		$snap = null;
+		if ( $this->cjenik_page_written( $code ) ) {
 			$this->freshen_for_reader();
-			$snapshot = CX_Sidrena_Feed_Files::instance()->read_cjenik_snapshot( $oznaka );
+			$snap = CX_Sidrena_Feed_Files::instance()->read_cjenik_snapshot( $code );
 		}
-		if ( null === $snapshot ) {
+		if ( null === $snap ) {
 			$this->schedule_public_rebuild();
 			$this->serve_cjenik_pending_page();
 			return;
 		}
 
-		$count     = (int) $snapshot['count'];
-		$shop      = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
-		$title     = __( 'Price list', 'cx-sidrena' );
-		$scope     = is_array( $outlet ) ? $this->outlet_label( $outlet ) : ( $settings->is_multi_poslovnica() && ! $isti ? $this->webshop_label() : '' );
-		$format    = CX_Sidrena_Feed_Files::instance()->export_format();
-		$feed_lbl  = 'csv' === $format ? __( 'Download CSV', 'cx-sidrena' ) : __( 'Download XML', 'cx-sidrena' );
-		$generated = CX_Sidrena_Export::instance()->get_public_meta();
-		if ( '' !== $oznaka && isset( $generated['outlets'][ $oznaka ] ) && is_array( $generated['outlets'][ $oznaka ] ) ) {
-			$generated = $generated['outlets'][ $oznaka ];
+		$count      = (int) $snap['count'];
+		$shop_name  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$title      = __( 'Price list', 'cx-sidrena' );
+		$scope_name = is_array( $place ) ? $this->outlet_label( $place ) : ( $opts->is_multi_poslovnica() && ! $one ? $this->webshop_label() : '' );
+		$button     = 'csv' === CX_Sidrena_Feed_Files::instance()->export_format() ? __( 'Download CSV', 'cx-sidrena' ) : __( 'Download XML', 'cx-sidrena' );
+		$built      = CX_Sidrena_Export::instance()->get_public_meta();
+		if ( '' !== $code && isset( $built['outlets'][ $code ] ) && is_array( $built['outlets'][ $code ] ) ) {
+			$built = $built['outlets'][ $code ];
 		}
-		$when      = ! empty( $generated['published'] ) ? (int) $generated['published'] : ( ! empty( $generated['generated'] ) ? (int) $generated['generated'] : 0 );
-		$stamp     = $when
-			? CX_Sidrena_Archive::legal_date( 'd.m.Y. H:i', $when )
-			: CX_Sidrena_Archive::legal_date( 'd.m.Y.' );
+		$moment = ! empty( $built['published'] ) ? (int) $built['published'] : ( ! empty( $built['generated'] ) ? (int) $built['generated'] : 0 );
+		$when   = $moment ? CX_Sidrena_Archive::legal_date( 'd.m.Y. H:i', $moment ) : CX_Sidrena_Archive::legal_date( 'd.m.Y.' );
 
 		header( 'Content-Type: text/html; charset=utf-8' );
 		nocache_headers();
 		CX_Sidrena_Page_Cache::no_cache();
 
-		echo '<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" />';
-		echo '<meta name="viewport" content="width=device-width, initial-scale=1" />';
-		echo '<title>' . esc_html( $shop . ' - ' . $title ) . '</title>';
-		echo '<meta name="description" content="' . esc_attr( sprintf(  __( 'Current price list with sidrena cijena: %s', 'cx-sidrena' ), $shop ) ) . '" />';
+		printf(
+			'<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>%1$s</title><meta name="description" content="%2$s" />',
+			esc_html( $shop_name . ' - ' . $title ),
+			esc_attr( sprintf(  __( '%s: current price list with bazna cijena', 'cx-sidrena' ), $shop_name ) )
+		);
 		wp_register_style(
-			'mjdd-sidrena-cijena-cjenik',
+			'cx-sidrena-cjenik',
 			CX_SIDRENA_URL . 'assets/css/cjenik.css',
 			array(),
 			CX_SIDRENA_VERSION
 		);
-		wp_print_styles( 'mjdd-sidrena-cijena-cjenik' );
-		echo '</head><body><main>';
-		echo '<header class="cjenik-hero">';
-		$this->render_kicker_link( home_url( '/' ), $shop );
-		echo '<h1>' . esc_html( $title ) . '</h1>';
-		if ( '' !== $scope ) {
-			echo '<p>' . CX_Sidrena_Feed_Files::instance()->text_html( $scope, true ) . '</p>';
-		}
-		if ( ! is_array( $outlet ) || CX_Sidrena_Poslovnice::instance()->has_rows( $outlet ) ) {
-			echo '<p class="cjenik-meta">' . esc_html(
-				sprintf(
-					__( 'Updated %1$s · %2$d products', 'cx-sidrena' ),
-					$stamp,
-					$count
-				)
-			) . '</p>';
-		}
-		echo '<div class="cjenik-actions">';
-		$this->render_cjenik_downloads( $oznaka, $feed_lbl );
-		echo '<a class="cjenik-btn cjenik-btn--ghost" href="' . esc_url( CX_Sidrena_Feed_Files::instance()->get_archive_url() ) . '">' . esc_html__( 'Archive', 'cx-sidrena' ) . '</a>';
-		$this->render_cjenik_scope_links( $oznaka );
-		echo '</div>';
-		echo '</header>';
-		echo str_replace( CX_Sidrena_Export::CJENIK_DOM_TOKEN, 'sidrena-cjenik-1', $snapshot['html'] );
+		wp_print_styles( 'cx-sidrena-cjenik' );
+		echo '</head><body><main><header class="cjenik-hero">';
+		$this->render_kicker_link( home_url( '/' ), $shop_name );
 
-		echo '<p class="back"><a href="' . esc_url( home_url( '/' ) ) . '">';
-		echo esc_html(
-			sprintf(
-				__( 'Back to %s', 'cx-sidrena' ),
-				$shop
+		$hero = '<h1>' . esc_html( $title ) . '</h1>';
+		if ( '' !== $scope_name ) {
+			$hero .= '<p>' . CX_Sidrena_Feed_Files::instance()->text_html( $scope_name, true ) . '</p>';
+		}
+		if ( ! is_array( $place ) || CX_Sidrena_Poslovnice::instance()->has_rows( $place ) ) {
+			$hero .= sprintf(
+				'<p class="cjenik-meta">%s</p>',
+				esc_html(
+					sprintf(
+						__( 'Updated %1$s · Items: %2$d', 'cx-sidrena' ),
+						$when,
+						$count
+					)
+				)
+			);
+		}
+		echo $hero . '<div class="cjenik-actions">';
+		$this->render_cjenik_downloads( $code, $button );
+		printf( '<a class="cjenik-btn cjenik-btn--ghost" href="%s">%s</a>', esc_url( CX_Sidrena_Feed_Files::instance()->get_archive_url() ), esc_html__( 'Archive', 'cx-sidrena' ) );
+		$this->render_cjenik_scope_links( $code );
+		echo '</div>' . $this->brand_html();
+		printf(
+			'</header>%1$s<p class="back"><a href="%2$s">%3$s</a></p></main>',
+			str_replace( CX_Sidrena_Export::CJENIK_DOM_TOKEN, 'sidrena-cjenik-1', $snap['html'] ),
+			esc_url( home_url( '/' ) ),
+			esc_html(
+				sprintf(
+					__( 'Back to %s', 'cx-sidrena' ),
+					$shop_name
+				)
 			)
 		);
-		echo '</a></p>';
-		echo '</main>';
 		CX_Sidrena_Frontend::print_cjenik_search_script();
 		CX_Sidrena_Frontend::print_cjenik_fit_script();
 		echo '</body></html>';
@@ -1253,132 +1174,160 @@ class CX_Sidrena_Feed_Routes {
 		) . '"><span aria-hidden="true">&larr; </span>' . esc_html( $label ) . '</a></p>';
 	}
 
-	private function outlet_label( $outlet ) {
-		$name = isset( $outlet['naziv'] ) ? trim( (string) $outlet['naziv'] ) : '';
-		if ( '' !== $name ) {
-			return $name;
+	private function outlet_label( $place ) {
+		$label = trim( isset( $place['naziv'] ) ? (string) $place['naziv'] : '' );
+		if ( '' === $label && isset( $place['oznaka'] ) ) {
+			$label = (string) $place['oznaka'];
 		}
 
-		return isset( $outlet['oznaka'] ) ? (string) $outlet['oznaka'] : '';
+		return $label;
 	}
 
-	private function render_cjenik_downloads( $oznaka, $feed_lbl ) {
-		$settings = CX_Sidrena_Settings::instance();
-
-		if ( ! $settings->is_multi_poslovnica() || $settings->is_isti_cjenik() ) {
-			$this->render_scope_downloads( '', $feed_lbl, '' );
+	private function render_cjenik_downloads( $code, $button ) {
+		$opts = CX_Sidrena_Settings::instance();
+		if ( ! $opts->is_multi_poslovnica() || $opts->is_isti_cjenik() ) {
+			$this->render_scope_downloads( '', $button, '' );
 			return;
 		}
 
-		if ( '' === $oznaka ) {
-			$this->render_scope_downloads( '', $feed_lbl, ' - ' . $this->webshop_label() );
-			foreach ( CX_Sidrena_Poslovnice::instance()->with_products() as $outlet ) {
-				$this->render_scope_downloads( $outlet['oznaka'], $feed_lbl, ' - ' . $this->outlet_label( $outlet ) );
+		if ( '' !== $code ) {
+			$place = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $code );
+			if ( ! is_array( $place ) ) {
+				$this->render_scope_downloads( $code, $button, ' - ' . $code );
+			} elseif ( CX_Sidrena_Poslovnice::instance()->has_rows( $place ) ) {
+				$this->render_scope_downloads( $code, $button, ' - ' . $this->outlet_label( $place ) );
 			}
 			return;
 		}
 
-		$outlet = CX_Sidrena_Poslovnice::instance()->get_by_oznaka( $oznaka );
-		if ( is_array( $outlet ) && ! CX_Sidrena_Poslovnice::instance()->has_rows( $outlet ) ) {
-			return;
+		$this->render_scope_downloads( '', $button, ' - ' . $this->webshop_label() );
+		foreach ( CX_Sidrena_Poslovnice::instance()->with_products() as $place ) {
+			$this->render_scope_downloads( $place['oznaka'], $button, ' - ' . $this->outlet_label( $place ) );
 		}
-		$name = is_array( $outlet ) ? $this->outlet_label( $outlet ) : $oznaka;
-		$this->render_scope_downloads( $oznaka, $feed_lbl, ' - ' . $name );
 	}
 
 	public function scope_has_both( $oznaka ) {
-		$meta = $this->scope_meta( $oznaka );
-
-		return isset( $meta['vrste']['usluga'] ) && isset( $meta['vrste']['proizvod'] ) && ( ! isset( $meta['main'] ) || 'usluga' !== $meta['main'] );
+		$built = $this->scope_meta( $oznaka );
+		if ( ! isset( $built['vrste']['usluga'], $built['vrste']['proizvod'] ) ) {
+			return false;
+		}
+		return ! isset( $built['main'] ) || 'usluga' !== $built['main'];
 	}
 
 	private function render_scope_downloads( $oznaka, $feed_lbl, $suffix ) {
-		$files = CX_Sidrena_Feed_Files::instance();
+		$feeds = CX_Sidrena_Feed_Files::instance();
 		if ( ! $this->scope_has_both( $oznaka ) ) {
-			echo '<a class="cjenik-btn" href="' . esc_url( $files->get_public_url( '', $oznaka ) ) . '">' . $files->text_html( $feed_lbl . $suffix, true ) . '</a>';
+			echo '<a class="cjenik-btn" href="' . esc_url( $feeds->get_public_url( '', $oznaka ) ) . '">' . $feeds->text_html( $feed_lbl . $suffix, true ) . '</a>';
 			return;
 		}
 
-		$csv   = 'csv' === $files->export_format();
+		$csv   = 'csv' === $feeds->export_format();
 		$goods = $csv ? __( 'Download goods CSV', 'cx-sidrena' ) : __( 'Download goods XML', 'cx-sidrena' );
 		$serv  = $csv ? __( 'Download services CSV', 'cx-sidrena' ) : __( 'Download services XML', 'cx-sidrena' );
-		echo '<a class="cjenik-btn" href="' . esc_url( $files->get_public_url( '', $oznaka ) ) . '">' . $files->text_html( $goods . $suffix, true ) . '</a>';
-		echo '<a class="cjenik-btn" href="' . esc_url( $files->get_public_url( '', $oznaka, 'usluga' ) ) . '">' . $files->text_html( $serv . $suffix, true ) . '</a>';
+		echo '<a class="cjenik-btn" href="' . esc_url( $feeds->get_public_url( '', $oznaka ) ) . '">' . $feeds->text_html( $goods . $suffix, true ) . '</a>';
+		echo '<a class="cjenik-btn" href="' . esc_url( $feeds->get_public_url( '', $oznaka, 'usluga' ) ) . '">' . $feeds->text_html( $serv . $suffix, true ) . '</a>';
 	}
 
-	private function render_cjenik_scope_links( $current ) {
-		$settings = CX_Sidrena_Settings::instance();
-		if ( ! $settings->is_multi_poslovnica() || $settings->is_isti_cjenik() ) {
-			return;
-		}
-
-		$files = CX_Sidrena_Feed_Files::instance();
-		if ( '' !== $current ) {
-			echo '<a class="cjenik-btn cjenik-btn--ghost" href="' . esc_url( $files->get_cjenik_url() ) . '">' . esc_html( $this->webshop_label() ) . '</a>';
-		}
-
-		foreach ( CX_Sidrena_Poslovnice::instance()->with_pages() as $outlet ) {
-			if ( $outlet['oznaka'] === $current ) {
-				continue;
+	private function render_cjenik_scope_links( $here ) {
+		$opts = CX_Sidrena_Settings::instance();
+		if ( $opts->is_multi_poslovnica() && ! $opts->is_isti_cjenik() ) {
+			$feed = CX_Sidrena_Feed_Files::instance();
+			if ( '' !== $here ) {
+				printf( '<a class="cjenik-btn cjenik-btn--ghost" href="%s">%s</a>', esc_url( $feed->get_cjenik_url() ), esc_html( $this->webshop_label() ) );
 			}
-			echo '<a class="cjenik-btn cjenik-btn--ghost" href="' . esc_url( $files->get_cjenik_url( $outlet['oznaka'] ) ) . '">' . $files->text_html( $this->outlet_label( $outlet ), true ) . '</a>';
+			foreach ( CX_Sidrena_Poslovnice::instance()->with_pages() as $place ) {
+				if ( $here !== $place['oznaka'] ) {
+					printf( '<a class="cjenik-btn cjenik-btn--ghost" href="%s">%s</a>', esc_url( $feed->get_cjenik_url( $place['oznaka'] ) ), $feed->text_html( $this->outlet_label( $place ), true ) );
+				}
+			}
 		}
 	}
 
-	public function serve_cjenik_empty_page( $message = '', $no_cache = false ) {
-		$shop  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
-		$title = __( 'Price list', 'cx-sidrena' );
+	public function serve_cjenik_empty_page( $message = '' ) {
+		$shop_name = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$title     = __( 'Price list', 'cx-sidrena' );
 
 		header( 'Content-Type: text/html; charset=utf-8' );
-		if ( $no_cache ) {
-			nocache_headers();
-		} else {
-			header( 'Cache-Control: public, max-age=300' );
-		}
+		nocache_headers();
 		CX_Sidrena_Page_Cache::no_cache();
 
-		echo '<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" />';
-		echo '<meta name="viewport" content="width=device-width, initial-scale=1" />';
-		echo '<title>' . esc_html( $shop . ' - ' . $title ) . '</title>';
+		printf(
+			'<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>%s</title>',
+			esc_html( $shop_name . ' - ' . $title )
+		);
 		wp_register_style(
-			'mjdd-sidrena-cijena-cjenik',
+			'cx-sidrena-cjenik',
 			CX_SIDRENA_URL . 'assets/css/cjenik.css',
 			array(),
 			CX_SIDRENA_VERSION
 		);
-		wp_print_styles( 'mjdd-sidrena-cijena-cjenik' );
-		echo '</head><body><main>';
-		echo '<h1>' . esc_html( $title ) . '</h1>';
-		echo '<p class="empty">' . esc_html( '' !== $message ? $message : __( 'The price list is empty.', 'cx-sidrena' ) ) . '</p>';
-		echo '<p class="back"><a href="' . esc_url( CX_Sidrena_Feed_Files::instance()->get_cjenik_url() ) . '">' . esc_html__( 'Price list', 'cx-sidrena' ) . '</a></p>';
-		echo '</main></body></html>';
+		wp_print_styles( 'cx-sidrena-cjenik' );
+		printf( '</head><body><main class="cjenik-note"><h1>%s</h1>', esc_html( $title ) );
+		printf(
+			'<p class="empty">%s</p>',
+			esc_html( '' === $message ? __( 'There is nothing in this price list.', 'cx-sidrena' ) : $message )
+		);
+		printf(
+			'<p class="back"><a href="%1$s">%2$s</a></p>%3$s</main></body></html>',
+			esc_url( CX_Sidrena_Feed_Files::instance()->get_cjenik_url() ),
+			esc_html__( 'Price list', 'cx-sidrena' ),
+			$this->brand_html()
+		);
 		exit;
 	}
 
 	public function serve_cjenik_pending_page() {
-		$shop  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
-		$title = __( 'Price list', 'cx-sidrena' );
-		$text  = CX_Sidrena_Export::instance()->awaiting_bazna() || CX_Sidrena_Export::instance()->waiting_for_legal_id()
-			? CX_Sidrena_Export::not_published_message()
-			: __( 'The price list is being prepared. Refresh the page in a few minutes.', 'cx-sidrena' );
+		$shop_name = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+		$title     = __( 'Price list', 'cx-sidrena' );
+		if ( CX_Sidrena_Export::instance()->awaiting_bazna() || CX_Sidrena_Export::instance()->waiting_for_legal_id() ) {
+			$text = CX_Sidrena_Export::not_published_message();
+		} else {
+			$text = __( 'The price list is being prepared. Check back in a few minutes.', 'cx-sidrena' );
+		}
 
-		header( 'Content-Type: text/html; charset=utf-8' );
-		header( 'Cache-Control: no-store' );
+		foreach ( array( 'Content-Type: text/html; charset=utf-8', 'Cache-Control: no-store' ) as $field ) {
+			header( $field );
+		}
 		CX_Sidrena_Page_Cache::no_cache();
 
-		echo '<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" />';
-		echo '<meta name="viewport" content="width=device-width, initial-scale=1" />';
-		echo '<title>' . esc_html( $shop . ' - ' . $title ) . '</title>';
-		echo '</head><body><main>';
-		echo '<h1>' . esc_html( $title ) . '</h1>';
-		echo '<p>' . esc_html( $text ) . '</p>';
-		echo '<p><a href="' . esc_url( home_url( '/' ) ) . '">' . esc_html(
-			sprintf(
-				__( 'Back to %s', 'cx-sidrena' ),
-				$shop
-			)
-		) . '</a></p>';
-		echo '</main></body></html>';
+		printf(
+			'<!DOCTYPE html><html lang="hr"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>%s</title>',
+			esc_html( $shop_name . ' - ' . $title )
+		);
+		wp_register_style(
+			'cx-sidrena-cjenik',
+			CX_SIDRENA_URL . 'assets/css/cjenik.css',
+			array(),
+			CX_SIDRENA_VERSION
+		);
+		wp_print_styles( 'cx-sidrena-cjenik' );
+		printf(
+			'</head><body><main class="cjenik-note"><h1>%1$s</h1><p>%2$s</p>',
+			esc_html( $title ),
+			esc_html( $text )
+		);
+		printf(
+			'<p><a href="%1$s">%2$s</a></p>%3$s</main></body></html>',
+			esc_url( home_url( '/' ) ),
+			esc_html(
+				sprintf(
+					__( 'Back to %s', 'cx-sidrena' ),
+					$shop_name
+				)
+			),
+			$this->brand_html()
+		);
 		exit;
+	}
+
+	private function brand_html() {
+		$img = CX_SIDRENA_URL . 'assets/images/';
+
+		return sprintf(
+			'<a class="cjenik-brand" href="%1$s"><picture><source srcset="%2$s" media="(prefers-color-scheme: dark)" /><img src="%3$s" alt="Cx-sidrena" width="129" height="34" /></picture><span>sidrena.cx-core.com</span></a>',
+			esc_url( 'https://sidrena.cx-core.com/' ),
+			esc_url( $img . 'cx-sidrena-logo-tamno.svg' ),
+			esc_url( $img . 'cx-sidrena-logo.svg' )
+		);
 	}
 }

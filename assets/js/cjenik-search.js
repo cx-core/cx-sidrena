@@ -5,42 +5,27 @@
 		return;
 	}
 
-	function matches(row, q) {
-		return !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+	function matches(tr, query) {
+		if (!query) {
+			return true;
+		}
+		return String(tr.getAttribute('data-search') || '').indexOf(query) > -1;
 	}
 
-	function pageList(total, current) {
-		var list = [];
-		var n;
-		if (total <= 9) {
-			for (n = 1; n <= total; n++) {
-				list.push(n);
+	function pageList(count, open) {
+		var shown = [];
+		var before = 0;
+		for (var page = 1; page <= count; page++) {
+			if (count > 9 && page !== 1 && page !== count && Math.abs(page - open) > 2) {
+				continue;
 			}
-			return list;
-		}
-		var keep = {};
-		keep[1] = true;
-		keep[total] = true;
-		for (n = current - 2; n <= current + 2; n++) {
-			if (n >= 1 && n <= total) {
-				keep[n] = true;
+			if (before && page > before + 1) {
+				shown.push(0);
 			}
+			shown.push(page);
+			before = page;
 		}
-		var nums = [];
-		for (n = 1; n <= total; n++) {
-			if (keep[n]) {
-				nums.push(n);
-			}
-		}
-		var prev = 0;
-		for (n = 0; n < nums.length; n++) {
-			if (prev && nums[n] - prev > 1) {
-				list.push(0);
-			}
-			list.push(nums[n]);
-			prev = nums[n];
-		}
-		return list;
+		return shown;
 	}
 
 	function groupsOf(root) {
@@ -130,91 +115,80 @@
 		var empty = root.querySelector('.cjenik-empty-filter');
 
 		function addButton(g, num) {
-			var btn = document.createElement('button');
-			btn.type = 'button';
-			btn.className = 'cjenik-page' + (num === g.page ? ' is-current' : '');
-			btn.textContent = String(num);
-			if (num === g.page) {
-				btn.setAttribute('aria-current', 'page');
+			var open = g.page === num;
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.className = open ? 'cjenik-page is-current' : 'cjenik-page';
+			button.textContent = '' + num;
+			if (open) {
+				button.setAttribute('aria-current', 'page');
 			}
-			btn.addEventListener('click', function () {
+			button.addEventListener('click', function () {
 				g.page = num;
-				render(false);
-				var to = firstShown(g.wraps);
-				if (to && to.scrollIntoView) {
-					to.scrollIntoView(true);
+				render();
+				var top = firstShown(g.wraps);
+				if (top && top.scrollIntoView) {
+					top.scrollIntoView(true);
 				}
 			});
-			g.pager.appendChild(btn);
+			g.pager.appendChild(button);
 		}
 
-		function renderGroup(g, q, resetPage) {
-			var matched = [];
-			var i;
-			if (resetPage) {
+		function renderGroup(g, q, fromSearch) {
+			var found = [];
+			var r;
+			if (fromSearch) {
 				g.page = 1;
 			}
-			for (i = 0; i < g.rows.length; i++) {
-				if (matches(g.rows[i], q)) {
-					matched.push(g.rows[i]);
+			for (r = 0; r < g.rows.length; r++) {
+				if (!matches(g.rows[r], q)) {
+					g.rows[r].hidden = true;
 				} else {
-					g.rows[i].hidden = true;
+					found.push(g.rows[r]);
 				}
 			}
 			if (!g.pager) {
-				for (i = 0; i < matched.length; i++) {
-					matched[i].hidden = false;
-				}
-				return matched.length;
+				found.forEach(function (tr) {
+					tr.hidden = false;
+				});
+				return found.length;
 			}
-			var pages = Math.ceil(matched.length / g.size);
-			if (pages < 1) {
-				pages = 1;
-			}
-			if (g.page > pages) {
-				g.page = pages;
-			}
-			var start = (g.page - 1) * g.size;
-			var end = start + g.size;
-			for (i = 0; i < matched.length; i++) {
-				matched[i].hidden = i < start || i >= end;
-			}
+			var pages = Math.max(1, Math.ceil(found.length / g.size));
+			g.page = Math.min(g.page, pages);
+			var from = g.size * (g.page - 1);
+			found.forEach(function (tr, k) {
+				tr.hidden = k < from || k >= from + g.size;
+			});
 			g.pager.innerHTML = '';
-			if (pages <= 1) {
-				g.pager.hidden = true;
-				return matched.length;
+			g.pager.hidden = pages < 2;
+			if (!g.pager.hidden) {
+				pageList(pages, g.page).forEach(function (num) {
+					if (num) {
+						addButton(g, num);
+						return;
+					}
+					var dots = document.createElement('span');
+					dots.className = 'cjenik-page-gap';
+					dots.setAttribute('aria-hidden', 'true');
+					dots.textContent = '\u2026';
+					g.pager.appendChild(dots);
+				});
 			}
-			g.pager.hidden = false;
-			var items = pageList(pages, g.page);
-			for (i = 0; i < items.length; i++) {
-				if (items[i] === 0) {
-					var gap = document.createElement('span');
-					gap.className = 'cjenik-page-gap';
-					gap.textContent = '\u2026';
-					gap.setAttribute('aria-hidden', 'true');
-					g.pager.appendChild(gap);
-				} else {
-					addButton(g, items[i]);
-				}
-			}
-			return matched.length;
+			return found.length;
 		}
 
-		function render(resetPage) {
-			var q = (input.value || '').toLowerCase().trim();
+		function render(fromSearch) {
+			var q = input.value ? input.value.toLowerCase().trim() : '';
 			var shown = 0;
 			var i;
 			var j;
 			for (i = 0; i < groups.length; i++) {
-				shown += renderGroup(groups[i], q, resetPage);
+				shown += renderGroup(groups[i], q, fromSearch);
 			}
-			for (i = 0; i < upitRows.length; i++) {
-				var showUpit = matches(upitRows[i], q);
-				upitRows[i].hidden = !showUpit;
-				if (showUpit) {
-					shown++;
-				}
-			}
+			Array.prototype.forEach.call(upitRows, function (tr) {
+				tr.hidden = !matches(tr, q);
+				shown += tr.hidden ? 0 : 1;
+			});
 			for (i = 0; i < tables.length; i++) {
 				var hit = !q;
 				for (j = 0; j < tables[i].rows.length && !hit; j++) {
@@ -232,7 +206,7 @@
 		input.addEventListener('input', function () {
 			render(true);
 		});
-		render(false);
+		render();
 	}
 
 	function bindAll() {

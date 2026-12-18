@@ -49,19 +49,50 @@ final class CX_Sidrena_Import {
 			add_action( 'wp_ajax_cx_sidrena_import_' . $a, array( __CLASS__, 'ajax_' . $a ) );
 		}
 		add_action( 'admin_post_cx_sidrena_import_template', array( __CLASS__, 'download_template' ) );
+		if ( is_admin() ) {
+			require_once CX_SIDRENA_PATH . 'includes/admin/class-admin-import.php';
+			CX_Sidrena_Admin_Import::register();
+		}
 	}
 
-	public static function consent_text( $p = null ) {
+	public static function consent_text( $p = null, $clicked = true ) {
 		$codes = is_array( $p ) && ! empty( $p['has_codes'] );
 		$bazna = ! is_array( $p ) || ! isset( $p['has_bazna'] ) || ! empty( $p['has_bazna'] );
+		if ( ! $clicked ) {
+			if ( $codes && ! $bazna ) {
+				return __( 'I confirm, on behalf of the shop owner, that the brand, EAN and barcode in this file are taken from the product, its packaging or the supplier, and that they may be imported.', 'cx-sidrena' );
+			}
+			if ( $codes ) {
+				return __( 'I confirm, on behalf of the shop owner, that the prices in this file were the products\' prices on the dates given (bazna cijena), that the brand, EAN and barcode are taken from the product, its packaging or the supplier, and that they may be imported.', 'cx-sidrena' );
+			}
+
+			return __( 'I confirm, on behalf of the shop owner, that the prices in this file were the products\' prices on the dates given (bazna cijena), and that they may be imported.', 'cx-sidrena' );
+		}
 		if ( $codes && ! $bazna ) {
-			return __( 'I confirm, on behalf of the shop owner, that the brand, EAN and barcode in this file are taken from the product, its packaging or the supplier, and that they may be imported.', 'cx-sidrena' );
+			return __( 'By clicking you confirm, on behalf of the shop owner, that the brand, EAN and barcode in this file are taken from the product, its packaging or the supplier, and that they may be imported.', 'cx-sidrena' );
 		}
 		if ( $codes ) {
-			return __( 'I confirm, on behalf of the shop owner, that the prices in this file were the products\' prices on the dates given (bazna cijena), that the brand, EAN and barcode are taken from the product, its packaging or the supplier, and that they may be imported.', 'cx-sidrena' );
+			return __( 'By clicking you confirm, on behalf of the shop owner, that each price in this file is the product\'s bazna cijena on the date given, as the Pravilnik defines it (for a product that was on sale then, the price the Pravilnik requires for that case), that the brand, EAN and barcode are taken from the product, its packaging or the supplier, and that they may be imported.', 'cx-sidrena' );
 		}
 
-		return __( 'I confirm, on behalf of the shop owner, that the prices in this file were the products\' prices on the dates given (bazna cijena), and that they may be imported.', 'cx-sidrena' );
+		return __( 'By clicking you confirm, on behalf of the shop owner, that each price in this file is the product\'s bazna cijena on the date given, as the Pravilnik defines it (for a product that was on sale then, the price the Pravilnik requires for that case), and that they may be imported.', 'cx-sidrena' );
+	}
+
+	public static function button( $n ) {
+		return sprintf( __( 'These are bazna cijene: import (%d)', 'cx-sidrena' ), (int) $n );
+	}
+
+	private static function importable( array $p ) {
+		$saved = CX_Sidrena_Dates::dates_saved();
+
+		return array_values(
+			array_filter(
+				$p['lists']['update'],
+				static function ( $r ) use ( $saved ) {
+					return $saved || ! self::waits( $r );
+				}
+			)
+		);
 	}
 
 	public static function read( $raw, $name ) {
@@ -216,7 +247,7 @@ final class CX_Sidrena_Import {
 		if ( ! preg_match( '/^\d+(\.\d+)?$/', $v ) ) {
 			return null;
 		}
-		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) wc_get_price_decimals() : 2;
+		$decimals = (int) ( function_exists( 'wc_get_price_decimals' ) ? wc_get_price_decimals() : 2 );
 		$frac     = false !== strpos( $v, '.' ) ? strlen( substr( $v, strpos( $v, '.' ) + 1 ) ) : 0;
 		if ( $frac > max( 0, $decimals ) || (float) $v <= 0 ) {
 			return null;
@@ -247,7 +278,7 @@ final class CX_Sidrena_Import {
 		if ( '' === trim( (string) $a ) || '' === trim( (string) $b ) ) {
 			return trim( (string) $a ) === trim( (string) $b );
 		}
-		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) wc_get_price_decimals() : 2;
+		$decimals = (int) ( function_exists( 'wc_get_price_decimals' ) ? wc_get_price_decimals() : 2 );
 
 		return round( (float) $a, $decimals ) === round( (float) $b, $decimals );
 	}
@@ -269,7 +300,7 @@ final class CX_Sidrena_Import {
 	}
 
 	private static function listed_bazna( $product, $file, $cur ) {
-		$meta = CX_Sidrena_Product_Meta::instance();
+		$meta = \CX_Sidrena_Product_Meta::instance();
 		$now  = '' !== $cur ? $meta->get_price_to_display( $product, $cur ) : null;
 		if ( null !== $now && self::same_amount( $file, (string) $now ) ) {
 			return array( 'changes' => false, 'store' => $cur );
@@ -300,14 +331,14 @@ final class CX_Sidrena_Import {
 		if ( ! self::adds_tax( $product ) ) {
 			return null;
 		}
-		$meta     = CX_Sidrena_Product_Meta::instance();
-		$decimals = function_exists( 'wc_get_price_decimals' ) ? (int) wc_get_price_decimals() : 2;
+		$meta     = \CX_Sidrena_Product_Meta::instance();
+		$decimals = (int) ( function_exists( 'wc_get_price_decimals' ) ? wc_get_price_decimals() : 2 );
 		$show     = static function ( $v ) use ( $meta, $product, $decimals ) {
 			$a = is_array( $v ) && isset( $v['bazna'] ) && '' !== (string) $v['bazna'] ? $meta->get_price_to_display( $product, (string) $v['bazna'] ) : null;
 
 			return null === $a ? null : number_format( (float) $a, $decimals, '.', '' );
 		};
-		$out = array(
+		$out = (array) array(
 			'now' => $show( $now ),
 			'new' => $show( $new ),
 		);
@@ -501,26 +532,28 @@ final class CX_Sidrena_Import {
 			update_object_term_cache( array_merge( $ids, $parents ), 'product' );
 		}
 
-		$meta    = CX_Sidrena_Product_Meta::instance();
+		$meta    = \CX_Sidrena_Product_Meta::instance();
 		$parents = array_flip( $parents );
 		foreach ( $found as $i => $pid ) {
-			$r = $data[ $i ];
+			$r     = $data[ $i ];
+			$post  = get_post( $pid );
+			$types = 'product' === $post->post_type ? get_the_terms( $pid, 'product_type' ) : false;
+			$slugs = is_array( $types ) ? wp_list_pluck( $types, 'slug' ) : array();
+			$size = array_intersect( $slugs, array( 'variable', 'variable-subscription' ) )
+				? ' ' . __( 'If it is a variation without its own SKU, download the Price list for editing (Settings → Advanced → Tools) and import that file: in it each variation has its own SKU.', 'cx-sidrena' )
+				: '';
 			if ( count( $seen[ $pid ] ) > 1 ) {
-				$lists['invalid'][] = self::bad( $r, 'duplicate_sku', sprintf( __( 'This product is in the file more than once (rows %s).', 'cx-sidrena' ), implode( ', ', $seen[ $pid ] ) ) );
+				$lists['invalid'][] = self::bad( $r, 'duplicate_sku', sprintf( __( 'This product is in the file more than once (rows %s).', 'cx-sidrena' ), implode( ', ', $seen[ $pid ] ) ) . $size );
 				continue;
 			}
-			$post = get_post( $pid );
-			if ( 'product' === $post->post_type ) {
-				$types = get_the_terms( $pid, 'product_type' );
-				if ( is_array( $types ) && array_intersect( wp_list_pluck( $types, 'slug' ), array( 'variable', 'grouped', 'variable-subscription' ) ) ) {
-					$lists['invalid'][] = self::bad(
-						$r,
-						'variable_parent',
-						'' !== $r['bazna'] ? __( 'Set the bazna cijena per variation (use the variation SKUs).', 'cx-sidrena' )
-							: __( 'This is a variable product: import per variation (use the variation SKUs).', 'cx-sidrena' )
-					);
-					continue;
-				}
+			if ( array_intersect( $slugs, array( 'variable', 'grouped', 'variable-subscription' ) ) ) {
+				$lists['invalid'][] = self::bad(
+					$r,
+					'variable_parent',
+					( '' !== $r['bazna'] ? __( 'Set the bazna cijena per variation (use the variation SKUs).', 'cx-sidrena' )
+						: __( 'This is a variable product: import per variation (use the variation SKUs).', 'cx-sidrena' ) ) . $size
+				);
+				continue;
 			}
 
 			$bazna = '' === $r['bazna'] ? '' : self::amount( $r['bazna'] );
@@ -705,12 +738,12 @@ final class CX_Sidrena_Import {
 	}
 
 	private static function dir() {
-		$base = get_temp_dir();
-		if ( ! is_string( $base ) || '' === $base ) {
+		$base = \get_temp_dir();
+		if ( ! is_string( $base ) || 0 === strlen( $base ) ) {
 			return '';
 		}
 		$dir = trailingslashit( $base ) . 'cx-sidrena-import-' . substr( md5( ABSPATH . '|' . home_url() ), 0, 12 );
-		if ( ! wp_mkdir_p( $dir ) ) {
+		if ( ! \wp_mkdir_p( $dir ) ) {
 			return '';
 		}
 		foreach ( array(
@@ -735,12 +768,12 @@ final class CX_Sidrena_Import {
 
 	private static function purge() {
 		$dir = self::dir();
-		if ( '' === $dir ) {
+		if ( 0 === strlen( $dir ) ) {
 			return;
 		}
 		$job   = CX_Sidrena_Bulk::running();
 		$keep  = $job && 'import' === $job['kind'] ? (string) $job['file'] : '';
-		$files = glob( "$dir/*.json" );
+		$files = cx_sidrena_dir_list( $dir, array( '*.json' ) );
 		foreach ( is_array( $files ) ? $files : array() as $f ) {
 			if ( '' !== $keep && 0 === strpos( basename( $f ), $keep . '.' ) ) {
 				continue;
@@ -753,7 +786,7 @@ final class CX_Sidrena_Import {
 
 	public static function store( array $preview ) {
 		self::purge();
-		$token = strtolower( wp_generate_password( 32, false, false ) );
+		$token = \strtolower( wp_generate_password( 32, false, false ) );
 		$path  = self::path( $token, 'preview' );
 		if ( '' === $path || false === file_put_contents( $path, wp_json_encode( $preview ) ) ) {
 			return new WP_Error( 'unreadable', __( 'The file could not be kept for the preview. The server\'s temporary folder is not writable.', 'cx-sidrena' ) );
@@ -805,31 +838,28 @@ final class CX_Sidrena_Import {
 		if ( ! isset( $c['sha256'] ) || ! hash_equals( (string) $p['sha256'], strtolower( (string) $c['sha256'] ) ) ) {
 			return new WP_Error( 'changed', __( 'The file is not the one in the preview. Upload it again.', 'cx-sidrena' ) );
 		}
-		if ( ! isset( $c['consent'] ) || '1' !== (string) $c['consent'] ) {
+		$clicked = ! empty( $c['clicked'] );
+		if ( ! $clicked && ( ! isset( $c['consent'] ) || '1' !== (string) $c['consent'] ) ) {
 			return new WP_Error( 'no_consent', __( 'Tick the confirmation.', 'cx-sidrena' ) );
 		}
-		$ok = CX_Sidrena_Fill::confirmation(
-			array(
-				'confirmed_by' => isset( $c['confirmed_by'] ) ? $c['confirmed_by'] : '',
-				'confirmed_on' => isset( $c['confirmed_on'] ) ? $c['confirmed_on'] : '',
-				'consent'      => self::consent_text( $p ),
-			)
-		);
+		$rows = self::importable( $p );
+		if ( $clicked ) {
+			$ok = CX_Sidrena_Fill::clicked( self::consent_text( $p ), self::button( count( $rows ) ) );
+		} else {
+			$ok = CX_Sidrena_Fill::confirmation(
+				array(
+					'confirmed_by' => isset( $c['confirmed_by'] ) ? $c['confirmed_by'] : '',
+					'confirmed_on' => isset( $c['confirmed_on'] ) ? $c['confirmed_on'] : '',
+					'consent'      => self::consent_text( $p, false ),
+				)
+			);
+		}
 		if ( is_wp_error( $ok ) ) {
 			return $ok;
 		}
 		if ( CX_Sidrena_Bulk::running() ) {
 			return self::running_error();
 		}
-		$saved = CX_Sidrena_Dates::dates_saved();
-		$rows  = array_values(
-			array_filter(
-				$p['lists']['update'],
-				static function ( $r ) use ( $saved ) {
-					return $saved || ! self::waits( $r );
-				}
-			)
-		);
 		if ( ! $rows ) {
 			return $p['lists']['update'] ? CX_Sidrena_Fill::dates_not_saved() : new WP_Error( 'nothing', __( 'Nothing to import: every row is unchanged, not found or invalid.', 'cx-sidrena' ) );
 		}
@@ -1093,7 +1123,7 @@ final class CX_Sidrena_Import {
 		foreach ( $c['rows'] as $r ) {
 			$u     = get_userdata( (int) $r['user_id'] );
 			$on    = preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', (string) $r['confirmed_on'], $m ) ? "{$m[3]}.{$m[2]}.{$m[1]}." : '';
-			$out[] = array(
+			$out[ count( $out ) ] = array(
 				'import_id'    => (int) $r['id'],
 				'at'           => wp_date( 'd.m.Y. H:i', (int) $r['started_at'] ),
 				'user'         => $u ? $u->user_login : '',
@@ -1136,7 +1166,7 @@ final class CX_Sidrena_Import {
 			self::fail( new WP_Error( 'no_file', __( 'Choose a file.', 'cx-sidrena' ) ) );
 		}
 		if ( in_array( (int) $f['error'], array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true ) || (int) $f['size'] > self::MAX_BYTES ) {
-			self::fail( new WP_Error( 'too_big', __( 'The file is larger than 20 MB.', 'cx-sidrena' ) ) );
+			self::fail( new WP_Error( 'too_big', __( 'The import takes files up to 20 MB, and this one is larger.', 'cx-sidrena' ) ) );
 		}
 		if ( ! empty( $f['error'] ) || empty( $f['tmp_name'] ) || ! is_uploaded_file( $f['tmp_name'] ) ) {
 			self::fail( new WP_Error( 'unreadable', __( 'The file could not be read.', 'cx-sidrena' ) ) );
@@ -1172,6 +1202,9 @@ final class CX_Sidrena_Import {
 				'has_codes'   => $p['has_codes'],
 				'consent'     => self::consent_text( $p ),
 				'dates_saved' => CX_Sidrena_Dates::dates_saved(),
+				'button'      => self::button( count( self::importable( $p ) ) ),
+				'same_text'   => 0 === (int) $p['counts']['update'] && (int) $p['counts']['unchanged'] > 0
+					? sprintf( __( 'Nothing has changed: every bazna cijena in “%s” is the same as now.', 'cx-sidrena' ), $p['name'] ) : null,
 			)
 		);
 	}
@@ -1199,6 +1232,7 @@ final class CX_Sidrena_Import {
 				'consent'      => $get( 'consent' ),
 				'confirmed_by' => $get( 'confirmed_by' ),
 				'confirmed_on' => $get( 'confirmed_on' ),
+				'clicked'      => '1' === $get( 'clicked' ),
 			)
 		);
 		if ( is_wp_error( $r ) ) {
@@ -1259,7 +1293,7 @@ final class CX_Sidrena_Import {
 
 	public static function export_csv( $rows = null ) {
 		$rows  = null === $rows ? self::export_rows() : $rows;
-		$files = CX_Sidrena_Feed_Files::instance();
+		$files = \CX_Sidrena_Feed_Files::instance();
 		$out   = "\xEF\xBB\xBF" . $files->csv_line( array( 'SKU', 'ID', 'Product name', 'Bazna cijena', 'Date', 'Lowest price in 30 days' ) );
 		foreach ( $rows as $r ) {
 			$out .= $files->csv_line( array( (string) $r->sku, (string) $r->ID, self::export_name( $r ), (string) $r->bazna, (string) $r->datum, (string) $r->lowest ) );
@@ -1278,7 +1312,7 @@ final class CX_Sidrena_Import {
 			$wpdb->prepare(
 				"SELECT p.ID, p.post_type, p.post_title, p.post_excerpt, par.post_title AS parent_title,
 					sku.meta_value AS sku, pr.meta_value AS bazna, dt.meta_value AS datum, lo.meta_value AS lowest
-				FROM {$wpdb->posts} p
+				FROM $wpdb->posts p
 				LEFT JOIN {$wpdb->posts} par ON par.ID = p.post_parent
 				JOIN {$wpdb->postmeta} pr ON pr.post_id = p.ID AND pr.meta_key = %s AND pr.meta_value <> ''
 				LEFT JOIN {$wpdb->postmeta} dt ON dt.post_id = p.ID AND dt.meta_key = %s
@@ -1288,7 +1322,7 @@ final class CX_Sidrena_Import {
 				AND ( ( p.post_type = 'product' AND p.ID NOT IN ( $skip_types ) )
 					OR ( p.post_type = 'product_variation' AND par.post_status = 'publish' ) )
 				ORDER BY COALESCE( NULLIF( p.post_parent, 0 ), p.ID ), p.ID",
-				CX_SIDRENA_META_PRICE,
+				\CX_SIDRENA_META_PRICE,
 				CX_SIDRENA_META_DATE
 			)
 		);
@@ -1306,7 +1340,7 @@ final class CX_Sidrena_Import {
 
 	public static function download_template() {
 		check_admin_referer( 'cx_sidrena_import_template' );
-		if ( ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+		if ( ! \CX_Sidrena_Plugin::current_user_can_manage() ) {
 			wp_die( esc_html__( 'You are not allowed to do this.', 'cx-sidrena' ), '', array( 'response' => 403 ) );
 		}
 		nocache_headers();

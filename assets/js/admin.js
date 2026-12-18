@@ -1,81 +1,11 @@
 (function ($) {
 	"use strict";
 
-	function syncCjm($toggle) {
-		var $wrap = $toggle.closest(".sidrena-cijena-cjm, .sidrena-cijena-variation-fields, .sidrena-cijena-admin-fields");
-		var $suffix = $wrap.find(".sidrena-cijena-cjm-suffix");
-		if ($toggle.is(":checked")) {
-			$suffix.removeAttr("hidden").show();
-		} else {
-			$suffix.attr("hidden", "hidden").hide();
-		}
-	}
-
-	function stripDateFromPrefix(prefix) {
-		return String(prefix || "")
-			.replace(/\s*\(\s*\d{1,2}\.\d{1,2}\.\d{4}\.?\s*\)\s*/g, "")
-			.replace(/\s*:\s*\d{1,2}\.\d{1,2}\.\d{4}\.?\s*/g, "")
-			.replace(/\s+\d{1,2}\.\d{1,2}\.\d{4}\.?\s*/g, " ")
-			.replace(/\s+/g, " ")
-			.trim();
-	}
-
-	function normalizePreviewDate(date) {
-		date = $.trim(String(date || ""));
-		if (!date) {
-			return "";
-		}
-		return date
-			.replace(/\.+$/, "")
-			.split(".")
-			.map(function (part) {
-				return part.replace(/^0+(?=\d)/, "");
-			})
-			.join(".") + ".";
-	}
-
-	function bindPrefixPreview() {
-		var $code = $("#sidrena-cijena-preview");
-		if (!$code.length) {
-			return;
-		}
-
-		function updatePreview() {
-			var prefix = stripDateFromPrefix($("#sidrena_cijena_prefix").val());
-			var date = normalizePreviewDate($("#sidrena_cijena_default_date").val());
-			var style = $('input[name="sidrena_cijena_date_style"]:checked').val();
-
-			if (!prefix && style !== "plain") {
-				prefix = (window.sidrenaCijenaAdmin && sidrenaCijenaAdmin.defaultPrefix) || "Bazna cijena";
-			}
-
-			var label = prefix;
-			if (date) {
-				if (!prefix) {
-					label = date;
-				} else {
-					label = style === "plain" ? prefix + " " + date : prefix + " (" + date + ")";
-				}
-			}
-
-			$code.text(label + (prefix ? ": " : " ") + "19,90 €");
-		}
-
-		$(document).on(
-			"input change",
-			"#sidrena_cijena_prefix, #sidrena_cijena_default_date, input[name='sidrena_cijena_date_style']",
-			updatePreview
-		);
-
-		updatePreview();
-	}
-
 	function bindLineColor() {
 		var $color = $("#cx_line_color");
 		if (!$color.length) {
 			return;
 		}
-		var $line = $("#sidrena-cijena-preview");
 		var $warn = $("#cx-line-color-warn");
 
 		function onWhite(hex) {
@@ -90,75 +20,21 @@
 			return 1.05 / (0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] + 0.05);
 		}
 
-		function sync() {
+		function warnIfFaint() {
 			var own = $('input[name="cx_line_color_mode"]:checked').val() === "own";
-			$line.css("color", own ? $color.val() : "");
 			$warn.prop("hidden", !(own && onWhite($color.val()) < 4.5));
 		}
 
 		$color.on("input change", function () {
 			$('input[name="cx_line_color_mode"][value="own"]').prop("checked", true);
-			sync();
+			warnIfFaint();
 		});
-		$(document).on("change", 'input[name="cx_line_color_mode"]', sync);
-		sync();
-	}
-
-	function bindTooltipToggle() {
-		var $toggle = $("#sidrena_cijena_enable_tooltip");
-		if (!$toggle.length) {
-			return;
-		}
-
-		function sync() {
-			$(".sidrena-cijena-tooltip-fields").prop("hidden", !$toggle.is(":checked"));
-		}
-
-		$toggle.on("change", sync);
-		sync();
-	}
-
-	function bindCjm() {
-		$(".sidrena-cijena-cjm-toggle").each(function () {
-			syncCjm($(this));
-		});
-	}
-
-	function copyText(text) {
-		if (navigator.clipboard && window.isSecureContext) {
-			return navigator.clipboard.writeText(text);
-		}
-
-		var deferred = $.Deferred();
-		var $ta = $("<textarea>")
-			.css({ position: "fixed", left: "-9999px", top: "0" })
-			.val(text)
-			.appendTo("body");
-		$ta[0].select();
-		try {
-			document.execCommand("copy");
-			deferred.resolve();
-		} catch (e) {
-			deferred.reject(e);
-		}
-		$ta.remove();
-		return deferred.promise();
+		$(document).on("change", 'input[name="cx_line_color_mode"]', warnIfFaint);
+		warnIfFaint();
 	}
 
 	$(function () {
-		bindPrefixPreview();
 		bindLineColor();
-		bindTooltipToggle();
-		bindCjm();
-
-		$(document).on("change", ".sidrena-cijena-cjm-toggle", function () {
-			syncCjm($(this));
-		});
-
-		$("#woocommerce-product-data").on(
-			"woocommerce_variations_loaded woocommerce_variations_added",
-			bindCjm
-		);
 
 		$(document).on("input change", ".cx-neto__q, .cx-neto__u", function () {
 			var $box = $(this).closest(".cx-neto");
@@ -171,27 +47,6 @@
 				$status = $('<p class="description cx-neto-status"></p>').appendTo($box.find(".cx-neto__help"));
 			}
 			$status.text(text).addClass("cx-neto-status--stale");
-		});
-
-		$(document).on("click", ".sidrena-cijena-copy", function () {
-			var $btn = $(this);
-			var text = $btn.attr("data-copy") || $btn.data("copy") || "";
-			var html = $btn.html();
-			var done =
-				typeof sidrenaCijenaAdmin !== "undefined" && sidrenaCijenaAdmin.i18n
-					? sidrenaCijenaAdmin.i18n.copied
-					: "Kopirano";
-
-			if (!text) {
-				return;
-			}
-
-			copyText(String(text)).then(function () {
-				$btn.text(done);
-				window.setTimeout(function () {
-					$btn.html(html);
-				}, 1600);
-			});
 		});
 
 		openAdvancedForHash();

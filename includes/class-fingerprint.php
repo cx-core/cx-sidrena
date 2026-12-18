@@ -108,7 +108,39 @@ final class CX_Sidrena_Fingerprint {
 		}
 		$add( 't', $wpdb->get_results( $wpdb->prepare( "SELECT tt.term_taxonomy_id, tt.term_id, tt.taxonomy, tt.parent, t.name, t.slug FROM {$wpdb->term_taxonomy} tt INNER JOIN {$wpdb->terms} t ON t.term_id = tt.term_id WHERE tt.taxonomy IN (" . implode( ',', array_map( array( __CLASS__, 'quote' ), array_unique( $taxes ) ) ) . ') OR tt.taxonomy LIKE %s ORDER BY tt.term_taxonomy_id', $wpdb->esc_like( 'pa_' ) . '%' ), ARRAY_N ) );
 
-		$add( 'o', $wpdb->get_results( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name IN (" . implode( ',', array_map( array( __CLASS__, 'quote' ), self::OPTIONS ) ) . ') ORDER BY option_name', ARRAY_N ) );
+		$lists = array();
+		foreach ( CX_Sidrena_Data_Store::LISTS as $list => $def ) {
+			if ( CX_Sidrena_Data_Store::where_now( $list )['table'] ) {
+				$lists[ $def['option'] ] = $list;
+			}
+		}
+		$names = $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name IN (" . implode( ',', array_map( array( __CLASS__, 'quote' ), self::OPTIONS ) ) . ') ORDER BY option_name' );
+		$plain = array_values( array_diff( self::OPTIONS, array_keys( $lists ) ) );
+		$found = $wpdb->get_results( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name IN (" . implode( ',', array_map( array( __CLASS__, 'quote' ), $plain ) ) . ')', ARRAY_N );
+		if ( ! is_array( $names ) || ! is_array( $found ) ) {
+			$ok = false;
+		} else {
+			$value = array();
+			foreach ( $found as $o ) {
+				$value[ $o[0] ] = $o[1];
+			}
+			$found = null;
+			foreach ( $names as $name ) {
+				if ( isset( $lists[ $name ] ) ) {
+					hash_update( $hash, 'o' . "\x1f" . $name . "\x1f" );
+					$ok = CX_Sidrena_Data_Store::stream(
+						$lists[ $name ],
+						static function ( $piece ) use ( $hash ) {
+							hash_update( $hash, $piece );
+						}
+					) && $ok;
+					hash_update( $hash, "\x1e" );
+				} elseif ( array_key_exists( $name, $value ) ) {
+					$add( 'o', array( array( $name, $value[ $name ] ) ) );
+				}
+			}
+			$value = null;
+		}
 
 		if ( class_exists( 'CX_Sidrena_Plugin' ) && CX_Sidrena_Plugin::woocommerce_active() ) {
 			$add( 'x', $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}woocommerce_tax_rates ORDER BY tax_rate_id", ARRAY_N ) );
@@ -121,8 +153,11 @@ final class CX_Sidrena_Fingerprint {
 
 	public static function stored() {
 		$value = get_option( self::OPTION, '' );
+		if ( ! is_string( $value ) ) {
+			return '';
+		}
 
-		return is_string( $value ) ? $value : '';
+		return $value;
 	}
 
 	public static function save( $hash ) {

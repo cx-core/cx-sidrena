@@ -1,0 +1,19 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 2,
+	"name": "cx-sidrena/arhiva",
+	"title": "Price list archive",
+	"category": "widgets",
+	"icon": "archive",
+	"attributes": {
+		"oznaka": {
+			"type": "string",
+			"default": ""
+		}
+	},
+	"supports": {
+		"html": false
+	},
+	"editorScript": "cx-sidrena-blok",
+	"editorStyle": [ "sidrena-cijena-arhiva-embed", "dashicons" ]
+}

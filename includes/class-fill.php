@@ -10,8 +10,38 @@ final class CX_Sidrena_Fill {
 
 	const VIA = array( 'status', 'cli' );
 
-	public static function consent_text() {
-		return __( 'I confirm, on behalf of the shop owner, that each product\'s regular price was its price on its bazna cijena date.', 'cx-sidrena' );
+	public static function consent_text( $via = 'status' ) {
+		if ( 'cli' === $via ) {
+			return __( 'I confirm, on behalf of the shop owner, that each product\'s regular price was its price on its bazna cijena date, and for a product that was on sale then, the price the Pravilnik requires for that case.', 'cx-sidrena' );
+		}
+
+		return __( 'By clicking you confirm, on behalf of the shop owner, that each product\'s regular price was its price on its bazna cijena date, and for a product that was on sale then, the price the Pravilnik requires for that case.', 'cx-sidrena' );
+	}
+
+	public static function clicked_by() {
+		$user = wp_get_current_user();
+		if ( ! $user || ! $user->exists() ) {
+			return '';
+		}
+		$name = trim( (string) $user->display_name );
+		if ( '' === $name ) {
+			$name = trim( (string) $user->user_login );
+		}
+
+		return function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 100 ) : substr( $name, 0, 100 );
+	}
+
+	public static function clicked( $sentence, $button ) {
+		$by = self::clicked_by();
+		if ( '' === $by ) {
+			return new WP_Error( 'no_name', __( 'Enter the name of who confirmed.', 'cx-sidrena' ) );
+		}
+
+		return array(
+			'by'      => $by,
+			'on'      => CX_Sidrena_Archive::legal_date( 'Y-m-d' ),
+			'consent' => trim( (string) $sentence ) . "\n" . trim( (string) $button ),
+		);
 	}
 
 	public static function candidates( $ids = 'all' ) {
@@ -39,6 +69,95 @@ final class CX_Sidrena_Fill {
 		}
 
 		return $rows;
+	}
+
+	public static function bazna_for( $id, $product = null ) {
+		$id         = (int) $id;
+		$product    = $product instanceof WC_Product ? $product : ( function_exists( 'wc_get_product' ) ? wc_get_product( $id ) : null );
+		$as_regular = array(
+			'kind'   => 'regular',
+			'amount' => $product ? trim( (string) $product->get_regular_price( 'edit' ) ) : '',
+		);
+		if ( ! $product || ! $product->is_on_sale( 'edit' ) || CX_Sidrena_Dates::CLASS_FOOD !== CX_Sidrena_Dates::rule_class( $id ) ) {
+			return $as_regular;
+		}
+		$hand = array( 'kind' => 'by_hand', 'amount' => '' );
+		$d    = self::ymd( CX_Sidrena_Dates::date_for( $id )['date'] );
+		if ( ! $d || ! defined( 'CX_SIDRENA_N30_START' ) ) {
+			return $hand;
+		}
+		$seen   = (int) get_post_meta( $id, CX_SIDRENA_N30_START, true );
+		$amount = trim( (string) get_post_meta( $id, CX_SIDRENA_N30_LOWEST, true ) );
+		$known  = $seen > 0 && '' !== $amount && 'povijest' === (string) get_post_meta( $id, CX_SIDRENA_N30_SOURCE, true );
+		$lowest = array(
+			'kind'   => 'lowest',
+			'amount' => $amount,
+		);
+		$from   = $product->get_date_on_sale_from( 'edit' );
+		if ( $from ) {
+			$start = $from->getTimestamp();
+			if ( (int) CX_Sidrena_Archive::legal_date( 'Ymd', $start ) > $d ) {
+				return $as_regular;
+			}
+
+			return $known && $start <= $seen && $start > $seen - CX_SIDRENA_N30_WINDOW ? $lowest : $hand;
+		}
+		if ( ! $known ) {
+			return $hand;
+		}
+
+		return (int) CX_Sidrena_Archive::legal_date( 'Ymd', $seen ) > $d ? $as_regular : $lowest;
+	}
+
+	public static function plan( $ids = 'all' ) {
+		global $wpdb;
+		$list = self::candidates( $ids );
+		$out  = array( 'fill' => array(), 'lowest' => array(), 'hand' => array() );
+		$sale = array();
+		if ( $list ) {
+			$sale = $wpdb->get_col(
+				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_sale_price' AND TRIM( meta_value ) <> ''
+				AND post_id IN (" . implode( ',', array_map( 'intval', $list ) ) . ')'
+			);
+			$sale = array_flip( array_map( 'intval', (array) $sale ) );
+		}
+		foreach ( $list as $id ) {
+			$kind = isset( $sale[ $id ] ) ? self::bazna_for( $id )['kind'] : 'regular';
+			if ( 'by_hand' === $kind ) {
+				$out['hand'][] = $id;
+				continue;
+			}
+			$out['fill'][] = $id;
+			if ( 'lowest' === $kind ) {
+				$out['lowest'][] = $id;
+			}
+		}
+
+		return $out;
+	}
+
+	public static function label_key( array $plan ) {
+		if ( ! $plan['fill'] ) {
+			return '';
+		}
+		if ( ! $plan['lowest'] ) {
+			return 'regular';
+		}
+
+		return count( $plan['lowest'] ) === count( $plan['fill'] ) ? 'lowest' : 'mixed';
+	}
+
+	public static function by_hand_text() {
+		return __( 'No bazna cijena: it is on sale and its prices before the sale are not recorded. Enter it yourself.', 'cx-sidrena' );
+	}
+
+	public static function guide_line( $m ) {
+		$m = (int) $m;
+		return $m > 0 ? sprintf( __( 'This choice leaves out products on sale whose prices before the sale are not recorded (%d). After setup they are on Status, under Fix.', 'cx-sidrena' ), $m ) : '';
+	}
+
+	private static function ymd( $date ) {
+		return preg_match( '/^(\d{1,2})\.(\d{1,2})\.(\d{4})\.?$/', trim( (string) $date ), $m ) ? (int) sprintf( '%04d%02d%02d', $m[3], $m[2], $m[1] ) : 0;
 	}
 
 	private static function published( $id ) {
@@ -78,16 +197,20 @@ final class CX_Sidrena_Fill {
 		if ( ! CX_Sidrena_Dates::dates_saved() ) {
 			return self::dates_not_saved();
 		}
-		$ok = self::confirmation( $c );
+		$ok = isset( $c['clicked'] ) ? $c['clicked'] : self::confirmation( $c );
 		if ( is_wp_error( $ok ) ) {
 			return $ok;
+		}
+		if ( ! is_array( $ok ) || empty( $ok['by'] ) || empty( $ok['on'] ) || empty( $ok['consent'] ) ) {
+			return new WP_Error( 'no_consent', __( 'The confirmation text is missing.', 'cx-sidrena' ) );
 		}
 		if ( CX_Sidrena_Bulk::running() ) {
 			return new WP_Error( 'running', __( 'Another fill or import is running. Wait for it to finish.', 'cx-sidrena' ) );
 		}
-		$list = self::candidates( $ids );
+		$plan = self::plan( $ids );
+		$list = $plan['fill'];
 		if ( ! $list ) {
-			return new WP_Error( 'nothing', __( 'Nothing to fill: these products already have a bazna cijena.', 'cx-sidrena' ) );
+			return new WP_Error( 'nothing', $plan['hand'] ? self::by_hand_text() : __( 'Nothing to fill: these products already have a bazna cijena.', 'cx-sidrena' ) );
 		}
 		$via = isset( $c['via'] ) && in_array( $c['via'], self::VIA, true ) ? $c['via'] : 'status';
 		$job = CX_Sidrena_Bulk::start(
@@ -188,11 +311,15 @@ final class CX_Sidrena_Fill {
 		if ( '' === $regular ) {
 			return $skip( __( 'It has no regular price.', 'cx-sidrena' ) );
 		}
+		$b = self::bazna_for( $id, $product );
+		if ( 'by_hand' === $b['kind'] ) {
+			return $skip( self::by_hand_text() );
+		}
 		$d   = CX_Sidrena_Dates::date_for( $id );
 		$own = 'own' === $d['from'] || '' !== trim( (string) get_post_meta( $id, CX_SIDRENA_META_DATE, true ) );
 		$res = CX_Sidrena_History::set_bazna(
 			$id,
-			$regular,
+			$b['amount'],
 			$own ? null : $d['rule_date'],
 			array(
 				'type'      => $job['via'],

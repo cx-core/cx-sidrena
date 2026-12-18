@@ -5,248 +5,240 @@ defined( 'ABSPATH' ) || exit;
 class CX_Sidrena_Money {
 
 	public static function normalize_price_catalog( $price ) {
-		if ( null === $price ) {
+		if ( ! isset( $price ) ) {
 			return '';
 		}
-
-		$price = sanitize_text_field( wp_unslash( (string) $price ) );
-		$price = str_replace( array( ' ', "\xc2\xa0" ), '', $price );
-		$price = preg_replace( '/[^\d,.\-]/u', '', $price );
-
-		if ( ! is_string( $price ) || '' === $price || '-' === $price || '.' === $price || ',' === $price ) {
+		$kept = self::amount_chars( self::without_gaps( sanitize_text_field( wp_unslash( (string) $price ) ) ) );
+		if ( in_array( $kept, array( '', '-', '.', ',' ), true ) ) {
 			return '';
 		}
-
-		if ( preg_match( '/^-?\d{1,3}(\.\d{3})+,\d+$/', $price ) ) {
-			$price = str_replace( '.', '', $price );
-			$price = str_replace( ',', '.', $price );
-		} elseif ( false !== strpos( $price, ',' ) && false === strpos( $price, '.' ) ) {
-			$price = str_replace( ',', '.', $price );
+		if ( 1 === preg_match( '/^-?\d{1,3}(?:\.\d{3})+,\d+$/', $kept ) ) {
+			$kept = strtr( str_replace( '.', '', $kept ), ',', '.' );
+		} else {
+			$kept = self::comma_as_point( $kept );
 		}
 
-		if ( ! is_numeric( $price ) ) {
-			return '';
-		}
-
-		return (string) $price;
+		return is_numeric( $kept ) ? $kept : '';
 	}
 
 	public static function read_amount( $raw ) {
-		$raw = (string) $raw;
-		if ( preg_match( '/\d\s*[eE]\s*[+\-]?\s*\d/u', $raw ) ) {
-			return array( 'value' => '', 'error' => 'unreadable' );
+		$cell = (string) $raw;
+		if ( 1 === preg_match( '/\d\s*[eE]\s*[+\-]?\s*\d/u', $cell ) ) {
+			return self::amount_read( '', 'unreadable' );
 		}
-
-		$s = preg_replace( '/[^\d,.\-]/u', '', $raw );
-		$s = is_string( $s ) ? $s : '';
-		if ( ! preg_match( '/\d/', $s ) ) {
-			return array( 'value' => '', 'error' => '' );
+		$kept = self::amount_chars( $cell );
+		if ( 1 !== preg_match( '/\d/', $kept ) ) {
+			return self::amount_read( '', '' );
 		}
+		$minus = '-' === substr( $kept, 0, 1 ) ? '-' : '';
+		$body  = '' === $minus ? $kept : (string) substr( $kept, 1 );
 
-		$sign = '';
-		if ( '-' === substr( $s, 0, 1 ) ) {
-			$sign = '-';
-			$s    = substr( $s, 1 );
+		if ( 1 === preg_match( '/^\d+$/', $body ) ) {
+			return self::amount_read( $minus . self::whole( $body ), '' );
 		}
-
-		if ( preg_match( '/^\d+$/', $s ) ) {
-			return array( 'value' => $sign . self::int_part( $s ), 'error' => '' );
+		if ( 1 === preg_match( '/^(\d*)[.,](\d+)$/', $body, $one ) ) {
+			$looks_like_thousands = '' !== $one[1] && strlen( $one[1] ) <= 3 && '0' !== $one[1][0] && 3 === strlen( $one[2] );
+			return $looks_like_thousands
+				? self::amount_read( '', 'unclear' )
+				: self::amount_read( $minus . self::whole( $one[1] ) . '.' . $one[2], '' );
 		}
-
-		if ( preg_match( '/^(\d*)[.,](\d+)$/', $s, $m ) ) {
-			$thousands = 3 === strlen( $m[2] ) && '' !== $m[1] && strlen( $m[1] ) <= 3 && '0' !== $m[1][0];
-			if ( $thousands ) {
-				return array( 'value' => '', 'error' => 'unclear' );
+		foreach ( array( '/^(\d{1,3}(?:\.\d{3})+),(\d+)$/', '/^(\d{1,3}(?:,\d{3})+)\.(\d+)$/' ) as $grouped ) {
+			if ( 1 === preg_match( $grouped, $body, $two ) ) {
+				return self::amount_read( $minus . self::whole( str_replace( array( '.', ',' ), '', $two[1] ) ) . '.' . $two[2], '' );
 			}
-
-			return array( 'value' => $sign . self::int_part( $m[1] ) . '.' . $m[2], 'error' => '' );
 		}
 
-		if ( preg_match( '/^(\d{1,3}(?:\.\d{3})+),(\d+)$/', $s, $m ) || preg_match( '/^(\d{1,3}(?:,\d{3})+)\.(\d+)$/', $s, $m ) ) {
-			return array( 'value' => $sign . self::int_part( str_replace( array( '.', ',' ), '', $m[1] ) ) . '.' . $m[2], 'error' => '' );
-		}
-
-		return array( 'value' => '', 'error' => 'unreadable' );
-	}
-
-	private static function int_part( $digits ) {
-		$t = ltrim( (string) $digits, '0' );
-
-		return '' === $t ? '0' : $t;
+		return self::amount_read( '', 'unreadable' );
 	}
 
 	public static function same_amount( $a, $b ) {
-		$ca = self::canonical( $a );
-
-		return '' !== $ca && self::canonical( $b ) === $ca;
-	}
-
-	public static function two_decimals( $amount ) {
-		$c = self::canonical( $amount );
-		if ( '' === $c ) {
-			return (string) $amount;
-		}
-
-		$parts = explode( '.', $c );
-		$frac  = isset( $parts[1] ) ? $parts[1] : '';
-		if ( strlen( $frac ) > 2 ) {
-			return $c;
-		}
-
-		return $parts[0] . '.' . str_pad( $frac, 2, '0' );
-	}
-
-	private static function canonical( $amount ) {
-		if ( ! preg_match( '/^(-?)(\d*)(?:\.(\d*))?$/', trim( (string) $amount ), $m ) || ( '' === $m[2] && ( ! isset( $m[3] ) || '' === $m[3] ) ) ) {
-			return '';
-		}
-
-		$frac = isset( $m[3] ) ? rtrim( $m[3], '0' ) : '';
-		$int  = self::int_part( $m[2] );
-		$sign = ( '0' === $int && '' === $frac ) ? '' : $m[1];
-
-		return $sign . $int . ( '' !== $frac ? '.' . $frac : '' );
-	}
-
-	public static function normalize_price_woo( $price ) {
-		if ( null === $price ) {
-			return '';
-		}
-
-		$price = wc_clean( wp_unslash( (string) $price ) );
-		$price = str_replace( array( ' ', "\xc2\xa0" ), '', $price );
-
-		if ( '' === $price ) {
-			return '';
-		}
-
-		if ( false !== strpos( $price, ',' ) && false === strpos( $price, '.' ) ) {
-			$price = str_replace( ',', '.', $price );
-		}
-
-		if ( function_exists( 'wc_format_decimal' ) ) {
-			$formatted = wc_format_decimal( $price );
-			return ( false === $formatted || null === $formatted ) ? '' : (string) $formatted;
-		}
-
-		return $price;
-	}
-
-	public static function normalize_date( $date ) {
-		$date = sanitize_text_field( wp_unslash( (string) $date ) );
-		$date = trim( $date );
-		if ( '' === $date ) {
-			return '';
-		}
-
-		return rtrim( $date, '.' ) . '.';
-	}
-
-	public static function is_real_date( $date ) {
-		$date = (string) preg_replace( '/^[ \t\n\x0B\f\r]+|[ \t\n\x0B\f\r]+$/', '', (string) $date );
-		if ( '' === $date ) {
-			return true;
-		}
-		if ( ! preg_match( '/^(\d{1,2})\.[ \t\n\x0B\f\r]*(\d{1,2})\.[ \t\n\x0B\f\r]*(\d{4})$/', rtrim( $date, '.' ), $m ) ) {
+		$first = self::plain_amount( $a );
+		if ( '' === $first ) {
 			return false;
 		}
 
-		return checkdate( (int) $m[2], (int) $m[1], (int) $m[3] );
+		return self::plain_amount( $b ) === $first;
+	}
+
+	public static function two_decimals( $amount ) {
+		$plain = self::plain_amount( $amount );
+		if ( '' === $plain ) {
+			return (string) $amount;
+		}
+		$point = strpos( $plain, '.' );
+		if ( false === $point ) {
+			return $plain . '.00';
+		}
+		$decimals = strlen( $plain ) - $point - 1;
+
+		return $decimals >= 2 ? $plain : $plain . '0';
+	}
+
+	public static function normalize_price_woo( $price ) {
+		if ( ! isset( $price ) ) {
+			return '';
+		}
+		$text = self::without_gaps( wc_clean( wp_unslash( (string) $price ) ) );
+		if ( '' === $text ) {
+			return '';
+		}
+		$text = self::comma_as_point( $text );
+		if ( ! function_exists( 'wc_format_decimal' ) ) {
+			return $text;
+		}
+		$decimal = wc_format_decimal( $text );
+
+		return null === $decimal || false === $decimal ? '' : (string) $decimal;
+	}
+
+	public static function normalize_date( $date ) {
+		return self::one_final_dot( trim( sanitize_text_field( wp_unslash( (string) $date ) ) ) );
+	}
+
+	public static function is_real_date( $date ) {
+		$text = (string) preg_replace( '/^[ \t\n\x0B\f\r]+|[ \t\n\x0B\f\r]+$/', '', (string) $date );
+		if ( '' === $text ) {
+			return true;
+		}
+		if ( 1 !== preg_match( '/^(\d{1,2})\.[ \t\n\x0B\f\r]*(\d{1,2})\.[ \t\n\x0B\f\r]*(\d{4})$/', rtrim( $text, '.' ), $part ) ) {
+			return false;
+		}
+
+		return checkdate( (int) $part[2], (int) $part[1], (int) $part[3] );
 	}
 
 	public static function normalize_date_display( $date ) {
-		$date = trim( (string) $date );
-		if ( '' === $date ) {
-			return '';
-		}
-
-		return rtrim( $date, '.' ) . '.';
+		return self::one_final_dot( trim( (string) $date ) );
 	}
 
 	public static function customer_date( $date ) {
-		$date = trim( (string) $date );
-		if ( preg_match( '/^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\.?$/', $date, $m ) ) {
-			return (int) $m[1] . '.' . (int) $m[2] . '.' . $m[3] . '.';
+		$text = trim( (string) $date );
+		if ( 1 !== preg_match( '/^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\.?$/', $text, $part ) ) {
+			return $text;
 		}
 
-		return $date;
+		return sprintf( '%d.%d.%s.', (int) $part[1], (int) $part[2], $part[3] );
 	}
 
 	public static function normalize_vrsta( $value ) {
-		$value = strtolower( sanitize_text_field( wp_unslash( (string) $value ) ) );
-		$value = str_replace( array( ' ', '_', '-' ), '', $value );
-
-		if ( in_array( $value, array( 'usluga', 'service', 'services', 'usluge' ), true ) ) {
-			return 'usluga';
-		}
-
-		return 'proizvod';
+		return in_array( self::word( $value ), array( 'usluga', 'usluge', 'service', 'services' ), true ) ? 'usluga' : 'proizvod';
 	}
 
 	public static function normalize_dostupnost( $value ) {
-		$value = strtolower( sanitize_text_field( wp_unslash( (string) $value ) ) );
-		$value = str_replace( array( ' ', '_', '-' ), '', $value );
-
-		if ( in_array( $value, array( 'nedostupno', 'nedostupan', 'outofstock', 'out', 'no', 'ne', '0', 'false' ), true ) ) {
-			return 'nedostupno';
-		}
-
-		return 'dostupno';
+		return in_array( self::word( $value ), array( 'nedostupno', 'nedostupan', 'ne', 'no', 'out', 'outofstock', '0', 'false' ), true ) ? 'nedostupno' : 'dostupno';
 	}
 
 	public static function dostupnost_from_outlet_map( $product_id, $map ) {
-		$id = preg_replace( '/\D/', '', (string) $product_id );
-		if ( ! is_string( $id ) || '' === $id || ! is_array( $map ) || ! isset( $map[ $id ] ) ) {
-			return 'nedostupno';
-		}
+		$digits = preg_replace( '/\D/', '', (string) $product_id );
+		$listed = is_string( $digits ) && '' !== $digits && is_array( $map ) && isset( $map[ $digits ] );
 
-		return self::normalize_dostupnost( $map[ $id ] );
+		return $listed ? self::normalize_dostupnost( $map[ $digits ] ) : 'nedostupno';
 	}
 
 	public static function plain_text( $value ) {
 		if ( is_array( $value ) || is_object( $value ) ) {
 			return '';
 		}
-
-		$text = wp_check_invalid_utf8( (string) $value );
-		$mark = '';
+		$text   = wp_check_invalid_utf8( (string) $value );
+		$keeper = '';
 		if ( false !== strpos( $text, '<' ) ) {
-			$mark = "\u{E000}";
-			while ( false !== strpos( $text, $mark ) ) {
-				$mark .= "\u{E001}";
-			}
-			$text = (string) preg_replace_callback(
-				'%<[^>]*?((?=<)|>|$)%',
-				static function ( $m ) use ( $mark ) {
-					return false === strpos( $m[0], '>' ) ? $mark . substr( $m[0], 1 ) : $m[0];
-				},
-				$text
-			);
-			$text = wp_strip_all_tags( $text, false );
+			$keeper = self::unused_mark( $text );
+			$text   = wp_strip_all_tags( self::park_lone_brackets( $text, $keeper ), false );
 		}
+		$text = trim( (string) preg_replace( '/[\r\n\t ]+/', ' ', $text ) );
 
-		$text = (string) preg_replace( '/[\r\n\t ]+/', ' ', $text );
-		$text = trim( $text );
-
-		$found = false;
-		while ( preg_match( '/%[a-f0-9]{2}/i', $text, $match ) ) {
-			$text  = str_replace( $match[0], '', $text );
-			$found = true;
+		$dropped = false;
+		while ( 1 === preg_match( '/%[a-f0-9]{2}/i', $text, $octet ) ) {
+			$text    = str_replace( $octet[0], '', $text );
+			$dropped = true;
 		}
-		if ( $found ) {
+		if ( $dropped ) {
 			$text = trim( (string) preg_replace( '/ +/', ' ', $text ) );
 		}
 
-		return '' !== $mark ? str_replace( $mark, '<', $text ) : $text;
+		return '' === $keeper ? $text : str_replace( $keeper, '<', $text );
 	}
 
 	public static function legacy_text( $text ) {
-		$text = (string) $text;
-		$at   = strpos( $text, '&lt;' );
-		if ( false === $at ) {
+		$text  = (string) $text;
+		$start = strpos( $text, '&lt;' );
+		if ( false === $start ) {
 			return $text;
 		}
 
-		return substr( $text, 0, $at ) . wp_specialchars_decode( substr( $text, $at ), ENT_QUOTES );
+		return substr( $text, 0, $start ) . wp_specialchars_decode( substr( $text, $start ), ENT_QUOTES );
+	}
+
+	private static function amount_chars( $text ) {
+		$kept = preg_replace( '/[^\d,.\-]/u', '', $text );
+
+		return is_string( $kept ) ? $kept : '';
+	}
+
+	private static function without_gaps( $text ) {
+		return str_replace( array( ' ', "\u{00A0}" ), '', $text );
+	}
+
+	private static function comma_as_point( $text ) {
+		return false !== strpos( $text, ',' ) && false === strpos( $text, '.' ) ? strtr( $text, ',', '.' ) : $text;
+	}
+
+	private static function amount_read( $value, $error ) {
+		return array(
+			'value' => $value,
+			'error' => $error,
+		);
+	}
+
+	private static function whole( $digits ) {
+		$left = ltrim( (string) $digits, '0' );
+
+		return '' === $left ? '0' : $left;
+	}
+
+	private static function plain_amount( $amount ) {
+		if ( 1 !== preg_match( '/^(-?)(\d*)(?:\.(\d*))?$/', trim( (string) $amount ), $part ) ) {
+			return '';
+		}
+		$decimals = isset( $part[3] ) ? rtrim( $part[3], '0' ) : '';
+		if ( '' === $part[2] && ! isset( $part[3][0] ) ) {
+			return '';
+		}
+		$units = self::whole( $part[2] );
+		$sign  = '0' === $units && '' === $decimals ? '' : $part[1];
+
+		return $sign . $units . ( '' === $decimals ? '' : '.' . $decimals );
+	}
+
+	private static function one_final_dot( $text ) {
+		return '' === $text ? '' : rtrim( $text, '.' ) . '.';
+	}
+
+	private static function word( $value ) {
+		return str_replace( array( ' ', '_', '-' ), '', strtolower( sanitize_text_field( wp_unslash( (string) $value ) ) ) );
+	}
+
+	private static function unused_mark( $text ) {
+		$mark = "\u{E000}";
+		while ( false !== strpos( $text, $mark ) ) {
+			$mark .= "\u{E001}";
+		}
+
+		return $mark;
+	}
+
+	private static function park_lone_brackets( $text, $mark ) {
+		$out = '';
+		$len = strlen( $text );
+		for ( $i = 0; $i < $len; $i++ ) {
+			$char = $text[ $i ];
+			if ( '<' === $char ) {
+				$next = strcspn( $text, '<>', $i + 1 );
+				$char = ( $i + 1 + $next < $len && '>' === $text[ $i + 1 + $next ] ) ? '<' : $mark;
+			}
+			$out .= $char;
+		}
+
+		return $out;
 	}
 }

@@ -16,8 +16,7 @@ function cx_sidrena_check() {
 	$rows = $wpdb->get_results(
 		$wpdb->prepare(
 			"SELECT p.ID, p.post_type, p.post_parent, p.post_date, p.post_title,
-				pr.meta_value AS bazna, dt.meta_value AS datum, rp.meta_value AS redovna
-			FROM {$wpdb->posts} p
+				pr.meta_value AS bazna, dt.meta_value AS datum, rp.meta_value AS redovna FROM {$wpdb->posts} p
 			LEFT JOIN {$wpdb->posts} par ON par.ID = p.post_parent
 			LEFT JOIN {$wpdb->postmeta} pr ON pr.post_id = p.ID AND pr.meta_key = %s
 			LEFT JOIN {$wpdb->postmeta} dt ON dt.post_id = p.ID AND dt.meta_key = %s
@@ -26,8 +25,7 @@ function cx_sidrena_check() {
 			AND ( ( p.post_type = 'product' AND p.ID NOT IN ( $skip_types ) )
 				OR ( p.post_type = 'product_variation' AND par.post_status = 'publish' ) )
 			ORDER BY p.ID",
-			CX_SIDRENA_META_PRICE,
-			CX_SIDRENA_META_DATE
+			CX_SIDRENA_META_PRICE, CX_SIDRENA_META_DATE
 		)
 	);
 
@@ -61,7 +59,7 @@ function cx_sidrena_check() {
 	}
 
 	$dir   = trailingslashit( CX_Sidrena_Feed_Files::instance()->get_public_dir() );
-	$files = array_merge( glob( $dir . '*.xml' ) ?: array(), glob( $dir . '*.csv' ) ?: array() );
+	$files = cx_sidrena_dir_list( $dir, array( '*.xml', '*.csv' ) );
 	$files = array_filter( $files, function ( $f ) { return false === strpos( basename( $f ), 'arhiv' ); } );
 	$feed  = $files ? CX_Sidrena_Archive::legal_date( 'd.m.Y. H:i', max( array_map( 'filemtime', $files ) ) ) : __( 'no file', 'cx-sidrena' );
 
@@ -109,7 +107,7 @@ function cx_sidrena_check_page() {
 		array( __( 'Without bazna cijena', 'cx-sidrena' ), count( $c['missing'] ) ),
 		array( sprintf( __( 'Existed on %s, but the bazna cijena has a later date', 'cx-sidrena' ), $c['ref'] ), count( $c['wrong_date'] ) ),
 		array( __( 'Public price list last generated', 'cx-sidrena' ), $c['feed'] ),
-		array( __( 'CX Sidrena version', 'cx-sidrena' ), $c['version'] ),
+		array( __( 'Cx-sidrena version', 'cx-sidrena' ), $c['version'] ),
 		array( __( 'Updates', 'cx-sidrena' ), $c['updates'] ),
 		array( __( 'Scheduled tasks', 'cx-sidrena' ), $c['cron'] ),
 	) as $row ) {

@@ -15,52 +15,46 @@ class CX_Sidrena_Import_Parse {
 	}
 
 	public function parse_csv( $contents ) {
-		$contents = preg_replace( '/^\xEF\xBB\xBF/', '', $contents );
-		$lines    = preg_split( '/\r\n|\r|\n/', (string) $contents );
-		if ( ! is_array( $lines ) ) {
-			return new WP_Error( 'csv', __( 'The CSV cannot be read.', 'cx-sidrena' ) );
+		$text  = (string) preg_replace( '/^\xEF\xBB\xBF/', '', $contents );
+		$split = preg_split( '/\r\n|\r|\n/', $text );
+		if ( false === $split ) {
+			return new WP_Error( 'csv', __( 'Could not read this CSV file.', 'cx-sidrena' ) );
+		}
+		$texted = array();
+		foreach ( $split as $one ) {
+			if ( '' !== trim( (string) $one ) ) {
+				$texted[] = $one;
+			}
+		}
+		if ( ! isset( $texted[1] ) ) {
+			return new WP_Error( 'csv', __( 'A CSV needs a row of column names and at least one row of data.', 'cx-sidrena' ) );
 		}
 
-		$lines = array_values(
-			array_filter(
-				$lines,
-				static function ( $line ) {
-					return '' !== trim( (string) $line );
-				}
-			)
-		);
-
-		if ( count( $lines ) < 2 ) {
-			return new WP_Error( 'csv', __( 'The CSV must have a header and at least one row.', 'cx-sidrena' ) );
-		}
-
-		$delimiter = $this->detect_delimiter( $lines[0] );
-		$headers   = $this->unique_fields( str_getcsv( $lines[0], $delimiter, '"', '\\' ) );
-		$rows      = array();
-
-		for ( $i = 1, $max = count( $lines ); $i < $max; $i++ ) {
-			$cells = str_getcsv( $lines[ $i ], $delimiter, '"', '\\' );
-			if ( count( $rows ) >= CX_Sidrena_Bulk_Import::MAX_ROWS ) {
-				if ( $this->filled( $cells ) ) {
+		$sep = $this->detect_delimiter( $texted[0] );
+		$names = $this->unique_fields( str_getcsv( $texted[0], $sep, '"', '\\' ) );
+		$read  = array();
+		$limit = CX_Sidrena_Bulk_Import::MAX_ROWS;
+		foreach ( array_slice( $texted, 1 ) as $one ) {
+			$cells = str_getcsv( $one, $sep, '"', '\\' );
+			if ( count( $read ) >= $limit ) {
+				if ( array() !== $this->filled( $cells ) ) {
 					return $this->too_many_rows();
 				}
 				continue;
 			}
-
-			$row = array();
-			foreach ( $headers as $index => $field ) {
-				$row[ $field ] = isset( $cells[ $index ] ) ? trim( (string) $cells[ $index ] ) : '';
+			$item = array();
+			foreach ( $names as $at => $name ) {
+				$item[ $name ] = isset( $cells[ $at ] ) ? trim( (string) $cells[ $at ] ) : '';
 			}
-			$rows[] = $row;
+			$read[] = $item;
 		}
-
-		if ( empty( $rows ) ) {
-			return new WP_Error( 'csv', __( 'The CSV has no rows to import.', 'cx-sidrena' ) );
+		if ( array() === $read ) {
+			return new WP_Error( 'csv', __( 'This CSV has no rows that can be imported.', 'cx-sidrena' ) );
 		}
 
 		return array(
-			'fields' => $headers,
-			'rows'   => $rows,
+			'fields' => $names,
+			'rows'   => $read,
 		);
 	}
 
@@ -68,7 +62,7 @@ class CX_Sidrena_Import_Parse {
 		$contents = preg_replace( '/^\xEF\xBB\xBF/', '', (string) $contents );
 		$all      = preg_split( '/\r\n|\r|\n/', (string) $contents );
 		if ( ! is_array( $all ) ) {
-			return new WP_Error( 'csv', __( 'The CSV cannot be read.', 'cx-sidrena' ) );
+			return new WP_Error( 'csv', __( 'Could not read this CSV file.', 'cx-sidrena' ) );
 		}
 		$lines = array();
 		foreach ( $all as $i => $line ) {
@@ -93,13 +87,13 @@ class CX_Sidrena_Import_Parse {
 			$cells = isset( $lines[ $row ] ) ? $split( $row, $this->detect_delimiter( $lines[ $row ] ) ) : array();
 			return $this->filled( $cells ) ? $this->unique_fields( $cells ) : null;
 		};
-		$first       = function () use ( &$lines, $split, $guess_delim ) {
+		$first       = function ( $take = null ) use ( &$lines, $split, $guess_delim ) {
 			$out = array();
 			foreach ( array_keys( $lines ) as $n ) {
 				$cells = $split( $n, $guess_delim );
 				if ( $this->filled( $cells ) ) {
 					$out[ $n ] = $cells;
-					if ( count( $out ) > self::GUESS_ROWS + 2 ) {
+					if ( null === $take ? count( $out ) > self::GUESS_ROWS + 2 : count( $out ) >= $take ) {
 						break;
 					}
 				}
@@ -107,6 +101,19 @@ class CX_Sidrena_Import_Parse {
 			return $out;
 		};
 		$pick = $this->pick_names_row( $redak, $kept, $names_at, $first, $known );
+		if ( 'guess' === $pick['source'] ) {
+			$at     = (int) $pick['row'];
+			$sep    = $at > 0 && isset( $lines[ $at ] ) ? $this->detect_delimiter( $lines[ $at ] ) : $guess_delim;
+			$row_of = function ( $n ) use ( &$lines, $sep ) {
+				return isset( $lines[ $n ] ) ? $this->cells( $lines[ $n ], $sep ) : array();
+			};
+			if ( $this->over_limit_below( $lines, $at, $row_of ) ) {
+				$found = $this->most_known_names_row( $first( self::GUESS_ROWS + CX_Sidrena_Import_Excel::EXTRA_ROWS ), $known );
+				if ( $found > $at ) {
+					$pick['row'] = $found;
+				}
+			}
+		}
 
 		$delim = $pick['row'] > 0 && isset( $lines[ $pick['row'] ] ) ? $this->detect_delimiter( $lines[ $pick['row'] ] ) : $guess_delim;
 		$width = null;
@@ -140,13 +147,13 @@ class CX_Sidrena_Import_Parse {
 			$cells = isset( $grid[ $row ] ) ? $row_cells( $grid[ $row ] ) : array();
 			return $this->filled( $cells ) ? $this->unique_fields( $cells ) : null;
 		};
-		$first     = function () use ( &$grid, $row_cells ) {
+		$first     = function ( $take = null ) use ( &$grid, $row_cells ) {
 			$out = array();
 			foreach ( $grid as $n => $cells ) {
 				$cells = $row_cells( $cells );
 				if ( $this->filled( $cells ) ) {
 					$out[ $n ] = $cells;
-					if ( count( $out ) > self::GUESS_ROWS + 2 ) {
+					if ( null === $take ? count( $out ) > self::GUESS_ROWS + 2 : count( $out ) >= $take ) {
 						break;
 					}
 				}
@@ -154,6 +161,18 @@ class CX_Sidrena_Import_Parse {
 			return $out;
 		};
 		$pick = $this->pick_names_row( $redak, $kept, $names_at, $first, $known );
+		if ( 'guess' === $pick['source'] ) {
+			$at     = (int) $pick['row'];
+			$row_of = static function ( $n ) use ( &$grid ) {
+				return isset( $grid[ $n ] ) ? (array) $grid[ $n ] : array();
+			};
+			if ( $this->over_limit_below( $grid, $at, $row_of ) ) {
+				$found = $this->most_known_names_row( $first( self::GUESS_ROWS + CX_Sidrena_Import_Excel::EXTRA_ROWS ), $known );
+				if ( $found > $at ) {
+					$pick['row'] = $found;
+				}
+			}
+		}
 
 		return $this->table( $grid, $pick, $width, null );
 	}
@@ -171,6 +190,14 @@ class CX_Sidrena_Import_Parse {
 				return array( 'row' => (int) $kept['redak'], 'source' => 'saved', 'saved' => 'applied', 'chosen' => false );
 			}
 			$saved = 'different';
+		}
+		foreach ( is_array( $kept ) && isset( $kept['also'] ) && is_array( $kept['also'] ) ? $kept['also'] : array() as $i => $one ) {
+			if ( is_array( $one ) && isset( $one['redak'], $one['fields'] ) && is_array( $one['fields'] ) && (int) $one['redak'] > 0 ) {
+				$there = $names_at( (int) $one['redak'] );
+				if ( null !== $there && array_values( $one['fields'] ) === $there ) {
+					return array( 'row' => (int) $one['redak'], 'source' => 'saved', 'saved' => 'header', 'chosen' => false, 'also' => $i );
+				}
+			}
 		}
 
 		return array( 'row' => $this->guess_names_row( $first(), $known ), 'source' => 'guess', 'saved' => $saved, 'chosen' => false );
@@ -227,6 +254,47 @@ class CX_Sidrena_Import_Parse {
 		return $nums[0];
 	}
 
+	private function over_limit_below( &$src, $row, $row_of ) {
+		$limit = CX_Sidrena_Bulk_Import::MAX_ROWS;
+		if ( count( $src ) <= $limit || ( $row > 0 && array() === $this->filled( $row_of( $row ) ) ) ) {
+			return false;
+		}
+		$below = 0;
+		foreach ( array_keys( $src ) as $n ) {
+			if ( $n > $row && array() !== $this->filled( $row_of( $n ) ) && ++$below > $limit ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private function most_known_names_row( $rows, $known ) {
+		$best = 0;
+		$top  = 0;
+		if ( null === $known ) {
+			return 0;
+		}
+		foreach ( $rows as $n => $cells ) {
+			$cells = $this->filled( $cells );
+			if ( $this->has_amount_or_date( $cells ) ) {
+				continue;
+			}
+			$hits = 0;
+			foreach ( $cells as $cell ) {
+				if ( call_user_func( $known, $cell ) ) {
+					++$hits;
+				}
+			}
+			if ( $hits > $top ) {
+				$top  = $hits;
+				$best = (int) $n;
+			}
+		}
+
+		return $best;
+	}
+
 	private function table( &$src, $pick, $width, $delim ) {
 		$row    = (int) $pick['row'];
 		$cells  = function ( $n ) use ( &$src, $delim ) {
@@ -245,14 +313,13 @@ class CX_Sidrena_Import_Parse {
 			ksort( $c );
 			return $c;
 		};
-		$filled = array();
 		$last   = 0;
 		foreach ( array_keys( $src ) as $n ) {
 			if ( $n > $row && ( null !== $delim || $this->filled( $src[ $n ] ) ) ) {
 				$last = $n;
 			}
 		}
-		$bad = new WP_Error( $pick['chosen'] ? 'bad_row' : 'csv', $pick['chosen'] ? __( 'The file is not valid.', 'cx-sidrena' ) : __( 'The CSV must have a header and at least one row.', 'cx-sidrena' ) );
+		$bad = new WP_Error( $pick['chosen'] ? 'bad_row' : 'csv', $pick['chosen'] ? __( 'This is not a valid file.', 'cx-sidrena' ) : __( 'A CSV needs a row of column names and at least one row of data.', 'cx-sidrena' ) );
 		if ( $row < 0 || ( $row > 0 && ! $this->filled( $cells( $row ) ) ) || 0 === $last ) {
 			$src = array();
 			return $bad;
@@ -310,7 +377,7 @@ class CX_Sidrena_Import_Parse {
 			if ( ! $this->filled( $c ) ) {
 				continue;
 			}
-			if ( count( $rows ) >= CX_Sidrena_Bulk_Import::MAX_ROWS ) {
+			if ( CX_Sidrena_Bulk_Import::MAX_ROWS <= count( $rows ) ) {
 				$src = array();
 				return $this->too_many_rows();
 			}
@@ -325,7 +392,7 @@ class CX_Sidrena_Import_Parse {
 			$rows[] = $item;
 		}
 		$src = array();
-		if ( empty( $rows ) ) {
+		if ( 0 === count( $rows ) ) {
 			return $bad;
 		}
 
@@ -341,7 +408,7 @@ class CX_Sidrena_Import_Parse {
 			'head'    => $head,
 			'options' => $options,
 			'width'   => $width,
-		);
+		) + ( isset( $pick['also'] ) ? array( 'also' => (int) $pick['also'] ) : array() );
 	}
 
 	public static function line_of( $lines, $i ) {
@@ -464,159 +531,138 @@ class CX_Sidrena_Import_Parse {
 	}
 
 	public function parse_xml( $contents ) {
-		if ( ! function_exists( 'simplexml_load_string' ) ) {
-			return new WP_Error( 'xml', __( 'PHP SimpleXML is not available on the server.', 'cx-sidrena' ) );
+		$has_simplexml = function_exists( 'simplexml_load_string' );
+		if ( ! $has_simplexml ) {
+			return new WP_Error( 'xml', __( 'This server can\'t read XML: the PHP extension SimpleXML is missing. Upload a CSV, or ask your host to turn SimpleXML on.', 'cx-sidrena' ) );
 		}
 
-		$previous = libxml_use_internal_errors( true );
-		$xml      = simplexml_load_string( $contents, 'SimpleXMLElement', LIBXML_NOCDATA | LIBXML_NONET );
+		$was  = libxml_use_internal_errors( true );
+		$root = simplexml_load_string( $contents, 'SimpleXMLElement', LIBXML_NOCDATA | LIBXML_NONET );
 		libxml_clear_errors();
-		libxml_use_internal_errors( $previous );
-
-		if ( false === $xml ) {
-			return new WP_Error( 'xml', __( 'The XML is not valid.', 'cx-sidrena' ) );
+		libxml_use_internal_errors( $was );
+		if ( false === $root ) {
+			return new WP_Error( 'xml', __( 'This is not a valid XML file.', 'cx-sidrena' ) );
 		}
 
-		$items = $this->find_xml_items( $xml );
-		if ( empty( $items ) ) {
-			return new WP_Error( 'xml', __( 'No repeating product records were found in the XML.', 'cx-sidrena' ) );
+		$records = $this->find_xml_items( $root );
+		if ( array() === $records ) {
+			return new WP_Error( 'xml', __( 'No list of products was found in this XML.', 'cx-sidrena' ) );
 		}
 
-		$fields = array();
-		$rows   = array();
-
-		foreach ( $items as $item ) {
-			if ( count( $rows ) >= CX_Sidrena_Bulk_Import::MAX_ROWS ) {
-				foreach ( $item->children() as $child ) {
-					if ( '' !== $child->getName() && '' !== trim( (string) $child ) ) {
+		$seen  = array();
+		$table = array();
+		$limit = CX_Sidrena_Bulk_Import::MAX_ROWS;
+		foreach ( $records as $record ) {
+			if ( count( $table ) >= $limit ) {
+				foreach ( $record->children() as $cell ) {
+					if ( '' !== $cell->getName() && '' !== trim( (string) $cell ) ) {
 						return $this->too_many_rows();
 					}
 				}
 				continue;
 			}
-
-			$row = array();
-			foreach ( $item->children() as $child ) {
-				$name = $child->getName();
-				if ( '' === $name ) {
-					continue;
+			$item = array();
+			foreach ( $record->children() as $cell ) {
+				$col = $cell->getName();
+				if ( '' !== $col ) {
+					$seen[ $col ] = true;
+					$item[ $col ] = trim( (string) $cell );
 				}
-				$fields[ $name ] = true;
-				$row[ $name ]    = trim( (string) $child );
 			}
-
-			if ( ! empty( $row ) ) {
-				$rows[] = $row;
+			if ( array() !== $item ) {
+				$table[] = $item;
 			}
 		}
 
-		$fields = array_keys( $fields );
-		if ( empty( $fields ) || empty( $rows ) ) {
-			return new WP_Error( 'xml', __( 'The XML has no nodes that can be mapped.', 'cx-sidrena' ) );
+		$columns = array_keys( $seen );
+		if ( array() === $columns || array() === $table ) {
+			return new WP_Error( 'xml', __( 'This XML has no fields that could be used as columns.', 'cx-sidrena' ) );
 		}
-
-		foreach ( $rows as &$row ) {
-			foreach ( $fields as $field ) {
-				if ( ! isset( $row[ $field ] ) ) {
-					$row[ $field ] = '';
+		foreach ( $table as $at => $item ) {
+			foreach ( $columns as $col ) {
+				if ( ! isset( $item[ $col ] ) ) {
+					$table[ $at ][ $col ] = '';
 				}
 			}
 		}
-		unset( $row );
 
 		return array(
-			'fields' => $fields,
-			'rows'   => $rows,
+			'fields' => $columns,
+			'rows'   => $table,
 		);
 	}
 
 	public function find_xml_items( $xml ) {
-		$children = array();
-		foreach ( $xml->children() as $child ) {
-			$children[] = $child;
+		$kids  = array();
+		$count = array();
+		foreach ( $xml->children() as $kid ) {
+			$kids[] = $kid;
+			$tag    = $kid->getName();
+			$count[ $tag ] = isset( $count[ $tag ] ) ? $count[ $tag ] + 1 : 1;
 		}
-
-		if ( empty( $children ) ) {
+		if ( array() === $kids ) {
 			return array();
 		}
-
-		$names = array();
-		foreach ( $children as $child ) {
-			$name = $child->getName();
-			$names[ $name ] = isset( $names[ $name ] ) ? $names[ $name ] + 1 : 1;
+		if ( 1 === count( $count ) && reset( $count ) > 1 ) {
+			return $kids;
+		}
+		if ( array() === array_diff( array_keys( $count ), array( 'proizvod', 'usluga' ) ) && array_sum( $count ) > 1 ) {
+			return $kids;
+		}
+		if ( 1 === count( $kids ) ) {
+			return $this->find_xml_items( $kids[0] );
 		}
 
-		if ( 1 === count( $names ) && reset( $names ) > 1 ) {
-			return $children;
+		arsort( $count );
+		$most = array_key_first( $count );
+		if ( ! $most || $count[ $most ] < 2 ) {
+			return $kids;
 		}
 
-		if ( array() === array_diff( array_keys( $names ), array( 'proizvod', 'usluga' ) ) && array_sum( $names ) > 1 ) {
-			return $children;
-		}
-
-		if ( 1 === count( $children ) ) {
-			return $this->find_xml_items( $children[0] );
-		}
-
-		arsort( $names );
-		$top = array_key_first( $names );
-		if ( $top && $names[ $top ] > 1 ) {
-			$matched = array();
-			foreach ( $children as $child ) {
-				if ( $child->getName() === $top ) {
-					$matched[] = $child;
+		return array_values(
+			array_filter(
+				$kids,
+				static function ( $kid ) use ( $most ) {
+					return $kid->getName() === $most;
 				}
-			}
-			return $matched;
-		}
-
-		return $children;
+			)
+		);
 	}
 
 	public function unique_fields( $headers ) {
-		$used   = array();
-		$fields = array();
-
-		foreach ( $headers as $index => $header ) {
-			$name = trim( (string) $header );
-			if ( '' === $name ) {
-				$name = 'stupac_' . ( $index + 1 );
+		$list = array();
+		foreach ( $headers as $place => $cell ) {
+			$wanted = trim( (string) $cell );
+			$wanted = '' !== $wanted ? $wanted : 'stupac_' . ( $place + 1 );
+			$final  = $wanted;
+			$suffix = 1;
+			while ( in_array( $final, $list, true ) ) {
+				++$suffix;
+				$final = $wanted . '_' . $suffix;
 			}
-
-			$base = $name;
-			$n    = 2;
-			while ( isset( $used[ $name ] ) ) {
-				$name = $base . '_' . $n;
-				++$n;
-			}
-
-			$used[ $name ] = true;
-			$fields[]      = $name;
+			$list[] = $final;
 		}
 
-		return $fields;
+		return $list;
 	}
 
 	public function detect_delimiter( $header ) {
-		$candidates = array(
-			';'  => substr_count( $header, ';' ),
-			','  => substr_count( $header, ',' ),
-			"\t" => substr_count( $header, "\t" ),
-		);
-		arsort( $candidates );
-		$best = array_key_first( $candidates );
+		$tally = array();
+		foreach ( array( ';', ',', "\t" ) as $sep ) {
+			$tally[ $sep ] = substr_count( $header, $sep );
+		}
+		arsort( $tally );
+		$top = array_key_first( $tally );
 
-		return $best && $candidates[ $best ] > 0 ? $best : ';';
+		return $tally[ $top ] > 0 ? $top : ';';
 	}
 
 	public function guess_sku_field( $fields ) {
-		$needles = array( 'sku', 'sifra', 'šifra', 'sifra_artikla', 'article', 'artikl', 'product_sku', 'productsku' );
-
-		foreach ( $fields as $field ) {
-			$norm = strtolower( remove_accents( (string) $field ) );
-			$norm = str_replace( array( ' ', '-', '.' ), '_', $norm );
-			if ( in_array( $norm, $needles, true ) ) {
-				return $field;
+		$names = array( 'sku', 'sifra', 'šifra', 'sifra_artikla', 'article', 'artikl', 'product_sku', 'productsku' );
+		foreach ( $fields as $col ) {
+			$key = str_replace( array( ' ', '-', '.' ), '_', strtolower( remove_accents( (string) $col ) ) );
+			if ( in_array( $key, $names, true ) ) {
+				return $col;
 			}
 		}
 
@@ -624,11 +670,10 @@ class CX_Sidrena_Import_Parse {
 	}
 
 	public function guess_named_field( $fields, $needles ) {
-		foreach ( $fields as $field ) {
-			$norm = strtolower( remove_accents( (string) $field ) );
-			$norm = str_replace( array( ' ', '-', '.' ), '_', $norm );
-			if ( in_array( $norm, $needles, true ) ) {
-				return $field;
+		foreach ( $fields as $col ) {
+			$key = str_replace( array( ' ', '-', '.' ), '_', strtolower( remove_accents( (string) $col ) ) );
+			if ( in_array( $key, $needles, true ) ) {
+				return $col;
 			}
 		}
 
@@ -636,30 +681,17 @@ class CX_Sidrena_Import_Parse {
 	}
 
 	public function normalize_encoding( $contents ) {
-		if ( function_exists( 'wp_is_valid_utf8' ) ) {
-			$is_utf8 = wp_is_valid_utf8( $contents );
-		} elseif ( function_exists( 'mb_check_encoding' ) ) {
-			$is_utf8 = mb_check_encoding( $contents, 'UTF-8' );
-		} else {
-			$is_utf8 = false !== preg_match( '//u', $contents );
-		}
-
-		if ( $is_utf8 ) {
+		$valid = function_exists( 'wp_is_valid_utf8' ) ? wp_is_valid_utf8( $contents )
+			: ( function_exists( 'mb_check_encoding' ) ? mb_check_encoding( $contents, 'UTF-8' ) : false !== preg_match( '//u', $contents ) );
+		if ( $valid || ! function_exists( 'iconv' ) ) {
 			return $contents;
 		}
 
-		if ( ! function_exists( 'iconv' ) ) {
-			return $contents;
-		}
-
-		$encodings = preg_match( '/[\x80-\x9F]/', $contents )
-			? array( 'CP1250' )
-			: array( 'ISO-8859-2', 'CP1250' );
-
-		foreach ( $encodings as $encoding ) {
-			$converted = @iconv( $encoding, 'UTF-8', $contents );
-			if ( is_string( $converted ) ) {
-				return $converted;
+		$tries = 1 === preg_match( '/[\x80-\x9F]/', $contents ) ? array( 'CP1250' ) : array( 'ISO-8859-2', 'CP1250' );
+		foreach ( $tries as $from ) {
+			$utf8 = @iconv( $from, 'UTF-8', $contents );
+			if ( false !== $utf8 ) {
+				return $utf8;
 			}
 		}
 

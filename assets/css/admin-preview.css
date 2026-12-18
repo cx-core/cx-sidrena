@@ -1,0 +1,29 @@
+.cx-pv-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.cx-pv-title { flex: 1; font-size: 13px; color: #646970; }
+.cx-pv-seg { display: inline-flex; background: #f0f0f1; border-radius: 8px; padding: 2px; }
+.cx-pv-seg > button { border: 0; background: none; padding: 4px 11px; font-size: 13px; border-radius: 6px; cursor: pointer; }
+.cx-pv-seg > button.on { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.cx-pv-box { background: #fff; border-radius: 12px; overflow: hidden; border: 1px solid #e6e8eb; }
+.cx-pv-iframe { display: block; width: 100%; height: 640px; border: 0; background: #fff; }
+.cx-pv-iframe[hidden], .cx-pv-drawing[hidden], .cx-pv-drawnote[hidden], .cx-pv-chips[hidden] { display: none; }
+.cx-pv-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.cx-pv-chip { display: inline-flex; align-items: center; background: #f1f3f5; border: 1px solid transparent; border-radius: 7px; padding: 4px 9px; font-size: 12.5px; cursor: pointer; }
+.cx-pv-chip.on { background: #e6f2f7; color: #0b4f6c; border-color: #b9dbe8; }
+.cx-pv-note, .cx-pv-drawnote { font-size: 12px; color: #8c8f94; margin: 9px 0 0; }
+.cx-pv-drawnote { color: #50575e; }
+
+.cx-pv-shop { color: #111; background: #fbfaf3; padding: 22px 24px 24px; }
+.cx-pv-ph { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
+.cx-pv-ph img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.cx-pv-badge { position: absolute; top: 10px; left: 10px; background: #b3261e; color: #fff; border-radius: 6px; padding: 4px 9px; font-size: 13px; }
+.cx-pv-shop h4 { font-size: 26px; margin: 0 0 8px; }
+.cx-pv-price { font-size: 20px; }
+.cx-pv-price ins { text-decoration: none; }
+.cx-pv-line { color: #444; }
+.cx-pv-line.tip { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.cx-pv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 18px; background: #fbfaf3; }
+.cx-pv-shop.small { padding: 0; }
+.cx-pv-shop.small .cx-pv-ph { aspect-ratio: 1 / 1; margin-bottom: 8px; }
+.cx-pv-shop.small h4 { font-size: 14px; margin: 0 0 4px; font-weight: 600; }
+.cx-pv-shop.small .cx-pv-price { font-size: 14px; }
+.cx-pv-shop.small .cx-pv-line { font-size: 11px; line-height: 1.35; margin-top: 3px; }
