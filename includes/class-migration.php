@@ -53,6 +53,7 @@ final class CX_Sidrena_Migration {
 		add_action( 'plugins_loaded', array( __CLASS__, 'maybe_switch_display' ), 2 );
 		add_action( 'activated_plugin', array( __CLASS__, 'on_activated' ), 10, 1 );
 		add_action( 'admin_notices', array( __CLASS__, 'show_notice' ) );
+		add_action( 'load-plugins.php', array( __CLASS__, 'one_notice' ) );
 	}
 
 	public static function on_load() {
@@ -282,10 +283,11 @@ final class CX_Sidrena_Migration {
 	}
 
 	private static function switch_display( $taken = null ) {
-		$ours     = get_option( CX_Sidrena_Settings::OPTION_KEY, array() );
-		$ours     = is_array( $ours ) ? $ours : array();
+		$raw      = get_option( CX_Sidrena_Settings::OPTION_KEY, array() );
+		$ours     = is_array( $raw ) ? $raw : array();
 		$defaults = CX_Sidrena_Settings::defaults();
 		$switched = array();
+		$tip_on = null === $taken && self::previous_tooltip_shown( $raw );
 
 		foreach ( self::DISPLAY_GROUPS as $group => $fields ) {
 			if ( null !== $taken ) {
@@ -303,6 +305,8 @@ final class CX_Sidrena_Migration {
 				if ( 0 === strpos( $f, 'i18n.' ) ) {
 					$ours['i18n']                    = isset( $ours['i18n'] ) && is_array( $ours['i18n'] ) ? $ours['i18n'] : array();
 					$ours['i18n'][ substr( $f, 5 ) ] = $defaults['i18n'][ substr( $f, 5 ) ];
+				} elseif ( 'enable_tooltip' === $f && $tip_on ) {
+					$ours[ $f ] = 'yes';
 				} else {
 					$ours[ $f ] = 'tooltip' === $f ? CX_Sidrena_Settings::OLD_DEFAULT_TOOLTIP : $defaults[ $f ];
 				}
@@ -323,6 +327,18 @@ final class CX_Sidrena_Migration {
 			),
 			false
 		);
+	}
+
+	private static function previous_tooltip_shown( $theirs ) {
+		$theirs = is_array( $theirs ) ? $theirs : array();
+		if ( array_key_exists( 'enable_tooltip', $theirs ) && 'yes' !== $theirs['enable_tooltip'] ) {
+			return false;
+		}
+		if ( ! array_key_exists( 'tooltip', $theirs ) ) {
+			return true;
+		}
+
+		return is_scalar( $theirs['tooltip'] ) && '' !== trim( (string) $theirs['tooltip'] );
 	}
 
 	private static function taken_display( $fingerprint ) {
@@ -599,6 +615,22 @@ final class CX_Sidrena_Migration {
 				'warning' === ( isset( $n['type'] ) ? $n['type'] : '' ) ? 'warning' : 'info',
 				esc_html( isset( $n['text'] ) ? (string) $n['text'] : '' )
 			);
+		}
+	}
+
+	public static function one_notice() {
+		if ( ! isset( $_GET['activate'] ) || is_network_admin() ) {
+			return;
+		}
+		if ( ! class_exists( 'CX_Sidrena_Plugin' ) || ! CX_Sidrena_Plugin::current_user_can_manage() ) {
+			return;
+		}
+		$all = get_option( self::NOTICE_OPTION, array() );
+		foreach ( is_array( $all ) ? $all : array() as $n ) {
+			if ( isset( $n['type'] ) && 'warning' === $n['type'] ) {
+				unset( $_GET['activate'] );
+				return;
+			}
 		}
 	}
 

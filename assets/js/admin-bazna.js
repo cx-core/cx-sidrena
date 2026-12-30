@@ -1025,8 +1025,10 @@
 			if (cur && cur.kind === 'import' && cur.import_id && !RUN) {
 				show(['running']);
 				follow(cur.import_id, cur, 'found');
+			} else if (res.ok && res.data.fill && !RUN) {
+				showError(step('upload'), T.fillRunning, { href: C.statusUrl, text: T.openStatus });
 			}
-			root.dataset.current = cur ? 'running' : 'none';
+			root.dataset.current = cur ? 'running' : (res.ok && res.data.fill ? 'fill' : 'none');
 		}).catch(function () {
 			root.dataset.current = 'error';
 		});

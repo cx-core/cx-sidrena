@@ -188,6 +188,7 @@ $setup     = $status->setup_row();
 			if ( $display ) {
 				$display_html = $status->row_html( $status->display_row( $display ) );
 				echo '' !== $display_html ? $display_html : '<div id="cx-row-display" hidden></div>';
+				echo $status->row_html( $status->cjenik_twice_row() );
 			}
 			echo $status->row_html( $status->n30_row() );
 			echo $status->row_html( $status->places_row() );

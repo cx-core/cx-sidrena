@@ -85,6 +85,8 @@ final class CX_Sidrena_Dates {
 		add_action( 'edited_term', array( __CLASS__, 'after_term_edit' ), 10, 3 );
 		add_action( 'pre_delete_term', array( __CLASS__, 'before_term_delete' ), 10, 2 );
 		add_action( 'delete_term', array( __CLASS__, 'after_term_delete' ), 10, 3 );
+		add_filter( 'pre_update_option_default_product_cat', array( __CLASS__, 'before_default_change' ), 10, 2 );
+		add_action( 'update_option_default_product_cat', array( __CLASS__, 'after_default_change' ), 10, 2 );
 	}
 
 	public static function flush_cache() {
@@ -742,6 +744,42 @@ final class CX_Sidrena_Dates {
 			$before = self::$pending[ $key ];
 			unset( self::$pending[ $key ] );
 			self::keep_shown( $before, 'category deleted' );
+		}
+	}
+
+	public static function before_default_change( $value, $old ) {
+		if ( (int) $value === (int) $old || null === self::get() ) {
+			return $value;
+		}
+		global $wpdb;
+		$products = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT tr.object_id FROM {$wpdb->term_relationships} tr
+				JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id AND tt.taxonomy = 'product_cat'
+				WHERE tr.object_id IN ( SELECT r.object_id FROM {$wpdb->term_relationships} r
+					JOIN {$wpdb->term_taxonomy} t ON t.term_taxonomy_id = r.term_taxonomy_id AND t.taxonomy = 'product_cat'
+					WHERE t.term_id IN ( %d, %d ) )
+				GROUP BY tr.object_id HAVING COUNT(*) > 1",
+				(int) $old,
+				(int) $value
+			)
+		);
+		$shown = array();
+		self::flush_cache();
+		foreach ( self::dated_by_rule( (array) $products ) as $id ) {
+			$shown[ $id ] = self::date_for( $id )['date'];
+		}
+		self::$pending['default'] = $shown;
+
+		return $value;
+	}
+
+	public static function after_default_change( $old, $value ) {
+		unset( $old, $value );
+		if ( isset( self::$pending['default'] ) ) {
+			$before = self::$pending['default'];
+			unset( self::$pending['default'] );
+			self::keep_shown( $before, 'default category changed' );
 		}
 	}
 

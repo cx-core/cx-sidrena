@@ -534,6 +534,16 @@ class CX_Sidrena_Admin_Status {
 		return CX_Sidrena_Cron_Watch::late( $now );
 	}
 
+	public function history_errors_at( $now = null ) {
+		$now    = null === $now ? time() : (int) $now;
+		$errors = CX_Sidrena_History::errors();
+		if ( $errors['count'] < 1 || $errors['at'] < 1 || $errors['at'] <= $now - 30 * DAY_IN_SECONDS ) {
+			return null;
+		}
+
+		return $errors['at'];
+	}
+
 	public function first_build_time( $now = null ) {
 		$now       = null === $now ? time() : (int) $now;
 		$publisher = CX_Sidrena_Export::instance();
@@ -1137,6 +1147,26 @@ class CX_Sidrena_Admin_Status {
 		return null;
 	}
 
+	public function cjenik_twice_row() {
+		if ( 'no' === CX_Sidrena_Settings::instance()->get( 'cjenik_link' ) ) {
+			return null;
+		}
+		$seen = get_option( self::SEEN_DISPLAY, null );
+		$ctx  = $this->display_context();
+		if ( ! is_array( $seen ) || ! isset( $seen['theme'], $seen['template'], $seen['state'] ) || $seen['theme'] !== $ctx['theme'] || $seen['template'] !== $ctx['template'] || 'checked' !== $seen['state'] ) {
+			return null;
+		}
+		$twice = false;
+		foreach ( self::DISPLAY_WIDTHS as $w ) {
+			$twice = $twice || ( isset( $seen['widths'][ $w ]['cjenik'] ) && true === $seen['widths'][ $w ]['cjenik'] );
+		}
+		if ( ! $twice ) {
+			return null;
+		}
+
+		return self::law_row( 'cx-row-x-cjenik', 'yellow', '', __( "Your shop's pages have two links to the price list: the one Cx-sidrena adds at the bottom and another one. If both lead to the public price list, you can turn off Cx-sidrena's. If the other one leads elsewhere, change it or remove it.", 'cx-sidrena' ), array( self::link_button( __( 'Open Settings', 'cx-sidrena' ), CX_Sidrena_Admin::url( 'settings', array( 'section' => 'basic' ) ) . '#cx-set-f-cx_cjenik_link' ) ) );
+	}
+
 	public function n30_off() {
 		return CX_Sidrena_Plugin::woocommerce_active() && function_exists( 'cx_sidrena_n30_display_enabled' ) && ! cx_sidrena_n30_display_enabled()
 			&& ! ( class_exists( 'CX_Sidrena_Compat' ) && CX_Sidrena_Compat::lowest_price_plugin_active() );
@@ -1273,6 +1303,10 @@ class CX_Sidrena_Admin_Status {
 		$late = $this->cron_late();
 		if ( null !== $late ) {
 			$rows[] = self::law_row( 'cx-cron-late', 'yellow', '', CX_Sidrena_Cron_Watch::late_text( $late ), array( self::link_button( __( 'Open Settings', 'cx-sidrena' ), self::settings_at( 'cx-advanced' ) ) ) );
+		}
+		$hist_at = $this->history_errors_at();
+		if ( null !== $hist_at ) {
+			$rows[] = self::law_row( 'cx-row-x-history', 'yellow', '', sprintf( __( 'Some changes were not recorded in the price history, the last one %s. Prices are not affected.', 'cx-sidrena' ), CX_Sidrena_Archive::legal_when( $hist_at ) ), array( 'tell' ) );
 		}
 
 		return $rows;
@@ -1751,6 +1785,7 @@ class CX_Sidrena_Admin_Status {
 					'line'    => $bool( $r, 'line' ),
 					'caption' => $bool( $r, 'caption' ),
 					'struck'  => array_key_exists( 'struck', $r ) && is_bool( $r['struck'] ) ? $r['struck'] : null,
+					'cjenik'  => $bool( $r, 'cjenik' ),
 				);
 			}
 		}
@@ -1781,6 +1816,7 @@ class CX_Sidrena_Admin_Status {
 				'url'    => (string) get_permalink( $target['id'] ),
 				'row'    => $this->row_html( $this->display_row( $this->display_state() ) ),
 				'card'   => $this->card_html( $this->hero() ),
+				'cjenik' => $this->row_html( $this->cjenik_twice_row() ),
 			)
 		);
 	}

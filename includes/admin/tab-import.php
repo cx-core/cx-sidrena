@@ -42,7 +42,7 @@ $uvoz_day = CX_Sidrena_Archive::legal_date( 'j.n.Y.' );
 		</div>
 		<?php if ( ! $dates_saved ) : ?>
 			<p class="cx-status__line">
-				<?php echo esc_html__( 'Dates are not saved yet. Rows that take their date from Dates wait for them; the other rows can be imported now.', 'cx-sidrena' ); ?>
+				<?php echo esc_html__( 'Dates are not saved yet. Rows without a date of their own (in the file or on the product) wait for them; the other rows can be imported now.', 'cx-sidrena' ); ?>
 				<a href="<?php echo esc_url( $settings_url . '#cx-dates' ); ?>"><?php echo esc_html__( 'Open Settings', 'cx-sidrena' ); ?></a>
 			</p>
 		<?php endif; ?>

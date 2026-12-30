@@ -270,6 +270,13 @@
 		var c = counts();
 		return num(c.new) + num(c.od_danas) + num(c.changed) + num(c.same);
 	};
+	var notIn = function () {
+		var c = counts();
+		return num(c.skipped) + num(c.like_code);
+	};
+	var sameWithOut = function () {
+		return !!(S.run && S.run.same && notIn());
+	};
 	var serverToday = function () {
 		return (S.run && S.run.today) || C.today;
 	};
@@ -892,7 +899,7 @@
 			S.reading = { offset: num(res.data.offset), total: num(res.data.total), percent: Number(res.data.percent) || 0 };
 			if (res.data.done) {
 				S.run = res.data;
-				S.list = res.data.big ? 'removed' : firstList();
+				S.list = res.data.big ? 'removed' : (sameWithOut() ? (num(counts().skipped) ? 'skipped' : 'like_code') : firstList());
 				S.page = 1;
 				setStep('preview');
 				loadList();
@@ -953,7 +960,7 @@
 	}
 
 	function previewStep() {
-		if (S.run.same) {
+		if (S.run.same && !sameWithOut()) {
 			return sameStep();
 		}
 		var c = counts();
@@ -978,7 +985,7 @@
 			S.seq++;
 			setStep('columns');
 		});
-		var next = el('button', { type: 'button', class: 'button button-primary', text: T.T33, disabled: !importable() });
+		var next = el('button', { type: 'button', class: 'button button-primary', text: T.T33, disabled: !importable() || !!S.run.same });
 		next.addEventListener('click', function () {
 			setStep('confirm');
 		});
@@ -1001,6 +1008,7 @@
 			el('div', { class: 'cx-import__scroll' }, [el('table', { class: 'cx-ui__table cx-uvoz__table' }, [el('thead'), el('tbody')])]),
 			el('p', { class: 'cx-uvoz__pages' }),
 			importable() ? null : el('p', { class: 'cx-ui__muted', text: num(c.waits) ? T.T49w : T.T49 }),
+			importable() && S.run.same ? el('p', { class: 'cx-uvoz__same', 'data-state': 'same', text: S.run.same_text || '' }) : null,
 			el('div', { class: 'cx-ui__foot' }, [back, el('span', { class: 'cx-ui__sp' }), next])
 		];
 	}
@@ -1391,6 +1399,9 @@
 				if (num(r.removed)) {
 					small.push(el('br'), el('span', { class: 'cx-ui__muted', text: sprintf(T.histRemoved, num(r.removed)) }));
 				}
+			}
+			if (r.stopped !== undefined && r.stopped !== null) {
+				small.push(el('br'), el('span', { class: 'cx-ui__muted cx-import__hist-stopped', text: sprintf(T.histStopped, num(r.stopped)) }));
 			}
 			body.appendChild(el('tr', { 'data-kind': r.kind || 'import' }, [
 				el('td', { text: r.at || '' }),

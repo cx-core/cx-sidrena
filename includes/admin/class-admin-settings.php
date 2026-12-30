@@ -271,7 +271,7 @@ class CX_Sidrena_Admin_Settings {
 			printf( '<label class="cx-seg__item%1$s"><input type="radio" name="sidrena_cijena_public_format" value="%2$s"%3$s /> %4$s</label>', $k === $format ? ' is-on' : '', esc_attr( $k ), checked( $k, $format, false ), esc_html( $label ) );
 		}
 		echo '</div></div></div>';
-		self::switch_row( 'cx_feed_dostupnost', 'yes' === $shop->get( 'feed_dostupnost' ), __( 'Availability column on the price list page', 'cx-sidrena' ), __( 'In stock / out of stock. The regulation no longer requires it.', 'cx-sidrena' ) );
+		self::switch_row( 'cx_feed_dostupnost', 'yes' === $shop->get( 'feed_dostupnost' ), __( 'Availability column on the price list page', 'cx-sidrena' ), __( 'In stock / out of stock. No longer required.', 'cx-sidrena' ) );
 		self::switch_row( 'cx_sidrena_daily_xml', 'yes' === $shop->get( 'daily_xml' ), __( 'A new price list every morning at 00:05', 'cx-sidrena' ), __( 'WordPress makes it on the first visit after 00:05. For the exact time: a server cron every 15 minutes.', 'cx-sidrena' ) );
 		echo '</div>';
 
@@ -284,7 +284,7 @@ class CX_Sidrena_Admin_Settings {
 			printf( '<button type="button" class="cx-btn cx-btn--ghost cx-set__code" data-cx-copy="%1$s"><code>%1$s</code></button>', esc_attr( $code ) );
 		}
 		echo '</div></div>';
-		echo '<div class="cx-row cx-row--top"><div class="cx-row__lab"><label for="cx-set-brand"><b>' . esc_html__( 'Brand in the price list', 'cx-sidrena' ) . '</b></label><div class="cx-row__desc">' . esc_html__( "From a product taxonomy, or one name for all. A variation without a term takes its parent's brand.", 'cx-sidrena' ) . '</div></div><div class="cx-row__ctl cx-set__col">';
+		echo '<div class="cx-row cx-row--top"><div class="cx-row__lab"><label for="cx-set-brand"><b>' . esc_html__( 'Brand in the price list', 'cx-sidrena' ) . '</b></label><div class="cx-row__desc">' . esc_html( __( "From a product taxonomy, or one name for all. A variation without a term takes its parent's brand.", 'cx-sidrena' ) . ( $with_woo ? ' ' . __( 'With "No taxonomy" chosen and "One name for all" empty, WooCommerce\'s brands (product_brand) are used.', 'cx-sidrena' ) : '' ) ) . '</div></div><div class="cx-row__ctl cx-set__col">';
 		if ( $with_woo ) {
 			echo '<select class="cx-in" id="cx-set-brand" name="sidrena_cijena_brand_taxonomy"><option value="">' . esc_html__( 'No taxonomy', 'cx-sidrena' ) . '</option>';
 			foreach ( $shop->brand_taxonomy_choices() as $tax => $tax_label ) {

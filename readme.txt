@@ -3,7 +3,7 @@ Tags: woocommerce, croatia, sidrena cijena, bazna cijena, consumer protection
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.5.0
+Stable tag: 0.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,7 +84,7 @@ With the cron in place you may also add `define( 'DISABLE_WP_CRON', true );` to 
 
 = Moving from the previous plugin =
 
-Install Cx-sidrena next to the previous plugin and activate it. It copies the previous plugin's settings and its public price list and archive files under its own name, switches the previous plugin and its add-on off, and shows on Status what it did. The bazna prices, dates and price history on the products are the same fields and stay where they are, and the public addresses (`/sidrena-cijena.xml`, `/sidrena-cjenik`, `/arhiva-sidrene-cijene`) keep working. The marks the previous plugin kept on products (left out of the price list, net quantity, service, EAN and barcode) move into Cx-sidrena's own fields once, in the background, and Status shows what was moved. Customers then see the label "Bazna cijena na …", without a tooltip. The previous plugin's own data is left as it was, so you can go back: deactivate Cx-sidrena and activate the previous plugin (and its add-on). The previous plugin and its add-on cannot run next to Cx-sidrena; if one of them is activated, Cx-sidrena switches it off again and says so.
+Install Cx-sidrena next to the previous plugin and activate it. It copies the previous plugin's settings and its public price list and archive files under its own name, switches the previous plugin and its add-on off, and shows on Status what it did. The bazna prices, dates and price history on the products are the same fields and stay where they are, and the public addresses (`/sidrena-cijena.xml`, `/sidrena-cjenik`, `/arhiva-sidrene-cijene`) keep working. The marks the previous plugin kept on products (left out of the price list, net quantity, service, EAN and barcode) move into Cx-sidrena's own fields once, in the background, and Status shows what was moved. Customers then see the label "Bazna cijena na …", and a tooltip only where the previous plugin showed one, with Cx-sidrena's own text. The previous plugin's own data is left as it was, so you can go back: deactivate Cx-sidrena and activate the previous plugin (and its add-on). The previous plugin and its add-on cannot run next to Cx-sidrena; if one of them is activated, Cx-sidrena switches it off again and says so.
 
 On a shop that ran the previous plugin **without** its add-on, the lowest price in 30 days stays hidden, as it was: customers see WooCommerce's struck regular price without the line, until you turn it on in Settings → Appearance (Postavke → Izgled) or with `wp cx-sidrena n30 on`.
 
@@ -207,6 +207,16 @@ Tools that change the site address across the database (moving to a new domain, 
 Deleting Cx-sidrena in Plugins removes its settings (including Dates, places of sale and the rows entered by hand), the live price lists and its scheduled tasks. `wp cx-sidrena purge` does the same, after asking, and deactivates the plugin. Neither ever removes the bazna prices, dates and sources on products, the lowest price data, the price history and confirmations, or the archive of published price lists: they are your record of the prices you published.
 
 == Changelog ==
+
+= 0.5.1 =
+* Status (Stanje): when some changes could not be recorded in the price history, a yellow row says so, with the time of the last one, and Tell us (Javite nam). Prices are not affected. The row goes by itself 30 days after the last such change.
+* Status checks a product page as customers get it, and now also sees when the shop's pages have a second link to the price list next to the one Cx-sidrena adds at the bottom (the theme's own, for example). A yellow row then says so and opens the setting for Cx-sidrena's link. Nothing is switched off by itself.
+* Import (Uvoz): a price list file that changes nothing but has rows that will not be imported now shows the Preview with those rows and their reasons, where it said only "Nema promjena" (Nothing has changed). Such a file still has nothing to confirm.
+* Import: History (Povijest) says under a stopped import of bazna cijene how many rows were not imported. Import opened while empty bazna cijene are being filled in says so at once, with Open Status (Otvori Stanje), not only at Confirm (Potvrda).
+* Moving over: where the plugin taken over showed a tooltip next to the bazna cijena, customers keep a tooltip, with Cx-sidrena's own text. Until now the move switched it off.
+* Making another product category the default (Products → Categories, Make default) no longer moves the bazna cijena date of products that are in the old or the new default and in another category: each keeps the date it showed, and where that date would have moved, it becomes the product's own, with a row in the price history.
+* When the previous plugin, its add-on or "BAZNA – Bazne cijene i cjenici" is activated with its Activate link while Cx-sidrena runs, Plugins shows only Cx-sidrena's notice that it switched it off again, no longer also WordPress's "Plugin activated."
+* Texts. In Settings (Postavke), the availability column's description says only that the column is no longer required, and Brand in the price list (Marka u cjeniku) says when WooCommerce's brands (product_brand) are used. In Import, the rows that wait for Dates (Datumi) are the rows without a date of their own, in the file or on the product.
 
 = 0.5.0 =
 * Cx-sidrena's code is now all its own: what was still the previous plugin's is written anew. What customers see and the public price list stay as in 0.4.3, except where a line below says otherwise.

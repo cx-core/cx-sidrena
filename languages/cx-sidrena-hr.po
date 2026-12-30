@@ -1633,10 +1633,6 @@ msgstr "Arhiva zadržava format u kojem je cjenik nastao."
 msgid "Availability column on the price list page"
 msgstr "Stupac dostupnosti na stranici cjenika"
 
-#: includes/admin/class-admin-settings.php:372
-msgid "In stock / out of stock. The regulation no longer requires it."
-msgstr "Dostupno / nedostupno. Pravilnik ga više ne traži."
-
 #: includes/admin/class-admin-settings.php:373
 msgid "A new price list every morning at 00:05"
 msgstr "Novi cjenik svako jutro u 00:05"
@@ -3090,10 +3086,6 @@ msgstr "Potvrda"
 msgid "For when the bazna cijene are not today's regular prices, or when you set them for a client. Nothing changes until you confirm. Prices and stock are never changed."
 msgstr "Kad bazne cijene nisu današnje redovne cijene ili kad ih postavljate za klijenta. Ništa se ne mijenja dok ne potvrdite. Cijene i zaliha nikad se ne mijenjaju."
 
-#: includes/admin/tab-import.php:63
-msgid "Dates are not saved yet. Rows that take their date from Dates wait for them; the other rows can be imported now."
-msgstr "Datumi još nisu spremljeni. Retci koji datum uzimaju iz Datuma čekaju na njih; ostali retci mogu se uvesti sada."
-
 #: includes/admin/tab-import.php:69
 msgid "File (CSV)"
 msgstr "Datoteka (CSV)"
@@ -3749,11 +3741,6 @@ msgstr "Uvezeno: %d."
 #, php-format
 msgid "Not imported: %d."
 msgstr "Nije uvezeno: %d."
-
-#: includes/class-admin.php:1223
-#, php-format
-msgid "Rows that take their date from Dates: %d. They wait until Dates are saved in Settings; the other rows can be imported now."
-msgstr "Retci koji datum uzimaju iz Datuma: %d. Čekaju dok se Datumi ne spreme u Postavkama; ostali retci mogu se uvesti sada."
 
 #: includes/class-admin.php:1225
 #, php-format
@@ -5844,3 +5831,47 @@ msgstr "Javni cjenik nije objavljen"
 #: includes/class-fill.php:44
 msgid "I confirm, on behalf of the shop owner, that each product's regular price was its price on its bazna cijena date, and for a product that was on sale then, the price the Pravilnik requires for that case."
 msgstr "Potvrđujem, u ime vlasnika trgovine, da je redovna cijena svakog proizvoda bila njegova cijena i na dan bazne cijene, a za proizvod koji je tada bio na akciji, cijena koju Pravilnik traži za taj slučaj."
+
+#: includes/class-bulk-import.php:1872
+#. translators: 1: file name, 2: name of the place of sale, 3: rows
+#, php-format
+msgid "Nothing has changed: %3$s row in “%1$s” will not be imported, and the others are the same as in the current price list of %2$s. The reasons are in the table."
+msgid_plural "Nothing has changed: %3$s rows in “%1$s” will not be imported, and the others are the same as in the current price list of %2$s. The reasons are in the table."
+msgstr[0] "Nema promjena: %3$s redak iz „%1$s” neće se uvesti, a ostali su isti kao u sadašnjem cjeniku mjesta %2$s. Razlozi su u tablici."
+msgstr[1] "Nema promjena: %3$s retka iz „%1$s” neće se uvesti, a ostali su isti kao u sadašnjem cjeniku mjesta %2$s. Razlozi su u tablici."
+msgstr[2] "Nema promjena: %3$s redaka iz „%1$s” neće se uvesti, a ostali su isti kao u sadašnjem cjeniku mjesta %2$s. Razlozi su u tablici."
+
+#: includes/class-bulk-import.php:1876
+#. translators: 1: file name, 2: rows
+#, php-format
+msgid "Nothing has changed: %2$s row in “%1$s” will not be imported, and the other services are the same as the webshop's services now. The reasons are in the table."
+msgid_plural "Nothing has changed: %2$s rows in “%1$s” will not be imported, and the other services are the same as the webshop's services now. The reasons are in the table."
+msgstr[0] "Nema promjena: %2$s redak iz „%1$s” neće se uvesti, a ostale usluge iste su kao sadašnje usluge webshopa. Razlozi su u tablici."
+msgstr[1] "Nema promjena: %2$s retka iz „%1$s” neće se uvesti, a ostale usluge iste su kao sadašnje usluge webshopa. Razlozi su u tablici."
+msgstr[2] "Nema promjena: %2$s redaka iz „%1$s” neće se uvesti, a ostale usluge iste su kao sadašnje usluge webshopa. Razlozi su u tablici."
+
+#: includes/admin/class-admin-status.php:1874
+#, php-format
+msgid "Some changes were not recorded in the price history, the last one %s. Prices are not affected."
+msgstr "Neke promjene nisu zabilježene u povijesti cijena, zadnja %s. To ne utječe na cijene."
+
+#: includes/admin/class-admin-status.php:1697
+msgid "Your shop's pages have two links to the price list: the one Cx-sidrena adds at the bottom and another one. If both lead to the public price list, you can turn off Cx-sidrena's. If the other one leads elsewhere, change it or remove it."
+msgstr "Na stranicama trgovine su dvije poveznice na cjenik: ona koju Cx-sidrena dodaje na dno i još jedna. Ako obje vode na javni cjenik, poveznicu Cx-sidrene možete isključiti. Ako druga vodi drugamo, promijenite je ili maknite."
+
+#: includes/admin/class-admin-settings.php:374
+msgid "In stock / out of stock. No longer required."
+msgstr "Dostupno / nedostupno. Više nije obavezno."
+
+#: includes/admin/class-admin-settings.php:387
+msgid "With \"No taxonomy\" chosen and \"One name for all\" empty, WooCommerce's brands (product_brand) are used."
+msgstr "Kad je odabrano „Bez taksonomije”, a „Jedan naziv za sve” je prazan, uzimaju se WooCommerceove marke (product_brand)."
+
+#: includes/admin/tab-import.php:63
+msgid "Dates are not saved yet. Rows without a date of their own (in the file or on the product) wait for them; the other rows can be imported now."
+msgstr "Datumi još nisu spremljeni. Retci bez vlastitog datuma (ni u datoteci ni na proizvodu) čekaju na njih; ostali retci mogu se uvesti sada."
+
+#: includes/class-admin.php:1241
+#, php-format
+msgid "Rows without a date of their own (in the file or on the product): %d. They wait until Dates are saved in Settings; the other rows can be imported now."
+msgstr "Retci bez vlastitog datuma (ni u datoteci ni na proizvodu): %d. Čekaju dok se Datumi ne spreme u Postavkama; ostali retci mogu se uvesti sada."

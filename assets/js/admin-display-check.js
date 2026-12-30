@@ -88,9 +88,38 @@
 		});
 	};
 
+	var words = function (s) {
+		return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+	};
+
+	var place = function (a) {
+		try {
+			var u = new URL(a.getAttribute('href'), a.ownerDocument.baseURI);
+			var q = u.searchParams.get('sidrena_cijena_cjenik');
+			return u.host + u.pathname.replace(/\/+$/, '') + (q !== null ? '?' + q : '');
+		} catch (e) {
+			return '';
+		}
+	};
+
+	var cjenikTwice = function (doc) {
+		var ours = doc.querySelector('.cx-sidrena-cjenik-link a[href]');
+		if (!ours) {
+			return false;
+		}
+		var said = words(ours.textContent);
+		var where = place(ours);
+		return Array.prototype.some.call(doc.querySelectorAll('a[href]'), function (a) {
+			if (a.closest('.cx-sidrena-cjenik-link')) {
+				return false;
+			}
+			return (said !== '' && words(a.textContent) === said) || (where !== '' && place(a) === where);
+		});
+	};
+
 	var measure = function (doc) {
 		var lines = own(doc, '.sidrena-cijena');
-		var out = { found: lines.length > 0, line: false, caption: false, struck: null };
+		var out = { found: lines.length > 0, line: false, caption: false, struck: null, cjenik: cjenikTwice(doc) };
 		return bring(boxed(lines))
 			.then(function () {
 				out.line = lines.some(function (l) {
@@ -192,6 +221,18 @@
 			c.innerHTML = res.card;
 			if (c.content.firstElementChild) {
 				card.replaceWith(c.content.firstElementChild);
+			}
+		}
+		var twice = byId('cx-row-x-cjenik');
+		if (twice) {
+			twice.remove();
+		}
+		var five = byId('cx-row-display');
+		if (five && res.cjenik) {
+			var k = document.createElement('template');
+			k.innerHTML = res.cjenik;
+			if (k.content.firstElementChild) {
+				five.parentNode.insertBefore(k.content.firstElementChild, five.nextSibling);
 			}
 		}
 	};

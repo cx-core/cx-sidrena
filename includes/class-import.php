@@ -14,6 +14,10 @@ final class CX_Sidrena_Import {
 
 	const NOT_MATCHED = array( 'trash', 'auto-draft' );
 
+	const STOPPED_OPTION = 'cx_sidrena_uvoz_zaustavljen';
+
+	const STOPPED_KEEP = 200;
+
 	const COLUMNS = array(
 		'sku'                      => 'sku',
 		'sifra'                    => 'sku',
@@ -1110,11 +1114,39 @@ final class CX_Sidrena_Import {
 				'invalid'   => isset( $job['invalid'] ) ? (int) $job['invalid'] : 0,
 			)
 		);
+		if ( ! empty( $job['cancelled'] ) ) {
+			self::keep_stopped( (int) $job['conf'], (int) $job['cancelled']['left'] );
+		}
 		$path = self::path( $job['file'], 'run' );
 		if ( '' !== $path && file_exists( $path ) ) {
 			wp_delete_file( $path );
 		}
 		self::$run = null;
+	}
+
+	private static function keep_stopped( $conf, $left ) {
+		if ( $conf < 1 ) {
+			return;
+		}
+		$kept                   = self::stopped();
+		$kept[ (string) $conf ] = max( 0, (int) $left );
+		if ( count( $kept ) > self::STOPPED_KEEP ) {
+			ksort( $kept, SORT_NUMERIC );
+			$kept = array_slice( $kept, -self::STOPPED_KEEP, null, true );
+		}
+		update_option( self::STOPPED_OPTION, $kept, false );
+	}
+
+	public static function stopped() {
+		$kept = get_option( self::STOPPED_OPTION, array() );
+		$out  = array();
+		foreach ( is_array( $kept ) ? $kept : array() as $conf => $left ) {
+			if ( is_numeric( $left ) ) {
+				$out[ (string) $conf ] = (int) $left;
+			}
+		}
+
+		return $out;
 	}
 
 	public static function history( $page ) {
@@ -1259,7 +1291,13 @@ final class CX_Sidrena_Import {
 
 	public static function ajax_current() {
 		self::guard();
-		wp_send_json_success( array( 'running' => self::current() ) );
+		$job = CX_Sidrena_Bulk::running();
+		wp_send_json_success(
+			array(
+				'running' => self::current(),
+				'fill'    => $job && 'fill' === $job['kind'],
+			)
+		);
 	}
 
 	public static function ajax_cancel() {

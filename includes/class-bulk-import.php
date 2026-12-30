@@ -1298,7 +1298,17 @@ class CX_Sidrena_Bulk_Import {
 		return sprintf( _n( "Yes, remove %s service and import the webshop's services", "Yes, remove %s services and import the webshop's services", (int) $removed, 'cx-sidrena' ), number_format_i18n( (int) $removed ) );
 	}
 
-	public static function same_text( $kind, $naziv, $file ) {
+	public static function same_text( $kind, $naziv, $file, $out = 0, $kept = 1 ) {
+		$out = (int) $out;
+		if ( $out > 0 && (int) $kept < 1 ) {
+			return __( 'No row in this file can be imported. The reasons are in the table.', 'cx-sidrena' );
+		}
+		if ( $out > 0 && 'mjesto' === $kind ) {
+			return sprintf( _n( 'Nothing has changed: %3$s row in “%1$s” will not be imported, and the others are the same as in the current price list of %2$s. The reasons are in the table.', 'Nothing has changed: %3$s rows in “%1$s” will not be imported, and the others are the same as in the current price list of %2$s. The reasons are in the table.', $out, 'cx-sidrena' ), $file, $naziv, number_format_i18n( $out ) );
+		}
+		if ( $out > 0 ) {
+			return sprintf( _n( 'Nothing has changed: %2$s row in “%1$s” will not be imported, and the other services are the same as the webshop\'s services now. The reasons are in the table.', 'Nothing has changed: %2$s rows in “%1$s” will not be imported, and the other services are the same as the webshop\'s services now. The reasons are in the table.', $out, 'cx-sidrena' ), $file, number_format_i18n( $out ) );
+		}
 		if ( 'mjesto' === $kind ) {
 			return sprintf( __( 'Nothing has changed: the price list in “%1$s” is the same as the current price list of %2$s, so there is nothing to import.', 'cx-sidrena' ), $file, $naziv );
 		}
@@ -1841,7 +1851,7 @@ class CX_Sidrena_Bulk_Import {
 			);
 			$answer['button']     = self::button( $kind, $state['naziv'] );
 			$answer['big_button'] = $answer['big'] ? self::big_button( $kind, $state['naziv'], $answer['counts']['removed'] ) : null;
-			$answer['same_text']  = $answer['same'] ? self::same_text( $kind, $state['naziv'], $state['file'] ) : null;
+			$answer['same_text']  = $answer['same'] ? self::same_text( $kind, $state['naziv'], $state['file'], self::not_in( $answer['counts'] ), self::going_in( $answer['counts'] ) ) : null;
 		}
 		wp_send_json_success( $answer );
 	}
@@ -1911,6 +1921,14 @@ class CX_Sidrena_Bulk_Import {
 			'bad_date' => $bad,
 			'early_date' => $early,
 		) + $this->guard_counts( $state, $counts );
+	}
+
+	private static function going_in( $counts ) {
+		return (int) $counts['new'] + (int) $counts['changed'] + (int) $counts['same'] + (int) $counts['od_danas'];
+	}
+
+	private static function not_in( $counts ) {
+		return (int) $counts['skipped'] + (int) $counts['like_code'];
 	}
 
 	private function guard_counts( $state, $counts ) {
@@ -2051,12 +2069,12 @@ class CX_Sidrena_Bulk_Import {
 		if ( is_wp_error( $ok ) ) {
 			$this->fail( $ok->get_error_code(), $ok->get_error_message() );
 		}
-		$in = $sum['counts']['new'] + $sum['counts']['changed'] + $sum['counts']['same'] + $sum['counts']['od_danas'];
+		$in = self::going_in( $sum['counts'] );
 		if ( 0 === $in ) {
 			$this->fail( 'nothing', __( 'No row in this file can be imported. The reasons are in the table.', 'cx-sidrena' ) );
 		}
 		if ( $sum['same'] ) {
-			$this->fail( 'same', self::same_text( $state['kind'], $state['naziv'], $state['file'] ) );
+			$this->fail( 'same', self::same_text( $state['kind'], $state['naziv'], $state['file'], self::not_in( $sum['counts'] ), $in ) );
 		}
 		if ( $sum['big'] && '1' !== $get( 'big_ok' ) ) {
 			$this->fail( 'big', __( 'Confirm removing the items under Removed too.', 'cx-sidrena' ) );
@@ -2217,6 +2235,7 @@ class CX_Sidrena_Bulk_Import {
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE {$kinds}" );
 		$kept  = get_option( self::TARGETS_OPTION, array() );
 		$kept  = is_array( $kept ) ? $kept : array();
+		$stops = CX_Sidrena_Import::stopped();
 		$out   = array();
 		foreach ( (array) $rows as $r ) {
 			$u      = get_userdata( (int) $r['user_id'] );
@@ -2238,6 +2257,7 @@ class CX_Sidrena_Bulk_Import {
 				'short'        => substr( (string) $r['file_sha256'], 0, 8 ),
 				'sha256'       => (string) $r['file_sha256'],
 				'finished'     => ! empty( $r['finished_at'] ),
+				'stopped'      => 'import' === (string) $r['kind'] && isset( $stops[ (string) $r['id'] ] ) ? $stops[ (string) $r['id'] ] : null,
 			);
 		}
 		wp_send_json_success(
